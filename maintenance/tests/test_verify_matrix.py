@@ -200,6 +200,7 @@ CONNECTOR_WORKFLOWS = (
     "palworld",
     "rust",
     "scum",
+    "starrupture",
     "terraria",
     "tf2",
     "unturned",
