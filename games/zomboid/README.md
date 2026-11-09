@@ -76,6 +76,7 @@ Checked on Project Zomboid 42.22.2 (3d39148846), 2026-11-11. ✅ works, ⚠️ w
 | Player levels and skills | ✅ | Every skill as its own track with level, experience and progress. Project Zomboid has no overall character level. |
 | Characters | ✅ | Each survivor is its own character. A death ends it; the next survivor starts fresh. |
 | Item list | ✅ | |
+| Item icons | ✅ | Icons of items added by mods, with no setup. Vanilla items keep Takaro's own icons. |
 | Entity list | ✅ | Zombies and vehicles. |
 | Locations | ⚠️ | Only player-claimed safehouses. |
 | World map | ⚠️ | Ground floor only. Not checked yet. |
@@ -102,5 +103,7 @@ Checked on Project Zomboid 42.22.2 (3d39148846), 2026-11-11. ✅ works, ⚠️ w
 - Each release is built for one game build; a jar for another build stays inactive.
 - The map shows the vanilla Knox County picture; basements, upper floors and map-mod areas are
   missing.
+- Item icons come only from a mod's loose `media/textures/Item_*.png` files; art packed into a
+  `.pack` file is not read.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
