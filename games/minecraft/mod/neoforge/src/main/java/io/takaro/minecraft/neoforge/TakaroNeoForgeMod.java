@@ -188,6 +188,6 @@ public class TakaroNeoForgeMod {
             adapter.liftExpiredBans();
             adapter.recordProgression();
         }
-        if (tick % 80 == 0) positionPublisher.capture(adapter, adapter.getEventEmitter());
+        if (tick % 10 == 0) positionPublisher.capture(adapter, adapter.getEventEmitter());
     }
 }
