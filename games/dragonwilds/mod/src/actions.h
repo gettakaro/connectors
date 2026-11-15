@@ -26,6 +26,8 @@ void Housekeep();
 Result Players();
 Result Player(const std::string& gameId);
 Result PlayerLocation(const std::string& gameId);
+// Current locations of all spawned players, captured in one game-thread job.
+Result PlayerPositions();
 Result PlayerInventory(const std::string& gameId);
 // The cached skills of a player, never a game-thread call; 404 when there is no reading yet.
 Result PlayerProgression(const std::string& gameId);
