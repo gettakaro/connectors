@@ -65,6 +65,7 @@ Checked on TF2 server version 11138802 (Steam build 25995664, Windows server), 2
 | Connection | ✅ | A dropped connection is back within about 2 s. |
 | Player list | ✅ | SteamID64, IP and ping. |
 | Player location | ✅ | |
+| Live player positions | ⚠️ | Protocol v1 sends a fresh complete batch every 5 s when all online players have a live pawn; end-to-end validation is pending. |
 | Teleport | ✅ | |
 | Player inventory | ⚠️ | Equipped weapons only. |
 | Player levels and skills | ❌ | A TF2 server has no player level to read. Casual and Competitive ranks stay with Valve's matchmaking, and scores reset every match. |
