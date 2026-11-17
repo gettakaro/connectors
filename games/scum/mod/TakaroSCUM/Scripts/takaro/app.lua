@@ -32,7 +32,7 @@ M.GAME_VERSION_RETRY_MS = 10000
 M.READY_SETTLE_MS = 10000
 M.READY_STALL_MS = 2000 -- a longer gap between two ticks is a stall and restarts the settle window
 M.READY_MAX_WAIT_MS = 10 * 60 * 1000 -- a world that never reports loaded must not keep the server off Takaro
-M.POSITIONS_INTERVAL_MS = 5000
+M.POSITIONS_INTERVAL_MS = protocol.POSITIONS_INTERVAL_MS
 
 local App = {}
 App.__index = App
@@ -249,7 +249,7 @@ function App:tick()
   end
   self:read_map_bounds(now)
   self:read_game_version(now)
-  if now - self.lastPositions >= M.POSITIONS_INTERVAL_MS then
+  if self.client:positions_ready() and now - self.lastPositions >= M.POSITIONS_INTERVAL_MS then
     self.lastPositions = now
     if self.client.version == 1 and self.client.identified and self.game.current_positions then
       local ok, positions = pcall(self.game.current_positions, self.game)
