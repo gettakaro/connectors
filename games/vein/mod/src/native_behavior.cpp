@@ -771,7 +771,7 @@ std::string CapabilityManifestJson(const std::string& gameVersion){
     manifest.push_back(Json{{"name","players.progression"},{"parameters",{{"source","server"}}}});
     manifest.push_back(Json{{"name","players.characters"},{"parameters",{{"held","server"}}}});
     manifest.push_back(Parse(NativeMap::CapabilityJson()));
-    manifest.push_back(Json{{"name","events.player-positions"},{"parameters",{{"intervalSeconds",5}}}});
+    manifest.push_back(Json{{"name","events.player-positions"},{"parameters",{{"intervalSeconds",3}}}});
     manifest.push_back(Parse(GameProfile::CapabilityJson(gameVersion)));
     return manifest.dump();
 }
