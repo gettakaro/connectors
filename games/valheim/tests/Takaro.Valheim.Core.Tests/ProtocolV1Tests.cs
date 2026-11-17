@@ -48,7 +48,7 @@ public sealed class ProtocolV1Tests
         }
         var pushedPositions = ProtocolHandshake.BuildCapabilityManifest()
             .Single(c => c!["name"]!.GetValue<string>() == "events.player-positions")!;
-        Assert.AreEqual(5, pushedPositions["parameters"]!["intervalSeconds"]!.GetValue<int>());
+        Assert.AreEqual(PositionSnapshotStream.IntervalSeconds, pushedPositions["parameters"]!["intervalSeconds"]!.GetValue<int>());
 
         CollectionAssert.Contains(names, "players.get", "whisper recipients and command triggers need it");
         CollectionAssert.Contains(names, "locations.list", "the notable places");
