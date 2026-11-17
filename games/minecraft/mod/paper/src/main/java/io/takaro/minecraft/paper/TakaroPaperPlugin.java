@@ -52,7 +52,7 @@ public class TakaroPaperPlugin extends JavaPlugin implements GameAdapter {
         connector.start();
 
         Bukkit.getScheduler().runTaskTimer(this, () -> recordProgression(), 20L, 20L);
-        // Check twice a second; PositionPublisher enforces the four-second wire interval.
+        // Check twice a second; the shared core waits for a receipt ACK before the next capture.
         Bukkit.getScheduler().runTaskTimer(this,
                 () -> positionPublisher.capture(this, eventEmitter), 10L, 10L);
     }
