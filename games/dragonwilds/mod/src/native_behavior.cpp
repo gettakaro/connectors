@@ -1408,7 +1408,7 @@ std::string CapabilityManifestJson(const std::string& gameVersion) {
     // Characters live on the player's PC and survive both death and a world wipe.
     manifest.push_back(Json{{"name", "players.characters"}, {"parameters", {{"held", "client"}}}});
     manifest.push_back(Parse(NativeMap::CapabilityJson()));
-    manifest.push_back(Json{{"name", "events.player-positions"}, {"parameters", {{"intervalSeconds", 5}}}});
+    manifest.push_back(Json{{"name", "events.player-positions"}, {"parameters", {{"intervalSeconds", 3}}}});
     manifest.push_back(Parse(GameProfile::CapabilityJson(gameVersion)));
     return manifest.dump();
 }
