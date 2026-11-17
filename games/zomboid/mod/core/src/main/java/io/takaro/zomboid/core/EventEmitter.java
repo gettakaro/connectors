@@ -17,6 +17,7 @@ public interface EventEmitter {
     default void emitPlayerPositions(List<PlayerPositionSample> positions, long capturedAtNanos) {
         emitPlayerPositions(positions);
     }
+    default void setPositionPushAvailable(boolean available) {}
     default boolean canPushPositions() { return false; }
     /** A death always ends the survivor in this game, so the event says so. */
     void emitPlayerDeath(PlayerInfo player, PlayerInfo attacker, double x, double y, double z, String dimension);

@@ -54,19 +54,21 @@ public final class Capabilities {
     }
 
     public static JsonArray manifest(List<MapDimension> dimensions) {
-        return manifest(dimensions, null, false);
+        return manifest(dimensions, null);
     }
 
     public static JsonArray manifest(List<MapDimension> dimensions, String gameVersion) {
-        return manifest(dimensions, gameVersion, false);
+        return manifest(dimensions, gameVersion, true, false);
     }
 
-    public static JsonArray manifest(List<MapDimension> dimensions, String gameVersion, boolean itemIcons) {
+    public static JsonArray manifest(List<MapDimension> dimensions, String gameVersion,
+                                     boolean positionsAvailable, boolean itemIcons) {
         JsonArray out = new JsonArray();
         for (String name : ACTIONS) {
             out.add(named(name));
         }
         for (String name : EVENTS) {
+            if (name.equals("events.player-positions") && !positionsAvailable) continue;
             JsonObject event = named(name);
             if (name.equals("events.player-positions")) {
                 JsonObject parameters = new JsonObject();
