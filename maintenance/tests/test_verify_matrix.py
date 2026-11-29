@@ -187,6 +187,7 @@ CONNECTOR_WORKFLOWS = (
     "enshrouded",
     "hytale",
     "minecraft",
+    "palworld",
     "rust",
     "scum",
     "terraria",

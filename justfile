@@ -77,6 +77,10 @@ build-release-hytale version out-dir='dist' target='server-0.7.7':
 build-release-dayz version out-dir='dist' target='linux-26220720':
     ./games/dayz/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+# Build the Palworld connector release zip for one catalog target into <out-dir>
+build-release-palworld version out-dir='dist' target='windows-25247047':
+    ./games/palworld/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # === Terraria Plugin ===
 
 # Prepare TShock reference assemblies
