@@ -190,6 +190,21 @@
       "component": "terraria",
       "changelog-path": "CHANGELOG.md"
     },
+    "games/palworld": {
+      "release-type": "simple",
+      "component": "palworld",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "native/src/version.h"
+        },
+        {
+          "type": "generic",
+          "path": "mod/TakaroPalworld/Scripts/takaro/app.lua"
+        }
+      ]
+    },
     "games/scum": {
       "release-type": "simple",
       "component": "scum",

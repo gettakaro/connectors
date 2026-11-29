@@ -23,6 +23,7 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | ARK: Survival Ascended | [`games/ark-ascended/`](games/ark-ascended/) | C++ (AsaApi plugin inside `ArkAscendedServer.exe`) | MSVC on `windows-2022` |
 | Hytale | [`games/hytale/`](games/hytale/) | Java (server plugin in `mods/`) | Maven (`maven:3.10.0-eclipse-temurin-25`) |
 | DayZ | [`games/dayz/`](games/dayz/) | Enforce Script (`-serverMod=` PBO) + TypeScript sidecar | Python PBO packer + Node.js (`node:22.23.2-bookworm`) |
+| Palworld | [`games/palworld/`](games/palworld/) | Lua + C++ (UE4SS mod inside `PalServer`) | clang-cl cross-compile (`debian:13.7`) |
 
 Each connector is self-contained with its own Docker dev environment, build system, and scripts. See each connector's README for details.
 
@@ -96,6 +97,7 @@ just build-release-empyrion 0.1.0
 TAKARO_ASA_DLL=TakaroAsa.dll just build-release-ark-ascended 0.1.0
 just build-release-hytale 0.1.0
 just build-release-dayz 0.1.0
+just build-release-palworld 0.1.0
 ```
 
 ## Connector Notes
@@ -111,6 +113,7 @@ just build-release-dayz 0.1.0
 - [`games/tf2/`](games/tf2/README.md) is a SourceMod plugin inside the TF2 dedicated server (Linux or Windows), with the ProjectSky websocket and json extensions holding the Takaro connection. No sidecar, players install nothing.
 - [`games/empyrion/`](games/empyrion/README.md) is a C# mod loaded by the game's own mod loader in the Windows dedicated server. No sidecar, players install nothing.
 - [`games/ark-ascended/`](games/ark-ascended/README.md) is a C++ AsaApi plugin inside the Windows dedicated server; the release zip bundles the pinned AsaApi build. No sidecar, players install nothing.
+- [`games/palworld/`](games/palworld/README.md) is a UE4SS mod inside the Windows dedicated server (Lua + a small C++ DLL for the Takaro WebSocket and the server's own REST API on loopback); the release zip bundles the pinned UE4SS build. No sidecar, players install nothing.
 - [`games/hytale/`](games/hytale/README.md) is a Java plugin in the Hytale dedicated server's `mods/` folder, originally written by [mad-001](https://github.com/mad-001/Hytale-Takaro-Integration) (MIT). No sidecar, players install nothing.
 - [`games/dayz/`](games/dayz/README.md) is an Enforce Script server mod (`@TakaroIntegration`, loaded with `-serverMod=`) plus a small Node.js sidecar on the same host that holds the Takaro WebSocket, because DayZ scripts have HTTP but no WebSocket client. Originally written by [mad-001](https://github.com/mad-001/DayZ-Takaro-Integration) (MIT). Players install nothing.
 
