@@ -5,7 +5,7 @@ Players do not install anything.
 
 ## Install
 
-You need: a Palworld dedicated server on **Windows** with file access to `Pal\Binaries\Win64`
+You need: the **Windows** Palworld dedicated server (on Linux, under Wine: see below) with file access to `Pal\Binaries\Win64`
 (the folder with `PalServer-Win64-Shipping-Cmd.exe`), the server's REST API switched on, and a
 Takaro game server of type **Generic** with its registration token.
 
@@ -58,6 +58,25 @@ API is off or the password is wrong, `takaro.log` says so and the server shows a
 **Upgrading:** stop the server and unzip the new release over `Pal\Binaries\Win64`. Keep
 `TakaroConfig.txt` and `TakaroIdentity.txt`.
 
+### Linux: run the Windows server under Wine
+
+The Linux build of PalServer cannot load UE4SS. On a Linux host, run the Windows server under Wine
+(tested with Wine 11.0 from WineHQ) and install the connector exactly as above:
+
+1. Download the Windows server:
+   `steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir /path/to/palworld +login anonymous +app_update 2394010 validate +quit`
+2. Unzip the release into `Pal/Binaries/Win64`, then set up `PalWorldSettings.ini` (in
+   `Pal/Saved/Config/WindowsServer/`) and `TakaroConfig.txt` as in steps 2 and 3.
+3. Start the server with a virtual display (for example Xvfb) and tell Wine to load UE4SS's
+   `dwmapi.dll`:
+
+   ```sh
+   WINEDLLOVERRIDES="dwmapi=n,b" wine Pal/Binaries/Win64/PalServer-Win64-Shipping-Cmd.exe Pal -port=8211 -queryport=27015
+   ```
+
+4. To stop it, call the REST API's `/v1/api/save` and then `/v1/api/shutdown`, or use Takaro's
+   shutdown action.
+
 ## What works, what doesn't
 
 Checked on Palworld v1.0.5.102999 (Steam build 25247047), 2026-11-29. ✅ works, ⚠️ works with a limit, ❌ not supported.
@@ -91,10 +110,11 @@ Checked on Palworld v1.0.5.102999 (Steam build 25247047), 2026-11-29. ✅ works,
 | Modules | ✅ | |
 | Game name, version and icon | ✅ | |
 | Restarts and outages | ✅ | |
+| Linux host | ✅ | The Windows server under Wine (see Install). Proton has not been tested. |
 
 ## Known issues
 
-- Windows servers only: UE4SS does not run on the Linux dedicated server.
+- Linux hosts: run the Windows server under Wine (see above). The Linux server build cannot load UE4SS.
 - After a Palworld update, wait for a connector release for the new game build.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
