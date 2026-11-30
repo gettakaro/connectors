@@ -194,6 +194,7 @@
       "release-type": "simple",
       "component": "palworld",
       "changelog-path": "CHANGELOG.md",
+      "release-as": "0.1.0",
       "extra-files": [
         {
           "type": "generic",
@@ -265,8 +266,7 @@
     "games/dayz": {
       "release-type": "simple",
       "component": "dayz",
-      "changelog-path": "CHANGELOG.md",
-      "release-as": "0.1.0"
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
