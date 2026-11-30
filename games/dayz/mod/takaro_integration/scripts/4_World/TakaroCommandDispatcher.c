@@ -1060,6 +1060,22 @@ class TakaroCommandDispatcher
         DisconnectAllAndExit();
     }
 
+    // Public (scope 2) classes that no player can own or a shop can sell: the character
+    // heads and faces (they inherit Inventory_Base), Bohemia's test and debug classes, the
+    // M79's internal dummy optics and placement holograms.
+    static bool IsNonItemClass(string cls)
+    {
+        if (cls == "Head" || GetGame().IsKindOf(cls, "Head") || GetGame().IsKindOf(cls, "Head_Default")) return true;
+        string lower = cls;
+        lower.ToLower();
+        if (lower.IndexOf("testbed") >= 0 || lower.IndexOf("testobject") >= 0 || lower.IndexOf("testcamera") >= 0) return true;
+        if (lower.IndexOf("dummyoptics") >= 0) return true;
+        int n = lower.Length();
+        if (n > 5 && lower.Substring(n - 5, 5) == "_test") return true;
+        if (n > 7 && lower.Substring(n - 7, 7) == "placing") return true;
+        return false;
+    }
+
     // Walks CfgVehicles + CfgMagazines and returns spawnable items as
     // IItemDTO[]. Filters by scope (>=1 = inventory item or world-spawnable).
     // Cap at MAX_LIST_ITEMS so we don't ship a 30k-entry payload over WS.
@@ -1101,6 +1117,7 @@ class TakaroCommandDispatcher
             // everything else: vehicles (Car/Truck), buildings/houses, AI
             // (ZombieBase/AnimalBase).
             if (!GetGame().IsKindOf(cls, "Inventory_Base")) continue;
+            if (IsNonItemClass(cls)) continue;
             string displayV = "";
             GetGame().ConfigGetText(baseV + "displayName", displayV);
             if (displayV == "") displayV = cls;
@@ -1130,6 +1147,7 @@ class TakaroCommandDispatcher
             string baseM = ROOT_M + " " + mcls + " ";
             int scopeM = GetGame().ConfigGetInt(baseM + "scope");
             if (scopeM != 2) continue;
+            if (IsNonItemClass(mcls)) continue;
             string displayM = "";
             GetGame().ConfigGetText(baseM + "displayName", displayM);
             if (displayM == "") displayM = mcls;
@@ -1156,6 +1174,7 @@ class TakaroCommandDispatcher
             string baseW = ROOT_W + " " + wcls + " ";
             if (GetGame().ConfigGetInt(baseW + "scope") != 2) continue;
             if (!GetGame().IsKindOf(wcls, "Weapon_Base")) continue;
+            if (IsNonItemClass(wcls)) continue;
             string displayW = "";
             GetGame().ConfigGetText(baseW + "displayName", displayW);
             if (displayW == "") displayW = wcls;

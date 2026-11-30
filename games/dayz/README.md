@@ -65,7 +65,7 @@ prints `Identification failed` and the server stays offline.
 
 ## What works, what doesn't
 
-Checked on DayZ 1.30 (Linux server), 2026-11-27. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on DayZ 1.30.164423 (Linux server, Steam build 26871320), 2026-11-30. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
