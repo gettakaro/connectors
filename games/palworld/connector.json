@@ -3,7 +3,7 @@
   "tagline": "Native connector for Palworld dedicated servers: one UE4SS mod inside PalServer that connects to Takaro itself, no sidecar.",
   "assetMode": "all",
   "requirements": [
-    "Palworld Windows dedicated server (Steam app 2394010) build named in the release",
+    "Palworld Windows dedicated server (Steam app 2394010) build named in the release; on Linux, run it under Wine",
     "File access to the server's Pal\\Binaries\\Win64 folder",
     "RESTAPIEnabled=True and an AdminPassword in PalWorldSettings.ini",
     "Takaro registration token"
@@ -12,7 +12,7 @@
     {
       "pattern": "takaro-palworld-*.zip",
       "label": "Server mod (UE4SS included)",
-      "requires": "Palworld dedicated server on Windows",
+      "requires": "Palworld Windows dedicated server (on Linux: under Wine)",
       "hint": "Stop the server, unzip into Pal\\Binaries\\Win64 (next to PalServer-Win64-Shipping-Cmd.exe), set RESTAPIEnabled=True and an AdminPassword in PalWorldSettings.ini, copy ue4ss\\Mods\\TakaroPalworld\\TakaroConfig.txt.example to TakaroConfig.txt, paste the registration token and start the server.",
       "required": true
     }
