@@ -65,11 +65,13 @@ export function humanizeCatalogue<T extends CatalogueEntry>(entries: T[]): T[] {
       tokenSets[0]!.map((t) => t.toLowerCase()).filter((t) => tokenSets.every((ts) => ts.some((x) => x.toLowerCase() === t))),
     );
     const base = cleaned[indexes[0]!]!.name;
-    // The base class (all of its class-name parts shared, e.g. PorkCan next to PorkCan_Opened)
-    // keeps the plain name; every variant gets the parts that tell it apart.
+    const baseKey = base.replace(/\s+/g, '').toLowerCase();
+    // The base class (all of its class-name parts shared, e.g. PorkCan next to PorkCan_Opened,
+    // or a label that only repeats the name, e.g. Rag next to MouthRag) keeps the plain name;
+    // every variant gets the parts that tell it apart.
     const named = indexes.map((_, k) => {
       const label = tokenSets[k]!.filter((t) => !common.has(t.toLowerCase())).map(humanToken).join(' ');
-      return label ? `${base} (${label})` : base;
+      return label && label.replace(/\s+/g, '').toLowerCase() !== baseKey ? `${base} (${label})` : base;
     });
     // Two classes can still end up alike (same tokens in another order): name those by class.
     const seen = new Map<string, number>();
