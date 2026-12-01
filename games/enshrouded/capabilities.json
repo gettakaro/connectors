@@ -209,10 +209,10 @@
       "listBans",
       "shutdown (save, restart, re-identify)",
       "player-death (killed by a creature, killer named)",
+      "entity-killed (melee, creature and weapon named)",
       "chatBridge Discord<->game, connect/disconnect posts, no echo"
     ],
     "notTested": [
-      "entity-killed on 1313305 (no creature killed in the run; the hook resolves and hit events arrive)",
       "whisper exclusion (one player)",
       "timed ban expiry on 1313305"
     ]
