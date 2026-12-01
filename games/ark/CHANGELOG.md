@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/gettakaro/connectors/compare/ark-v0.6.0...ark-v0.6.1) (2026-12-01)
+
+
+### Documentation
+
+* say which server OS was tested, not OS-only ([#1035](https://github.com/gettakaro/connectors/issues/1035)) ([5ddf7ca](https://github.com/gettakaro/connectors/commit/5ddf7ca493260b503ef7ec949f973460e44ed622))
+
 ## [0.6.0](https://github.com/gettakaro/connectors/compare/ark-v0.5.1...ark-v0.6.0) (2026-11-23)
 
 
