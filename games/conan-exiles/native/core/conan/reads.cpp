@@ -4,6 +4,7 @@
 
 #include "common.h"
 #include "conan/layout_probe.h"
+#include "conan/logtail.h"
 #include "conan/text.h"
 #include "gamethread.h"
 #include "takaro/json_util.h"
@@ -540,8 +541,15 @@ bool ReadService::WarmupStep(std::string& status) {
             if (r_->Scan(kScanNames) > 0) locationsNew = cat->BuildLocations(*r_, slow, Region(), locErr);
         }
         // Without a player, load it ourselves once the world is up, so Takaro's location sync
-        // right after connecting gets an answer.
-        if (!locationsNew && markerLoads_ < kMaxMarkerLoads && NowMs() >= nextMarkerLoadMs_) {
+        // right after connecting gets an answer. Not before the game has loaded its world: a
+        // blocking load during MatchStarting wedges the engine's async loader on 27042000.
+        const bool worldReady = !o_.worldReady || o_.worldReady();
+        if (!locationsNew && !worldReady && !worldWaitLogged_) {
+            worldWaitLogged_ = true;
+            NativeLog("reads: the marker table load waits until the server has loaded its world");
+        }
+        if (!worldReady && !locationsNew) locErr += " (waiting for the world to load)";
+        if (!locationsNew && worldReady && markerLoads_ < kMaxMarkerLoads && NowMs() >= nextMarkerLoadMs_) {
             std::string loadErr;
             bool picked = true;
             bool loaded = LoadMarkerTable(loadErr, picked);
@@ -1029,6 +1037,7 @@ ReadService* ProductionReads() {
     o.nameBlocks = UE::NameBlocksAddr();
     o.game.run = [](std::function<void()> fn, int timeoutMs) { return GameThread::Run(std::move(fn), timeoutMs); };
     o.game.call = [](uintptr_t obj, uintptr_t fn, void* parms) { UE::CallProcessEvent((void*)obj, (void*)fn, parms); };
+    o.worldReady = [] { return ServerWorldReady(); };
     s = new ReadService(o);
     return s;
 }
