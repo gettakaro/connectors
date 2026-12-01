@@ -5,7 +5,8 @@ anything.
 
 ## Install
 
-You need: a SCUM dedicated server on **Windows** with file access to `SCUM\Binaries\Win64` (the
+You need: a SCUM dedicated server on **Windows** (SCUM has no Linux server build; running it under
+Wine is not tested) with file access to `SCUM\Binaries\Win64` (the
 folder with `SCUMServer.exe`), and a Takaro game server of type **Generic** with its registration
 token.
 
