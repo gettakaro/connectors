@@ -5,8 +5,8 @@ startup-line change. Players do not install anything.
 
 ## Install
 
-You need: a VEIN **Linux** dedicated server you can upload files to (Windows servers are not
-supported), and a Takaro game server of type **Generic** with its registration token.
+You need: a VEIN **Linux** dedicated server you can upload files to (there is no Windows build of the
+connector yet), and a Takaro game server of type **Generic** with its registration token.
 
 ### 1. Download
 

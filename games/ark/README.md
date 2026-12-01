@@ -5,8 +5,8 @@ not install anything.
 
 ## Install
 
-You need: an ARK: Survival Evolved **Linux** dedicated server on build **21241282** (Windows and
-other builds are not supported), control over its start command, and a Takaro game server of type
+You need: an ARK: Survival Evolved **Linux** dedicated server on build **21241282** (there is no
+Windows build of the plugin, and it refuses other builds), control over its start command, and a Takaro game server of type
 **Generic** with its registration token.
 
 ### 1. Download
@@ -90,6 +90,7 @@ Checked on server build 21241282 (game version 361.7). ✅ works, ⚠️ works w
 | Modules | ✅ | |
 | Game name, version and icon | ⚠️ | Not checked yet. |
 | Other ARK maps | ⚠️ | Work, but only The Island has a map. |
-| Windows servers, other builds | ❌ | The plugin refuses to load. |
+| Windows servers | ❌ | There is no Windows build of the plugin. |
+| Other server builds | ❌ | The plugin refuses to load. |
 
 Developers: the source and build scripts are in [mod/](mod/) and [scripts/](scripts/).

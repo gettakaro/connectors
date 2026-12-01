@@ -8,8 +8,9 @@ extra program to run. Players do not install anything.
 
 ### 1. Before you start
 
-- An Empyrion dedicated server on **Windows** (Steam app 530870) that you can stop and start. It
-  also runs under Wine on Linux.
+- An Empyrion dedicated server on **Windows** (Steam app 530870) that you can stop and start.
+  Empyrion has no Linux server build; the connector is also tested with the server under Wine on
+  Linux.
 - File access to the server's `Content\Mods` folder. On a rented host without file access, ask
   support to place the files.
 - A Takaro game server of type **Generic** and its **registration token** (Takaro shows it when

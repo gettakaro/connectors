@@ -9,7 +9,8 @@ anything.
 ### 1. Before you start
 
 - An ARK: Survival Ascended dedicated server on **Windows** (Steam app 2430930) that you can stop
-  and start. Running it on Linux through Proton is not tested.
+  and start. ARK: Survival Ascended has no Linux server build; running it on Linux through
+  Proton is not tested.
 - File access to its `ShooterGame\Binaries\Win64` folder, and control over the command that starts
   the server. A locked-down rented host without file access cannot use this connector.
 - A Takaro game server of type **Generic** and its **registration token** (Takaro shows it when you

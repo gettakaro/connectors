@@ -58,7 +58,7 @@ online in Takaro.
 
 ## What works, what doesn't
 
-Checked on TF2 server version 11138802 (Steam build 25995664), 2026-10-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on TF2 server version 11138802 (Steam build 25995664, Windows server), 2026-10-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -91,6 +91,7 @@ Checked on TF2 server version 11138802 (Steam build 25995664), 2026-10-20. ✅ w
 
 ## Known issues
 
-- On Linux only connection, player list, chat, teleport and locations are checked.
+- On a Linux server, connection, player list, chat, teleport and locations are checked; the other
+  rows are untested there.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
