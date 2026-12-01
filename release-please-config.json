@@ -194,7 +194,6 @@
       "release-type": "simple",
       "component": "palworld",
       "changelog-path": "CHANGELOG.md",
-      "release-as": "0.1.0",
       "extra-files": [
         {
           "type": "generic",
