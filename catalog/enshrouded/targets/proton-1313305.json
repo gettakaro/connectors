@@ -8,7 +8,9 @@
   "support": {
     "status": "candidate",
     "since": "2026-12-01",
-    "evidence": [],
+    "evidence": [
+      "games/enshrouded/README.md (What works, what doesn't - verified 2026-12-01 on game build 1313305 / Steam build 27054986 with a real client through Takaro; events: player-connected 3789fd8e-1cb8-4cfc-b794-039313b4c16a, chat-message 87a7abd5-e451-453c-aaaa-c4e720b2b277, player-death d66ebe6f-c195-4746-aef1-91f3e2225c35, command-executed 0a6f665c-6a7c-44df-bdca-102de4fd15b2, player-kicked 8c952ad9-706f-4b37-a82e-3adc21aa6b39, player-banned 1d00503b-fe55-4d5d-b868-192205cb8455, player-unbanned 14fd8f16-8f56-4dc9-82eb-1a2c5a050066, player-disconnected afa1727f-bf30-4ea5-b20b-c56b44241836)"
+    ],
     "notes": "Enshrouded 1.0 public Steam build 27054986 (game build 1313305, 2026-12-01); per-build plugin data re-derived against this exe (12 functions by unchanged code at new addresses, 3 through their callers and the ECS job table, both callsites checked as calls to their targets, PlayerInput grew by 8 bytes so the give-item version moved to +0x3cc); the item table re-exported on this build (121 items added, 3 removed, 134 changed) and its 17 new Actor templates added to the entity table; real game and client verification recorded in the PR."
   },
   "inputs": {
