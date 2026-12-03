@@ -121,7 +121,7 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
             "[2026-12-03 11:39:13] Game version: 3.26.3.16 Engine version: 2022.3.62f3",
             {"gameVersion": "3.26.3.16", "loader": "unity", "loaderVersion": "2022.3.62f3"},
         ),
-        ('[2026-12-03 11:39:13] Found 1 module(s):', None),
+        ("[2026-12-03 11:39:13] Found 1 module(s):", None),
     ],
 )
 def test_the_dedicated_server_banner_is_the_runtime_identity(line: str, parsed: dict[str, Any] | None) -> None:
