@@ -266,6 +266,17 @@
       "release-type": "simple",
       "component": "dayz",
       "changelog-path": "CHANGELOG.md"
+    },
+    "games/unturned": {
+      "release-type": "simple",
+      "component": "unturned",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/TakaroNexus.cs"
+        }
+      ]
     }
   }
 }
