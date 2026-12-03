@@ -8,7 +8,9 @@
   "support": {
     "status": "candidate",
     "since": "2026-12-03",
-    "evidence": [],
+    "evidence": [
+      "games/enshrouded/README.md (What works, what doesn't - verified 2026-12-03 on game build 1317040 / Steam build 27094742 with a real client through Takaro; events: player-connected 2092246b-16d5-48de-ac42-5a8e01710b11, chat-message 6dc49d64-ebce-4d4c-9684-b99da027c04c, player-death 62a818bc-fcf9-477a-acdc-74b576d78ee7, entity-killed c6db7217-ed4a-4101-aed0-2270ab1c6626, command-executed fc3d428c-322e-4c6e-b8cd-503d8035d786, player-kicked 95761b04-2f1a-4dea-9f7e-4eaa893c7916, player-banned 285dc00a-56f8-40f7-9b54-1eeabedd78ae, player-unbanned cda7c6d8-263b-4c72-ad2f-e3f6116c6789, player-disconnected a09910c1-9cdc-4f7d-8e18-ccc01f0eaab2)"
+    ],
     "notes": "Enshrouded 1.0 public Steam build 27094742 (game build 1317040, 2026-12-02 build stamp); per-build plugin data re-derived against this exe: all 15 functions found by unique masked code patterns from the 1313305 bodies (each checked against its verify prologue, bodies instruction-for-instruction identical to 1313305 apart from one moved jump-table base), both callsites checked as calls to their targets, both ECS job entries unchanged; component type hashes unchanged, so the 1313305 layout applies; real game and client verification recorded in the PR."
   },
   "inputs": {

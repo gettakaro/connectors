@@ -187,6 +187,36 @@
       "note": "the game process owns the Takaro socket; no other process or container"
     }
   },
+  "verified1317040": {
+    "date": "2026-12-03",
+    "how": "live Steam client (build 1317040) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "proven": [
+      "player-connected",
+      "player-disconnected (leave, kick, ban, shutdown)",
+      "chat-message (with player)",
+      "command-executed (player command from chat)",
+      "getPlayers",
+      "getPlayerLocation",
+      "getPlayerInventory",
+      "listItems (syncItems)",
+      "sendMessage broadcast",
+      "executeConsoleCommand",
+      "giveItem (items, weapon and armour; the 1313305 table applies unchanged)",
+      "teleportPlayer",
+      "kickPlayer (rejoin ok)",
+      "banPlayer (rejoin refused)",
+      "unbanPlayer (rejoin ok)",
+      "listBans",
+      "shutdown (save, restart, re-identify)",
+      "player-death (killed by a creature, killer named)",
+      "entity-killed (melee, creature and weapon named)",
+      "chatBridge Discord<->game, connect/disconnect posts, no echo"
+    ],
+    "notTested": [
+      "whisper exclusion (one player)",
+      "timed ban expiry on 1317040"
+    ]
+  },
   "verified1313305": {
     "date": "2026-12-01",
     "how": "live Steam client (build 1313305) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
