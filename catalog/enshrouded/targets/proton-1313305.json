@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "id": "proton-1313305",
+  "game": "enshrouded",
+  "platform": "proton",
+  "revision": "1313305",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-01",
+    "evidence": [
+      "games/enshrouded/README.md (What works, what doesn't - verified 2026-12-01 on game build 1313305 / Steam build 27054986 with a real client through Takaro; events: player-connected 3789fd8e-1cb8-4cfc-b794-039313b4c16a, chat-message 87a7abd5-e451-453c-aaaa-c4e720b2b277, player-death d66ebe6f-c195-4746-aef1-91f3e2225c35, entity-killed 61bd84aa-3dd8-4c83-99ac-81ef4f684430, command-executed 0a6f665c-6a7c-44df-bdca-102de4fd15b2, player-kicked 8c952ad9-706f-4b37-a82e-3adc21aa6b39, player-banned 1d00503b-fe55-4d5d-b868-192205cb8455, player-unbanned 14fd8f16-8f56-4dc9-82eb-1a2c5a050066, player-disconnected afa1727f-bf30-4ea5-b20b-c56b44241836)"
+    ],
+    "notes": "Enshrouded 1.0 public Steam build 27054986 (game build 1313305, 2026-12-01); per-build plugin data re-derived against this exe (12 functions by unchanged code at new addresses, 3 through their callers and the ECS job table, both callsites checked as calls to their targets, PlayerInput grew by 8 bytes so the give-item version moved to +0x3cc); the item table re-exported on this build (121 items added, 3 removed, 134 changed) and its 17 new Actor templates added to the entity table; real game and client verification recorded in the PR."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 2278520,
+      "branch": "public",
+      "buildid": 27054986,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136,
+          "files": 8
+        },
+        "2278521": {
+          "manifest": "1217049223522564718",
+          "size": 8049322839,
+          "files": 17
+        }
+      },
+      "files": {
+        "enshrouded_server.exe": {
+          "sha256": "d6037fd60049a7f4a596f8d5015441e27ffa8d607893ed57231d8cb1c08a3605",
+          "size": 22904832
+        },
+        "enshrouded_server.kfc": {
+          "sha256": "94f357686dce8b650b92195831d85d39d9df752a827e63b65a555bd0bd86fc14",
+          "size": 4284416
+        },
+        "steam_api64.dll": {
+          "sha256": "e6d9bafb9a41e42fba7b21553db49f8719027af3f0deb23ff86cfc44d60e776d",
+          "size": 319128
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mornedhels/enshrouded-server",
+      "tag": "dev-proton",
+      "digest": "sha256:d122801bb54498f41a6c0d8b27f336ec4c9266ffd5e4660611cb7c20c162318f",
+      "env": {
+        "WINEDLLOVERRIDES": "dbghelp=n,b",
+        "SERVER_ENABLE_TEXT_CHAT": "true",
+        "SERVER_SLOT_COUNT": "4",
+        "TZ": "Etc/UTC",
+        "TAKARO_PINNED_PROTON": "GE-Proton11-9"
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/enshrouded/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22-bookworm-slim",
+      "digest": "sha256:48e4b67d85f87bd551df43704e24d252f56cc5f8e9718841aace50f19948f0f9"
+    },
+    "deps": {
+      "zig": {
+        "coordinate": "ziglang:zig-linux-x86_64:0.13.0",
+        "sha256": "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea",
+        "resolvedCoordinate": "https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "server-plugin",
+      "artifact": "takaro-enshrouded-plugin-proton-1313305-{version}.zip",
+      "installDir": "takaro/plugin"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": [
+      "startup",
+      "plugin-health",
+      "native-identify",
+      "native-players",
+      "native-catalog",
+      "native-console",
+      "action",
+      "reconnect",
+      "event",
+      "stop",
+      "negative-degraded-hooks"
+    ]
+  },
+  "preserve": [
+    "enshrouded_server.json",
+    "savegame/",
+    "logs/",
+    "backups/",
+    "steamapps/compatdata/",
+    "takaro/",
+    ".takaro/"
+  ],
+  "notes": "Enshrouded 1.0 public Steam build 27054986 (game build 1313305). Runtime image: upstream publishes 1.0-capable Proton only as the floating tag mornedhels/enshrouded-server:dev-proton (GE-Proton11-9, pushed 2026-10-15); the digest is what pins it. GE-Proton10-30 (1.7.2-proton) cannot start the 1.0 server (No SteamUtils011). Move to the first numbered upstream release that bundles a 1.0-capable Proton."
+}
