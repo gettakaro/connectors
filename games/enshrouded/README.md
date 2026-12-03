@@ -5,14 +5,14 @@ Proton) to Takaro. Players do not install anything.
 
 ## Install
 
-You need: an Enshrouded dedicated server on build **1313305** (Enshrouded 1.0, Steam build 27054986),
-and a Takaro game server of type **Generic** with its registration token. With Docker, use
+You need: an Enshrouded dedicated server on build **1317040** (Enshrouded 1.0, Steam build 27094742)
+or **1313305**, and a Takaro game server of type **Generic** with its registration token. With Docker, use
 `mornedhels/enshrouded-server:dev-proton`.
 
 ### 1. Download
 
 From https://takaro.io/connectors/enshrouded, download
-`takaro-enshrouded-plugin-proton-1313305-<version>.zip`. It works on every supported build, on
+`takaro-enshrouded-plugin-proton-1317040-<version>.zip`. It works on every supported build, on
 Windows and under Proton. Do not use the `enshrouded-dev` or `pr-*` pre-releases.
 
 ### 2. Install
@@ -110,7 +110,7 @@ Checked on game build 1313305 (Enshrouded 1.0), 2026-12-01. ✅ works, ⚠️ wo
 
 ## Known issues
 
-- Only build 1313305 is fully supported. On the earlier 1.0 builds 1287369, 1285601, 1283531, 1273043
+- Only builds 1317040 and 1313305 are fully supported. On the earlier 1.0 builds 1287369, 1285601, 1283531, 1273043
   and 1267041, and on any other build, the item and creature lists and giving items switch off.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

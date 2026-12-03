@@ -2,7 +2,7 @@
   "game": "Enshrouded",
   "connector": "Takaro Enshrouded native connector (dbghelp.dll)",
   "architecture": "in-process native plugin (dbghelp.dll proxy loaded by enshrouded_server.exe under Wine/Proton) that hooks the game and holds the Takaro Generic Connector WebSocket itself (WinHTTP, TLS); loopback HTTP 127.0.0.1:18890 serves diagnostics only",
-  "runtime": "enshrouded_server.exe game build 1313305 (Enshrouded 1.0, Steam build 27054986) under GE-Proton11-9 (1287369, 1285601, 1283531, 1273043 and 1267041 without the item catalogue and giveItem) and game build 1267041 (hotfix 1.0.0.1, Steam build 25967645) natively on Windows Server, via mod/gamedata/enshrouded-gamedata.json; build 1024233 under GE-Proton10-30 via the built-in heuristics",
+  "runtime": "enshrouded_server.exe game build 1317040 (Enshrouded 1.0, Steam build 27094742; 1313305 too) under GE-Proton11-9 (1287369, 1285601, 1283531, 1273043 and 1267041 without the item catalogue and giveItem) and game build 1267041 (hotfix 1.0.0.1, Steam build 25967645) natively on Windows Server, via mod/gamedata/enshrouded-gamedata.json; build 1024233 under GE-Proton10-30 via the built-in heuristics",
   "takaroConnection": "outbound_websocket",
   "updated": "2026-10-19",
   "oracle": "Takaro MCP (takaro-mcp 127.0.0.1:3000/mcp)",
