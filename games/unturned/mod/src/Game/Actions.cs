@@ -89,6 +89,31 @@ namespace TakaroUnturned.Game
             }
         }
 
+        /// <summary>Runs one Takaro request and answers it on its own requestId: the result, or a structured error.</summary>
+        public async Task Answer(TakaroClient client, InboundRequest req)
+        {
+            try
+            {
+                Args args = Args.Parse(req.RawArgs);
+                if (_cfg.Debug && args.Raw.Count > 0)
+                {
+                    var shown = (JObject)args.Raw.DeepClone();
+                    if (shown["player"] is JObject) shown["player"] = new JObject { ["gameId"] = args.PlayerGameId() };
+                    _log.Debug(req.Action + " args " + LogText.Clip(shown.ToString(Newtonsoft.Json.Formatting.None), 400));
+                }
+                V1Tiles = client.ProtocolVersion >= 1;
+                JToken result = await Run(req.Action, args);
+                client.SendResponse(req.RequestId, result);
+            }
+            catch (Exception e)
+            {
+                Classify(e, out string code, out string msg);
+                if (code == ErrorCodes.NotFound && req.Action == "getMapTile") _log.Debug(req.Action + ": " + msg);
+                else _log.Warn(req.Action + " failed (" + code + "): " + msg);
+                client.SendError(req.RequestId, msg, code);
+            }
+        }
+
         // ---------------------------------------------------------------- server
 
         async Task<JToken> TestReachability()

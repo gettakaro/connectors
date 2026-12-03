@@ -175,6 +175,18 @@ namespace TakaroUnturned.Protocol
             _loop.Start(); _sender.Start(); _heart.Start();
         }
 
+        /// <summary>Waits until every queued event has been acknowledged by Takaro, or the timeout passes.</summary>
+        public bool Drain(TimeSpan timeout)
+        {
+            DateTime until = DateTime.UtcNow + timeout;
+            while (DateTime.UtcNow < until)
+            {
+                lock (_outboxLock) if (_outbox.Count == 0 && _unacked.Count == 0) return true;
+                Thread.Sleep(50);
+            }
+            return false;
+        }
+
         /// <summary>Returns at once: a connect in progress is left to the run loop, which wakes on the stop signal.</summary>
         public void Stop()
         {

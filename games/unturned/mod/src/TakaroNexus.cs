@@ -110,6 +110,14 @@ namespace TakaroUnturned
             CommandWindow.onCommandWindowOutputted -= OnConsole;
             Level.onPostLevelLoaded -= OnLevelLoaded;
             _log.Info("Takaro connector stopping");
+            // A stopped process (no kick first) raises no disconnect hook: close the sessions of players still online.
+            try
+            {
+                int left = 0;
+                foreach (OnlinePlayer p in new UnturnedGame().Online()) { _events.Disconnected(p); left++; }
+                if (left > 0 && !_client.Drain(TimeSpan.FromSeconds(2))) _log.Warn("stopping before Takaro acknowledged the last events");
+            }
+            catch (Exception e) { _log.Warn("closing player sessions at stop failed: " + e.Message); }
             try { _players.Save(); } catch (Exception) { }
             _client.Stop();
             if (_host != null) UnityEngine.Object.Destroy(_host);
@@ -133,29 +141,7 @@ namespace TakaroUnturned
 
         void OnRequest(InboundRequest req)
         {
-            Task.Run(async () =>
-            {
-                try
-                {
-                    Args args = Args.Parse(req.RawArgs);
-                    if (_cfg.Debug && args.Raw.Count > 0)
-                    {
-                        var shown = (JObject)args.Raw.DeepClone();
-                        if (shown["player"] is JObject) shown["player"] = new JObject { ["gameId"] = args.PlayerGameId() };
-                        _log.Debug(req.Action + " args " + LogText.Clip(shown.ToString(Newtonsoft.Json.Formatting.None), 400));
-                    }
-                    _actions.V1Tiles = _client.ProtocolVersion >= 1;
-                    JToken result = await _actions.Run(req.Action, args);
-                    _client.SendResponse(req.RequestId, result);
-                }
-                catch (Exception e)
-                {
-                    Actions.Classify(e, out string code, out string msg);
-                    if (code == ErrorCodes.NotFound && req.Action == "getMapTile") _log.Debug(req.Action + ": " + msg);
-                    else _log.Warn(req.Action + " failed (" + code + "): " + msg);
-                    _client.SendError(req.RequestId, msg, code);
-                }
-            });
+            Task.Run(() => _actions.Answer(_client, req));
         }
 
         /// <summary>Runs once the response to shutdown has gone out: the game saves and exits after a short countdown.</summary>

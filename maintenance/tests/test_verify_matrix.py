@@ -192,6 +192,7 @@ CONNECTOR_WORKFLOWS = (
     "scum",
     "terraria",
     "tf2",
+    "unturned",
     "valheim",
     "zomboid",
 )

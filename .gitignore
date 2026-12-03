@@ -68,3 +68,7 @@ games/scum/mod/TakaroSCUM/dlls/
 # Empyrion: local build output and the fetched reference assemblies
 games/empyrion/bin/
 games/empyrion/_data/
+
+# Unturned: local build output and the fetched reference assemblies
+games/unturned/bin/
+games/unturned/_data/

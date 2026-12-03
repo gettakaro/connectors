@@ -21,7 +21,6 @@ namespace TakaroUnturned.Game
         /// <summary>Unix seconds as the game counts them for bans.</summary>
         uint Now();
         /// <summary>Runs a console command and returns what the console printed meanwhile; null when the game knows no such command.</summary>
-        /// <summary>Runs a console command and captures what it printed; null when the game has no such command.</summary>
         ConsoleOutput RunCommand(string command);
         bool Teleport(string steamId, float x, float y, float z);
         GiveResult Give(string steamId, string itemCode, int amount);

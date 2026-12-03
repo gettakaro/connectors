@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-26977943",
+  "game": "unturned",
+  "platform": "linux",
+  "revision": "26977943",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-03",
+    "evidence": [
+      "games/unturned/capabilities.json (status and game API per action and event, checked by the contract tests)",
+      "games/unturned/scripts/test.sh (contract tests with a fake Takaro and a fake game)"
+    ],
+    "notes": "Unturned dedicated server, game version 3.26.3.16, Steam build 26977943 on the public branch, tested on Linux. The connector is a plain Unturned module (Modules/Takaro: Takaro.module and Bin/Takaro.Unturned.dll), loaded by the game's own module loader; the module holds the Takaro WebSocket itself. It compiles against the server's own Assembly-CSharp.dll, com.rlabrecque.steamworks.net.dll, Newtonsoft.Json.dll, UnityEngine.CoreModule.dll, UnityEngine.dll and SDG.NetTransport.dll, fetched from the pinned depot manifest and checked by sha256. The module is plain .NET with no native code."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 1110390,
+      "branch": "public",
+      "buildid": 26977943,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "1006": {
+          "manifest": "4559160656493359681",
+          "size": 111284048,
+          "files": 4
+        },
+        "1110392": {
+          "manifest": "8363557102236138875",
+          "size": 229997407,
+          "files": 210
+        },
+        "1110393": {
+          "manifest": "7320390193520243220",
+          "size": 1555223767,
+          "files": 15996
+        },
+        "1110394": {
+          "manifest": "3115546101770635900",
+          "size": 6197182,
+          "files": 1
+        }
+      },
+      "files": {
+        "Unturned_Headless.x86_64": {
+          "sha256": "2f4534b3534d61c843a7f20cbd5df7c2deef9fb0211d60ea362cda7bdecdeabc",
+          "size": 14800
+        },
+        "Unturned_Headless_Data/Managed/Assembly-CSharp.dll": {
+          "sha256": "fecf51d9f67298a0c8a2898e8a116157c4b1f89c0a5f86df0f3ab1f3add4de51",
+          "size": 4502016
+        },
+        "Unturned_Headless_Data/Managed/com.rlabrecque.steamworks.net.dll": {
+          "sha256": "3eb58a99a996e1a20691da2fc92bee7dcedd572583ec6382a0a5c4f59b054879",
+          "size": 405504
+        },
+        "Unturned_Headless_Data/Managed/Newtonsoft.Json.dll": {
+          "sha256": "d134937ec381729074694490e81983b08ec7991b31550eabafb9202e5b404f89",
+          "size": 711952
+        },
+        "Unturned_Headless_Data/Managed/SDG.NetTransport.dll": {
+          "sha256": "c74f35eb59f313dc319f99763bc3528d5579a1f7398b64b28d5b20be934b056a",
+          "size": 7680
+        },
+        "Unturned_Headless_Data/Managed/UnityEngine.CoreModule.dll": {
+          "sha256": "44d613b2996334c7fc7afadbdd2020d769e70fee1f7e7060db9d51eb5e545e07",
+          "size": 1381888
+        },
+        "Unturned_Headless_Data/Managed/UnityEngine.dll": {
+          "sha256": "c8c7fcb038611eeb6b6293601d1fffef72bffebc317256f16cfbc33a333b10fa",
+          "size": 115712
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mono",
+      "tag": "6.12.0.182",
+      "digest": "sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/unturned/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "mono",
+      "tag": "6.12.0.182",
+      "digest": "sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5"
+    },
+    "references": [
+      "Unturned_Headless_Data/Managed/Assembly-CSharp.dll",
+      "Unturned_Headless_Data/Managed/com.rlabrecque.steamworks.net.dll",
+      "Unturned_Headless_Data/Managed/Newtonsoft.Json.dll",
+      "Unturned_Headless_Data/Managed/SDG.NetTransport.dll",
+      "Unturned_Headless_Data/Managed/UnityEngine.CoreModule.dll",
+      "Unturned_Headless_Data/Managed/UnityEngine.dll"
+    ],
+    "deps": {
+      "netstandard.dll": {
+        "coordinate": "image-file:6.12.0.182:/usr/lib/mono/4.5/Facades/netstandard.dll",
+        "sha256": "c184b0af39a91c7048a504bf41daf7693498be4cc96489e4a9ecda2fa9183fb8",
+        "resolvedCoordinate": "docker.io/library/mono@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5#/usr/lib/mono/4.5/Facades/netstandard.dll"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-unturned-linux-26977943-{version}.zip",
+      "installDir": "Modules"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "Servers/",
+    "Servers/*/Takaro/TakaroConfig.txt",
+    "Servers/*/Takaro/players.json",
+    "Servers/*/Takaro/Logs/",
+    "Modules/Takaro/TakaroConfig.txt"
+  ],
+  "notes": "The release pipeline does not boot the Unturned server in a container: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. Takaro.Unturned.dll is compiled with the Mono C# compiler (csc -langversion:7.3 -deterministic) from the pinned mono image, against the six pinned server assemblies (all from depot 1110392) and the image's netstandard facade, whose sha256 the build checks. Depot 1006 is Valve's redistributable depot (steamclient.so), pinned because the tested install carried it. The module is plain .NET, so the same zip also loads on the Windows server, which is not tested."
+}
