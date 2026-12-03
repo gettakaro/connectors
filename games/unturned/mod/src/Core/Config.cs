@@ -32,7 +32,7 @@ namespace TakaroUnturned.Core
         public HashSet<string> ConsoleAllowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "help", "players", "say", "save", "time", "day", "night", "weather", "bans", "admins", "give", "experience",
-            "reputation", "teleport", "vehicle", "animal", "kick", "ban", "unban", "slay",
+            "reputation", "teleport", "vehicle", "animal", "kick", "ban", "unban",
         };
         /// <summary>1 (default): offer protocol v1 with the Capability Manifest and the map. 0: v0 only.</summary>
         public int ProtocolVersion = 1;

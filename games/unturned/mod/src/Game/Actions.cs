@@ -156,8 +156,21 @@ namespace TakaroUnturned.Game
         {
             await RequireOnline(gameId);
             List<InventoryItem> items = await _main.Run(() => _game.Inventory(gameId));
-            var arr = new JArray();
+            return InventoryJson(items);
+        }
+
+        /// <summary>Unturned keeps every item in its own slot; equal code and quality become one row with the count.</summary>
+        public static JArray InventoryJson(IEnumerable<InventoryItem> items)
+        {
+            var rows = new List<InventoryItem>();
             foreach (InventoryItem i in items)
+            {
+                InventoryItem row = rows.Find(r => r.Code == i.Code && r.Quality == i.Quality);
+                if (row != null) row.Amount += i.Amount;
+                else rows.Add(new InventoryItem { Code = i.Code, Name = i.Name, Amount = i.Amount, Quality = i.Quality });
+            }
+            var arr = new JArray();
+            foreach (InventoryItem i in rows)
             {
                 var o = new JObject { ["code"] = i.Code, ["name"] = i.Name, ["amount"] = i.Amount };
                 if (i.Quality >= 0) o["quality"] = i.Quality.ToString(CultureInfo.InvariantCulture);
@@ -256,10 +269,15 @@ namespace TakaroUnturned.Game
                     ["success"] = false, ["rawResult"] = "",
                     ["errorMessage"] = "command_not_allowed: '" + verb + "' is not in CONSOLE_ALLOWLIST",
                 };
-            string output = await _main.Run(() => _game.RunCommand(command));
+            ConsoleOutput output = await _main.Run(() => _game.RunCommand(command));
             if (output == null)
                 return new JObject { ["success"] = false, ["rawResult"] = "", ["errorMessage"] = "unknown command '" + verb + "'" };
-            return new JObject { ["success"] = true, ["rawResult"] = output, ["errorMessage"] = null };
+            return new JObject
+            {
+                ["success"] = !output.Failed,
+                ["rawResult"] = output.Text,
+                ["errorMessage"] = output.Failed ? output.Text : null,
+            };
         }
 
         // ---------------------------------------------------------------- world
@@ -311,23 +329,29 @@ namespace TakaroUnturned.Game
             string reason = a.Str("reason");
             if (string.IsNullOrEmpty(reason)) reason = "Banned";
             DateTime? expires = ParseIso(a.Str("expiresAt"));
-            uint duration = BanDuration(expires, DateTime.UtcNow);
+            uint now = await _main.Run(() => _game.Now());
+            uint duration = BanDuration(expires, DateTime.UtcNow, now);
             await _main.Run(() => { _game.Ban(gameId, reason, duration); return true; });
             _log.Info("banned " + gameId + " for " + duration + "s (" + reason + ")");
             return JValue.CreateNull();
         }
 
-        /// <summary>Seconds until expiresAt (at least 60); no expiry is a permanent ban (the game's own uint.MaxValue).</summary>
-        public static uint BanDuration(DateTime? expiresUtc, DateTime nowUtc)
+        /// <summary>
+        /// Seconds until expiresAt (at least 60). The game checks `now > banned + duration` in uint arithmetic, so the
+        /// sum must not overflow: a permanent ban (no expiresAt) is the longest duration that still fits (ends in 2106),
+        /// not uint.MaxValue, which would wrap and count as already expired.
+        /// </summary>
+        public static uint BanDuration(DateTime? expiresUtc, DateTime nowUtc, uint gameNow)
         {
-            if (expiresUtc == null) return PermanentBan;
+            uint max = uint.MaxValue - gameNow - 1;
+            if (expiresUtc == null) return max;
             double s = Math.Ceiling((expiresUtc.Value - nowUtc).TotalSeconds);
             if (s < 60) s = 60;
-            return s >= PermanentBan ? PermanentBan - 1 : (uint)s;
+            return s >= max ? max : (uint)s;
         }
 
-        /// <summary>Unturned's own "permanent" (ban command without a duration uses SteamBlacklist.PERMANENT).</summary>
-        public const uint PermanentBan = uint.MaxValue;
+        /// <summary>Bans ending more than this far ahead are reported as permanent (expiresAt null).</summary>
+        public const uint PermanentAfterSeconds = 50u * 365 * 24 * 3600;
 
         async Task<JToken> Unban(string gameId)
         {
@@ -344,14 +368,16 @@ namespace TakaroUnturned.Game
             foreach (BanRow b in rows)
             {
                 if (!PlayerRegistry.IsSteamId(b.SteamId)) continue;
-                bool permanent = b.DurationSeconds >= PermanentBan - 1 || (ulong)b.BannedAt + b.DurationSeconds > uint.MaxValue;
-                if (!permanent && b.BannedAt + b.DurationSeconds < now) continue; // expired, the game ignores it too
+                ulong end = (ulong)b.BannedAt + b.DurationSeconds;
+                if (end > uint.MaxValue) end = 0; // wrapped: the game itself treats this row as expired
+                if (end < now) continue; // expired, the game ignores it too
+                bool permanent = end - now > PermanentAfterSeconds;
                 PlayerRecord r = _players.Get(b.SteamId);
                 var row = new JObject
                 {
                     ["player"] = PlayerRegistry.Identity(b.SteamId, r?.Name),
                     ["reason"] = string.IsNullOrEmpty(b.Reason) ? null : b.Reason,
-                    ["expiresAt"] = permanent ? null : DateTimeOffset.FromUnixTimeSeconds((long)b.BannedAt + b.DurationSeconds).UtcDateTime
+                    ["expiresAt"] = permanent ? null : DateTimeOffset.FromUnixTimeSeconds((long)end).UtcDateTime
                         .ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
                 };
                 arr.Add(row);

@@ -92,15 +92,21 @@ namespace TakaroUnturned.Game
             return true;
         }
 
-        public string RunCommand(string command)
+        public ConsoleOutput RunCommand(string command)
         {
             var sb = new StringBuilder();
-            CommandWindowOutputted capture = (text, color) => { if (text != null) sb.AppendLine(text.ToString()); };
+            bool failed = false;
+            CommandWindowOutputted capture = (text, color) =>
+            {
+                if (text == null) return;
+                sb.AppendLine(text.ToString());
+                if (color == ConsoleColor.Red) failed = true;
+            };
             CommandWindow.onCommandWindowOutputted += capture;
             bool found;
             try { found = Commander.execute(CSteamID.Nil, command); }
             finally { CommandWindow.onCommandWindowOutputted -= capture; }
-            return found ? sb.ToString().TrimEnd() : null;
+            return found ? new ConsoleOutput { Text = sb.ToString().TrimEnd(), Failed = failed } : null;
         }
 
         // ------------------------------------------------------------ moderation
@@ -246,7 +252,7 @@ namespace TakaroUnturned.Game
                     {
                         Code = jar.item.id.ToString(CultureInfo.InvariantCulture),
                         Name = a != null && !string.IsNullOrEmpty(a.itemName) ? a.itemName : jar.item.id.ToString(CultureInfo.InvariantCulture),
-                        Amount = Math.Max(1, (int)jar.item.amount),
+                        Amount = 1, // one inventory item; item.amount is its contents (rounds in a magazine), not a count
                         Quality = jar.item.quality,
                     });
                 }

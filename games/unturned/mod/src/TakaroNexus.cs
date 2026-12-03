@@ -215,6 +215,7 @@ namespace TakaroUnturned
         void Remember(object instigator, string victim)
         {
             Player p = InstigatorPlayer(instigator);
+            _log.Debug("hit " + (victim ?? "?") + " by " + (instigator == null ? "nothing" : instigator.GetType().Name) + (p == null ? " (not a player)" : ""));
             if (p == null || p.channel?.owner == null || string.IsNullOrEmpty(victim)) return;
             _lastHit[p.channel.owner.playerID.steamID.m_SteamID] = new KeyValuePair<string, float>(victim, Time.realtimeSinceStartup);
         }
@@ -238,6 +239,7 @@ namespace TakaroUnturned
         void OnStat(Player player, EPlayerStat stat)
         {
             if (stat != EPlayerStat.KILLS_ZOMBIES_NORMAL && stat != EPlayerStat.KILLS_ZOMBIES_MEGA && stat != EPlayerStat.KILLS_ANIMALS) return;
+            _log.Debug("kill stat " + stat);
             Safe("entity-killed", () =>
             {
                 SteamPlayer sp = player?.channel?.owner;

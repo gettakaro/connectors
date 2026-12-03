@@ -24,8 +24,9 @@ CHAT_COLOR=#62C1FF
 # Optional: URL of a 32x32 .png shown next to Takaro messages.
 CHAT_ICON_URL=
 
-# Console commands Takaro may run (first word, comma separated).
-CONSOLE_ALLOWLIST=help,players,say,save,time,day,night,weather,bans,admins,give,experience,reputation,teleport,vehicle,animal,kick,ban,unban,slay
+# Console commands Takaro may run (first word, comma separated). Not in the default: slay (it kills AND bans
+# the player permanently) and shutdown (use ENABLE_DESTRUCTIVE_COMMANDS).
+CONSOLE_ALLOWLIST=help,players,say,save,time,day,night,weather,bans,admins,give,experience,reputation,teleport,vehicle,animal,kick,ban,unban
 
 # Allow Takaro to shut the server down (true/false).
 ENABLE_DESTRUCTIVE_COMMANDS=false
