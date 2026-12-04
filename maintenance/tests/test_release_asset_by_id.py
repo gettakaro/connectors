@@ -19,7 +19,7 @@ from takaro_maint.catalog.validate import validate_catalog
 from takaro_maint.providers.github_release import GitHubReleaseProvider
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-TARGET = "carbon-26921919"
+TARGET = "carbon-27133316"
 SPEC = {
     "kind": "github-release-asset",
     "repo": "CarbonCommunity/Carbon",
