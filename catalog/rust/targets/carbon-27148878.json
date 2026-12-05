@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "id": "carbon-27148878",
+  "game": "rust",
+  "platform": "carbon",
+  "revision": "27148878",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-05",
+    "evidence": [],
+    "notes": "Rust Dedicated Server public build 27148878 (2026-12-05 03:29 UTC) with Carbon production build v2.0.268 (protocol 2026.12.03.0, commit 9934c71, GitHub release asset id 828176413, uploaded 2026-12-03 17:09 UTC). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 258550,
+      "branch": "public",
+      "buildid": 27148878,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "258552": {
+          "manifest": "1155262690555089192",
+          "size": 677365891,
+          "files": 681
+        },
+        "258554": {
+          "manifest": "752116140395114309",
+          "size": 4909505425,
+          "files": 1334
+        }
+      },
+      "files": {
+        "Bundles/shared/items.preload.bundle": {
+          "sha256": "8b498ca9837a681d21e11f054c7dc4c610fe13943c9151b2806f88510b030efb",
+          "size": 8749520
+        },
+        "RustDedicated": {
+          "sha256": "2d5dfd1ce678d78d7bdcb80d457f1284511b3740837e3e059b385c48e537f3a9",
+          "size": 4952
+        },
+        "RustDedicated_Data/Managed/Assembly-CSharp.dll": {
+          "sha256": "eb57b20211a93bd9fe52aa91afccc18f5190f56b8922cf763ae1672f5321964b",
+          "size": 10453840
+        },
+        "RustDedicated_Data/Managed/Facepunch.Network.dll": {
+          "sha256": "8db6a5b4c8dcd27282f603e8ba2a787fce5cb55c63678c78269f1c59ffec809a",
+          "size": 125264
+        },
+        "RustDedicated_Data/Managed/Rust.Data.dll": {
+          "sha256": "3ead6c4c319d7c4c09ec12bc70dac09469123c679cc7c41fc77283cdaab7fc9a",
+          "size": 2240336
+        },
+        "RustDedicated_Data/Managed/Rust.Global.dll": {
+          "sha256": "406e36112a75a8e55dff5602fd78c6f5d4674fb79619fc038460417e889f05c7",
+          "size": 127824
+        },
+        "steam_appid.txt": {
+          "sha256": "1fa5d1a35b57a9d3f59f87403c1e9cd7f737b292b5b2b8d3e4b126cc0f04cb66",
+          "size": 6
+        }
+      },
+      "credentials": null
+    },
+    "carbon": {
+      "kind": "github-release-asset",
+      "source": "carbon-api",
+      "hashOrigin": "upstream",
+      "repo": "CarbonCommunity/Carbon",
+      "tag": "production_build",
+      "asset": "Carbon.Linux.Release.tar.gz",
+      "assetId": 828176413,
+      "sha256": "d454ee701ac54c1a71068698dc85b28aa8e84af9169aa22e13864167d975c105",
+      "size": 21470800,
+      "updatedAt": "2026-12-03T17:09:02Z",
+      "installPath": "takaro/Carbon.Linux.Release.tar.gz"
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mcr.microsoft.com/dotnet/runtime-deps",
+      "tag": "8.0.31-noble",
+      "digest": "sha256:55cde4ac72e935f8a1ac5bd34f900127e6983d420be979a4b407d59ae17f883e",
+      "env": {
+        "RUST_SERVER_IDENTITY": "takaro",
+        "RUST_SERVER_WORLDSIZE": "1000",
+        "RUST_SERVER_SEED": "12345",
+        "RUST_SERVER_MAXPLAYERS": "10",
+        "RUST_SERVER_PORT": "28015",
+        "RUST_RCON_PORT": "28016"
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/rust/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "mcr.microsoft.com/dotnet/sdk",
+      "tag": "8.0.425-noble",
+      "digest": "sha256:0aa5a155ba075ad0effc3f60b3af6a696c2a498703519748e09e7eba8c5586f7"
+    },
+    "references": [
+      "regex:^RustDedicated_Data/Managed/.*\\.dll$"
+    ],
+    "deps": {
+      "BepInEx.AssemblyPublicizer.MSBuild": {
+        "coordinate": "nuget:BepInEx.AssemblyPublicizer.MSBuild:0.4.2",
+        "sha256": "4354c682fdcd9b543a413ab0f1af7a28b924f575208e94f189a04766c8f66839",
+        "resolvedCoordinate": "https://globalcdn.nuget.org/packages/bepinex.assemblypublicizer.msbuild.0.4.2.nupkg"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "plugin",
+      "artifact": "takaro-rust-plugin-carbon-27148878-{version}.cs",
+      "installDir": "takaro"
+    }
+  ],
+  "verification": {
+    "required": "startup",
+    "separate": [
+      "startup",
+      "carbon-compile",
+      "identify",
+      "heartbeat",
+      "players",
+      "items",
+      "entities",
+      "console-command",
+      "action",
+      "reconnect",
+      "stop"
+    ]
+  },
+  "preserve": [
+    "server/",
+    "carbon/plugins/",
+    "carbon/configs/",
+    "carbon/data/",
+    "carbon/logs/",
+    "carbon/config.json",
+    "takaro/",
+    ".takaro/"
+  ],
+  "devServers": {
+    "gameId": "rust"
+  }
+}
