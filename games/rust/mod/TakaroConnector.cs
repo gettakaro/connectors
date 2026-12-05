@@ -2983,6 +2983,29 @@ namespace Oxide.Plugins
             SendGameEvent("player-disconnected", data);
         }
 
+        // On quit, Carbon and Oxide unload plugins before Rust kicks the players, so
+        // OnPlayerDisconnected never runs for them. Report them here, then give the send
+        // queue a moment to flush before Unload closes the socket.
+        private void OnServerShutdown()
+        {
+            foreach (var player in BasePlayer.activePlayerList.ToList())
+                OnPlayerDisconnected(player, "Server Shutting Down");
+            WaitForSendQueue(TimeSpan.FromSeconds(2));
+        }
+
+        private void WaitForSendQueue(TimeSpan timeout)
+        {
+            var deadline = DateTime.UtcNow + timeout;
+            while (DateTime.UtcNow < deadline)
+            {
+                lock (_sendQueue)
+                {
+                    if (_sendQueue.Count == 0 && !_sendDraining) return;
+                }
+                Thread.Sleep(10);
+            }
+        }
+
         private object OnPlayerChat(BasePlayer player, string message, ConVar.Chat.ChatChannel channel)
         {
             if (!IsRealPlayer(player)) return null;
