@@ -40,7 +40,7 @@ from takaro_maint.steam import depotdownloader, vdf
 from takaro_maint.tracker import identity
 
 GAME = "rust"
-TARGET = "carbon-26921919"
+TARGET = "carbon-27148878"
 APP = 258550
 VERSION = "0.0.6-dev.abc1234"
 ARTIFACT = f"takaro-rust-plugin-{TARGET}-{VERSION}.cs"
@@ -110,7 +110,7 @@ HEADS = json.loads((DEPOTS / "head.json").read_text(encoding="utf-8"))
 #: Where the fake upstream serves Carbon from, in both of its roles: the release listing
 #: the scan reads and the asset byte stream the install fetches.
 LISTING_PATH = "/repos/CarbonCommunity/Carbon/releases?per_page=10"
-ASSET_PATH = "/repos/CarbonCommunity/Carbon/releases/assets/783397591"
+ASSET_PATH = "/repos/CarbonCommunity/Carbon/releases/assets/828176413"
 CARBON_LISTING = Path(__file__).parent / "fixtures/providers/github_release/carbon-releases.json"
 
 TRACKER_REPO = "gettakaro/connectors"
@@ -261,14 +261,14 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     env = payload["env"]
     assert env["RUST_STEAM_APP"] == "258550"
     assert env["RUST_STEAM_BRANCH"] == "public"
-    assert env["RUST_STEAM_BUILDID"] == "26921919"
-    assert env["RUST_STEAM_DEPOTS"] == "258552:1198055723653111326;258554:6085639424350162022"
-    assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-26921919-{version}.cs"
+    assert env["RUST_STEAM_BUILDID"] == "27148878"
+    assert env["RUST_STEAM_DEPOTS"] == "258552:1155262690555089192;258554:752116140395114309"
+    assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-27148878-{version}.cs"
     assert env["RUST_CARBON_ASSET"] == "Carbon.Linux.Release.tar.gz"
     assert env["RUST_CARBON_TAG"] == "production_build"
-    assert env["RUST_CARBON_SHA256"] == "c3350f9280068cda05eec062656546988fa891d998faae248b071fbc1b725a38"
+    assert env["RUST_CARBON_SHA256"] == "d454ee701ac54c1a71068698dc85b28aa8e84af9169aa22e13864167d975c105"
     assert env["RUST_CARBON_DOWNLOAD_URL"] == (
-        "https://api.github.com/repos/CarbonCommunity/Carbon/releases/assets/783397591"
+        "https://api.github.com/repos/CarbonCommunity/Carbon/releases/assets/828176413"
     )
     assert env["RUST_REFERENCES_DIR"].endswith(env["RUST_REFERENCES_KEY"])
     assert env["RUST_CARBON_REFERENCES_DIR"].endswith(payload["fp16"])
@@ -277,9 +277,9 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     assert not any(key.endswith("_JAVA") for key in env)
 
     assert payload["resolvedUrls"]["server"].startswith(
-        "steam://app/258550/branch/public/build/26921919/depot/258552/manifest/1198055723653111326"
+        "steam://app/258550/branch/public/build/27148878/depot/258552/manifest/1155262690555089192"
     )
-    assert "258554/manifest/6085639424350162022" in payload["resolvedUrls"]["server"]
+    assert "258554/manifest/752116140395114309" in payload["resolvedUrls"]["server"]
     # The Carbon asset is addressed by its asset id, which GitHub never re-points; every
     # fetcher sends the Accept header that makes that URL answer with the bytes.
     assert payload["resolvedUrls"]["carbon"] == env["RUST_CARBON_DOWNLOAD_URL"]
