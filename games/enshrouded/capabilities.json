@@ -189,7 +189,7 @@
   },
   "verified1317040": {
     "date": "2026-12-03",
-    "how": "live Steam client (build 1317040) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "how": "live Steam client (build 1317040) on a Windows PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
     "proven": [
       "player-connected",
       "player-disconnected (leave, kick, ban, shutdown)",
@@ -219,7 +219,7 @@
   },
   "verified1313305": {
     "date": "2026-12-01",
-    "how": "live Steam client (build 1313305) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "how": "live Steam client (build 1313305) on a Windows PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
     "proven": [
       "player-connected",
       "player-disconnected (leave, kick, ban, shutdown)",
@@ -249,7 +249,7 @@
   },
   "verified1287369": {
     "date": "2026-11-04",
-    "how": "live Steam client (build 1287369) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "how": "live Steam client (build 1287369) on a Windows PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
     "proven": [
       "player-connected",
       "player-disconnected (kick, ban, shutdown)",
@@ -279,7 +279,7 @@
   },
   "verified1285601": {
     "date": "2026-11-03",
-    "how": "live Steam client (build 1285601) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "how": "live Steam client (build 1285601) on a Windows PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
     "proven": [
       "player-connected",
       "player-disconnected (kick, ban)",
@@ -309,7 +309,7 @@
   },
   "verified1283531": {
     "date": "2026-11-02",
-    "how": "live Steam client (build 1283531) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "how": "live Steam client (build 1283531) on a Windows PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
     "proven": [
       "player-connected",
       "player-disconnected (kick, ban, shutdown)",
@@ -339,7 +339,7 @@
   },
   "verified1273043": {
     "date": "2026-10-21",
-    "how": "live Steam client (build 1273043) on the Windows gamer PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
+    "how": "live Steam client (build 1273043) on a Windows PC against the server under GE-Proton11-9 + Takaro MCP (staging)",
     "proven": [
       "player-connected",
       "player-disconnected (leave, kick, ban, shutdown)",
