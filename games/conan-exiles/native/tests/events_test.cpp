@@ -277,6 +277,42 @@ static void TestLogTail() {
     Append(p2, "first\n");
     t2.Step(2);
     CHECK(got2.size() == 1 && got2[0] == "first", "new file from 0: %zu", got2.size());
+
+    // The world-loaded signal: seen by a tail without log events, and past an exhausted rate limit.
+    ResetServerWorldReadyForTest();
+    const std::string p3 = std::string(dir) + "/World.log";
+    LogTailOptions o3;
+    o3.path = p3;
+    o3.shortMax = o3.longMax = 1;
+    LogTail t3(o3);
+    t3.Step(1);
+    std::string boot;
+    for (int i = 0; i < 5; i++) boot += "LogTemp: loading " + std::to_string(i) + "\n";
+    boot += "[2026.12.01-21.13.21:438][  0]LogFuncomUtils: Display: Entered application state 'MatchStarting'.\n";
+    Append(p3, boot);
+    t3.Step(2);
+    CHECK(!ServerWorldReady(), "MatchStarting is not a loaded world");
+    Append(p3, "[2026.12.01-21.17.46:187][  0]LogFuncomUtils: Display: Entered application state 'WorldPersistenceDone'.\n");
+    t3.Step(3);
+    CHECK(ServerWorldReady(), "WorldPersistenceDone seen by a tail with no emit");
+    ResetServerWorldReadyForTest();
+    ObserveServerLogLine("[2026.12.01-21.14.02:001][  0]ChatWindow: Character x said: Entered application state "
+                         "'WorldPersistenceDone' LogServerStats: Startup report");
+    CHECK(!ServerWorldReady(), "a chat line quoting the markers does not count");
+    const std::string p4 = std::string(dir) + "/Limited.log";
+    std::vector<std::string> got4;
+    LogTailOptions o4;
+    o4.path = p4;
+    o4.shortMs = o4.longMs = 1000;
+    o4.shortMax = o4.longMax = 1;
+    o4.emit = [&](const std::string& l) { got4.push_back(l); };
+    LogTail t4(o4);
+    t4.Step(1);
+    Append(p4, boot + "[2026.12.01-22.12.29:481][  0]LogServerStats: Startup report. StartupTime=35\n");
+    t4.Step(2);
+    CHECK(got4.size() == 1 && ServerWorldReady(), "startup report seen although the limiter forwarded %zu line",
+          got4.size());
+    ResetServerWorldReadyForTest();
     std::string cmd = std::string("rm -rf ") + dir;
     CHECK(system(cmd.c_str()) == 0, "cleanup");
 }

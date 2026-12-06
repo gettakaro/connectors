@@ -35,7 +35,7 @@ struct LogTailOptions {
     size_t shortMax = 40, longMax = 250;
     int pollMs = 200;
     size_t maxReadBytes = 256 * 1024;  // per poll
-    std::function<void(const std::string& line)> emit;
+    std::function<void(const std::string& line)> emit;  // empty: no log events, the tail only observes
 };
 
 class LogTail {
@@ -58,9 +58,23 @@ private:
     bool stopping_ = false;
     bool first_ = true, known_ = false;
     std::string identity_;
-    uint64_t offset_ = 0;
-    uint64_t lines_ = 0, emitted_ = 0, rotations_ = 0, readErrors_ = 0, lastSummaryMs_ = 0;
+    // Written by the tail thread, read by HealthJson on the events worker.
+    std::atomic<uint64_t> offset_{0};
+    std::atomic<uint64_t> lines_{0}, emitted_{0}, rotations_{0}, readErrors_{0};
+    uint64_t lastSummaryMs_ = 0;
 };
+
+// True once this process's server log said `Entered application state 'WorldPersistenceDone'` (or
+// printed the LogServerStats startup report, which follows it): the world is loaded. Every tailed
+// line is observed before the rate limit, so the signal is never dropped. Until then an engine
+// LoadAsset_Blocking can wedge the async loader (27042000: "Loading is stuck, flush will never
+// finish" and a crash during MatchStarting), so the marker table load waits for it.
+// The tail starts with the library, about a second into the process and before the engine
+// rotates the log, so the marker (30 to 90 s later) is never in a skipped backlog. Without it
+// (no readable log) the load never runs and locations arrive after the first join.
+bool ServerWorldReady();
+void ObserveServerLogLine(const std::string& line);  // the tail calls it; tests too
+void ResetServerWorldReadyForTest();
 
 // <Saved>/Logs/ConanSandbox.log, or TAKARO_CONAN_SERVER_LOG.
 std::string ServerLogPath(const std::string& savedDir);

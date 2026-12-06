@@ -954,16 +954,36 @@ static void TestCharacterWait() {
 
 static void TestMarkersWithoutPlayer() {
     // Nobody has joined: the game has not loaded MapMarkers_ConanSandbox, so the warm-up loads it
-    // through KismetSystemLibrary and listLocations answers without a player.
+    // through KismetSystemLibrary and listLocations answers without a player, but only once the
+    // server has loaded its world (27042000 wedged its async loader on an earlier load).
     Server s;
     s.markersOnJoin = true;
     std::string err = s.Build();
     CHECK(err.empty(), "%s", err.c_str());
     if (!err.empty()) return;
     HostAndImage mem(s.w.mem);
-    std::unique_ptr<ReadService> rs(NewService(s, mem));
+    bool world = false;
+    std::unique_ptr<ReadService> rs;
+    {
+        ReadOptions o;
+        o.mem = &mem;
+        o.objObjects = s.w.objObjects;
+        o.nameBlocks = s.w.nameBlocks;
+        o.game = s.Calls();
+        o.warmupThread = false;
+        o.listWaitMs = 10;
+        o.refreshAfterJoinMs = 0;
+        o.characterWaitMs = 0;
+        o.worldReady = [&world] { return world; };
+        rs.reset(new ReadService(o));
+    }
     std::string status;
     bool done = rs->WarmupStep(status);
+    CHECK(!done && s.assetLoads == 0 && status.find("waiting for the world to load") != std::string::npos,
+          "no load before the world is loaded: %d %s", s.assetLoads, status.c_str());
+    CHECK(!rs->WarmupStep(status) && s.assetLoads == 0, "still waiting: %d", s.assetLoads);
+    world = true;
+    done = rs->WarmupStep(status);
     CHECK(s.assetLoads == 1 && s.lastLoadPath == "/Game/Systems/Map/MapMarkers_ConanSandbox.MapMarkers_ConanSandbox",
           "one LoadAsset_Blocking of the marker table: %d %s", s.assetLoads, s.lastLoadPath.c_str());
     CHECK(!done && status.find("locations ok (table loaded without a player)") != std::string::npos &&
