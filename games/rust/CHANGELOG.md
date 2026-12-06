@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.3](https://github.com/gettakaro/connectors/compare/rust-v0.6.2...rust-v0.6.3) (2026-12-06)
+
+
+### Bug Fixes
+
+* **rust:** target Rust build 27148878; report players kicked by shutdown ([#1068](https://github.com/gettakaro/connectors/issues/1068)) ([c7b5d82](https://github.com/gettakaro/connectors/commit/c7b5d821f729c602931f196996e1adaab448433e))
+
+
+### Continuous Integration
+
+* **rust:** stop failing unrelated pull requests when Steam moves the Rust build ([#843](https://github.com/gettakaro/connectors/issues/843)) ([fab611b](https://github.com/gettakaro/connectors/commit/fab611bb5993ddf7bdc469aac3ca24cdde4bb290))
+
 ## [0.6.2](https://github.com/gettakaro/connectors/compare/rust-v0.6.1...rust-v0.6.2) (2026-11-26)
 
 

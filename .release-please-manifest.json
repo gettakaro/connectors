@@ -1,6 +1,6 @@
 {
-  "games/ark": "0.6.0",
-  "games/rust": "0.6.2",
+  "games/ark": "0.6.1",
+  "games/rust": "0.6.3",
   "games/minecraft": "0.9.0",
   "games/7d2d": "0.11.1",
   "games/valheim": "4.8.1",
@@ -14,9 +14,9 @@
   "games/scum": "0.5.1",
   "games/tf2": "0.4.0",
   "games/empyrion": "0.4.1",
-  "games/ark-ascended": "0.2.0",
+  "games/ark-ascended": "0.2.1",
   "games/hytale": "1.0.0",
   "games/dayz": "0.1.0",
   "games/palworld": "0.1.1",
-  "games/unturned": "0.0.0"
+  "games/unturned": "0.1.0"
 }

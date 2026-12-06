@@ -10,6 +10,21 @@ namespace conan {
 
 namespace {
 constexpr uint64_t kSummaryEveryMs = 10000;
+std::atomic<bool> gWorldReady{false};
+}
+
+bool ServerWorldReady() { return gWorldReady.load(); }
+
+void ResetServerWorldReadyForTest() { gWorldReady = false; }
+
+void ObserveServerLogLine(const std::string& line) {
+    if (gWorldReady.load()) return;
+    // Anchored on the engine's category prefix, so a chat line quoting the text does not match.
+    if (line.find("]LogFuncomUtils: Display: Entered application state 'WorldPersistenceDone'") != std::string::npos ||
+        line.find("]LogServerStats: Startup report") != std::string::npos) {
+        gWorldReady = true;
+        NativeLog("logtail: the server finished loading its world");
+    }
 }
 
 LogTail::LogTail(LogTailOptions o) : o_(std::move(o)), split_(2000), rate_(o_.shortMs, o_.shortMax, o_.longMs, o_.longMax) {}
@@ -17,7 +32,7 @@ LogTail::LogTail(LogTailOptions o) : o_(std::move(o)), split_(2000), rate_(o_.sh
 LogTail::~LogTail() { Stop(); }
 
 void LogTail::Start() {
-    if (o_.path.empty() || !o_.emit) return;
+    if (o_.path.empty()) return;
     thread_ = std::thread([this] {
         std::unique_lock<std::mutex> l(mu_);
         while (!stopping_) {
@@ -70,12 +85,13 @@ void LogTail::Step(uint64_t now) {
         offset_ += bytes.size();
         for (auto& line : split_.Feed(bytes)) {
             lines_++;
-            if (!rate_.Allow(now)) continue;
+            ObserveServerLogLine(line);
+            if (!o_.emit || !rate_.Allow(now)) continue;
             emitted_++;
             o_.emit(events::RedactLine(line, o_.secrets));
         }
     }
-    if (now - lastSummaryMs_ >= kSummaryEveryMs && rate_.PendingDropped() && rate_.Allow(now, false)) {
+    if (o_.emit && now - lastSummaryMs_ >= kSummaryEveryMs && rate_.PendingDropped() && rate_.Allow(now, false)) {
         lastSummaryMs_ = now;
         uint64_t dropped = rate_.TakeDroppedSinceLast();
         char buf[200];
@@ -92,12 +108,12 @@ void LogTail::Step(uint64_t now) {
 std::string LogTail::HealthJson() {
     return takaro::ObjBuilder()
         .S("path", o_.path)
-        .N("offset", (double)offset_)
-        .N("lines", (double)lines_)
-        .N("forwarded", (double)emitted_)
+        .N("offset", (double)offset_.load())
+        .N("lines", (double)lines_.load())
+        .N("forwarded", (double)emitted_.load())
         .N("rateLimited", (double)rate_.Dropped())
-        .N("rotations", (double)rotations_)
-        .N("readErrors", (double)readErrors_)
+        .N("rotations", (double)rotations_.load())
+        .N("readErrors", (double)readErrors_.load())
         .Done();
 }
 
