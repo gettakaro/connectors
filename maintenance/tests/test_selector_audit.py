@@ -45,6 +45,7 @@ TARGETED_BASELINE = (
     "scum",
     "terraria",
     "tf2",
+    "unturned",
     "valheim",
     "zomboid",
 )
@@ -216,6 +217,11 @@ ALLOWLIST: tuple[Allow, ...] = (
     ),
     Allow(
         "catalog/rust/targets/carbon-26921919.json",
+        r"production_build",
+        "the input is fetched by its asset id; the tag is informational (games/rust/DEVELOPMENT.md)",
+    ),
+    Allow(
+        "catalog/rust/targets/carbon-27148878.json",
         r"production_build",
         "the input is fetched by its asset id; the tag is informational (games/rust/DEVELOPMENT.md)",
     ),
@@ -564,9 +570,10 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # games/tf2/scripts/run-live-smoke.sh covers a local server meanwhile. A Hytale server needs
     # Assets.zip and an account login, both tied to a Hytale account, so no unattended rig can boot
     # it. The Palworld connector is a UE4SS mod and UE4SS does not run on the Linux Palworld server, so its
-    # rig is the Windows server too. Keep those gaps visible
+    # rig is the Windows server too. The Unturned connector has no dev-servers rig yet; a local Linux
+    # server covers live tests meanwhile. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
-    assert missing_rigs == ["ark-ascended", "enshrouded", "hytale", "palworld", "scum", "tf2"]
+    assert missing_rigs == ["ark-ascended", "enshrouded", "hytale", "palworld", "scum", "tf2", "unturned"]
 
 
 def test_every_catalog_connector_releases_through_the_shared_workflow() -> None:

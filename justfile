@@ -81,6 +81,10 @@ build-release-dayz version out-dir='dist' target='linux-26220720':
 build-release-palworld version out-dir='dist' target='windows-25247047':
     ./games/palworld/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+# Build the Unturned connector release zip for one catalog target into <out-dir>
+build-release-unturned version out-dir='dist' target='linux-26977943':
+    ./games/unturned/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # === Terraria Plugin ===
 
 # Prepare TShock reference assemblies

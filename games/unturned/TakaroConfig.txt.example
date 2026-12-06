@@ -1,0 +1,39 @@
+# Takaro connector for Unturned - configuration.
+#
+# Copy this file to TakaroConfig.txt in ONE of these places (the first one found is used):
+#   Servers/<ServerId>/Takaro/TakaroConfig.txt   (per server; <ServerId> is the name after +InternetServer/ or +LanServer/)
+#   Modules/Takaro/TakaroConfig.txt              (shared by every server of this install)
+# Restart the server after a change. Lines starting with # are comments.
+
+# Registration token from your Takaro dashboard (Settings > Game servers > Add > Generic). Required the first time.
+REGISTRATION_TOKEN=
+
+# Name the server gets in Takaro.
+SERVER_NAME=My Unturned Server
+
+# Identifies this server to Takaro. Leave empty to derive it from SERVER_NAME. Keep it once the server is
+# registered: a new value creates a new server in Takaro.
+IDENTITY_TOKEN=
+
+# Takaro connection. Only change it if Takaro told you to.
+TAKARO_WS_URL=wss://connect.takaro.io/
+
+# Name and colour (#RRGGBB) shown on messages Takaro sends to players. Empty name = SERVER_NAME.
+CHAT_SENDER_NAME=
+CHAT_COLOR=#62C1FF
+# Optional: URL of a 32x32 .png shown next to Takaro messages.
+CHAT_ICON_URL=
+
+# Console commands Takaro may run (first word, comma separated). Not in the default: slay (it kills AND bans
+# the player permanently) and shutdown (use ENABLE_DESTRUCTIVE_COMMANDS).
+CONSOLE_ALLOWLIST=help,players,say,save,time,day,night,weather,bans,admins,give,experience,reputation,teleport,vehicle,animal,kick,ban,unban
+
+# Allow Takaro to shut the server down (true/false).
+ENABLE_DESTRUCTIVE_COMMANDS=false
+
+# Send server console lines to Takaro as log events, at most this many per minute.
+FORWARD_LOG=true
+LOG_LINES_PER_MINUTE=60
+
+# Extra detail in Servers/<ServerId>/Takaro/Logs/takaro.log (true/false).
+DEBUG=false
