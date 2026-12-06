@@ -276,8 +276,7 @@
           "type": "generic",
           "path": "mod/src/TakaroNexus.cs"
         }
-      ],
-      "release-as": "0.1.0"
+      ]
     }
   }
 }
