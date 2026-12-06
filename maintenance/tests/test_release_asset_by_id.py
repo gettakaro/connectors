@@ -197,3 +197,20 @@ def test_the_token_is_never_sent_over_plain_http(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("GH_TOKEN", "token-for-tests")
     headers = net._url_headers("http://api.github.com/repos/a/b/releases/assets/1")
     assert "Authorization" not in headers
+
+
+def test_a_release_listing_on_the_api_is_authenticated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GH_TOKEN", "token-for-tests")
+    headers = net._url_headers("https://api.github.com/repos/a/b/releases?per_page=10")
+    assert headers == {"Authorization": "Bearer token-for-tests"}
+
+
+def test_other_hosts_never_get_the_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GH_TOKEN", "token-for-tests")
+    assert net._url_headers("https://maven.neoforged.net/releases/maven-metadata.xml") == {}
+    assert net._url_headers("https://api.github.com.evil.example/repos/a/b/releases") == {}
+
+
+def test_without_a_token_a_listing_stays_anonymous(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    assert net._url_headers("https://api.github.com/repos/a/b/releases?per_page=10") == {}

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/gettakaro/connectors/compare/scum-v0.5.1...scum-v0.5.2) (2026-12-06)
+
+
+### Documentation
+
+* say which server OS was tested, not OS-only ([#1035](https://github.com/gettakaro/connectors/issues/1035)) ([5ddf7ca](https://github.com/gettakaro/connectors/commit/5ddf7ca493260b503ef7ec949f973460e44ed622))
+
 ## [0.5.1](https://github.com/gettakaro/connectors/compare/scum-v0.5.0...scum-v0.5.1) (2026-11-26)
 
 
