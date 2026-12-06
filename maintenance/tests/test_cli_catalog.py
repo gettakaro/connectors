@@ -353,6 +353,8 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "proton-1283531": "no repinner for platform 'proton'",
         "proton-1285601": "no repinner for platform 'proton'",
         "proton-1287369": "no repinner for platform 'proton'",
+        "proton-1313305": "no repinner for platform 'proton'",
+        "proton-1317040": "no repinner for platform 'proton'",
         "proton-1024233": "no repinner for platform 'proton'",
         "tshock-v6.2.1": "no repinner for platform 'tshock'",
         "windows-25639945": "no repinner for platform 'windows'",
