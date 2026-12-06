@@ -198,14 +198,14 @@ _GITHUB_ASSET_ID_URL = re.compile(r"^https?://[^/]+/repos/[^/]+/[^/]+/releases/a
 def _url_headers(url: str) -> dict[str, str]:
     """Headers a URL's own grammar requires, whoever is fetching it.
 
-    An asset-id URL on api.github.com counts against the API rate limit, which an
-    anonymous caller on a shared CI runner exhausts (HTTP 403). ``GH_TOKEN``, when set,
-    authenticates that one request; the transport sends it unredirected, so it never
-    reaches the download host the API redirects to.
+    Every request to api.github.com (a release listing as much as an asset-id URL) counts
+    against the API rate limit, which an anonymous caller on a shared CI runner exhausts
+    (HTTP 403). ``GH_TOKEN``, when set, authenticates those requests; the transport sends it
+    unredirected, so it never reaches the download host the API redirects to.
     """
-    if not _GITHUB_ASSET_ID_URL.match(url):
-        return {}
-    headers = {"Accept": "application/octet-stream"}
+    headers: dict[str, str] = {}
+    if _GITHUB_ASSET_ID_URL.match(url):
+        headers["Accept"] = "application/octet-stream"
     token = os.environ.get("GH_TOKEN")
     parts = urllib.parse.urlsplit(url)
     if token and parts.scheme == "https" and parts.hostname == "api.github.com":
