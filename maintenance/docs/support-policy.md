@@ -42,7 +42,7 @@ answer, and the record is the authority.
 | Conan Exiles | `linux-26552396` | linux | 26552396 | candidate | contract |
 | Conan Exiles | `linux-26672347` | linux | 26672347 | candidate | contract |
 | RuneScape: Dragonwilds | `linux-25465077` | linux | 25465077 | candidate | contract |
-| Enshrouded | `proton-1287369` | proton | 1287369 | candidate | contract |
+| Enshrouded | `proton-1317040` | proton | 1317040 | candidate | contract |
 | Minecraft | `fabric-26.1.2` | fabric | 26.1.2 | maintained | protocol |
 | Minecraft | `fabric-26.2` | fabric | 26.2 | maintained | protocol |
 | Minecraft | `neoforge-1.21.11` | neoforge | 1.21.11 | maintained | protocol |
