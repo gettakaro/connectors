@@ -1548,12 +1548,12 @@ bool WorldNearbyJson(const std::string& name, double radius, std::string& json, 
 }
 
 // ------------------------------------------------------------------------------------------------
-// 1283531 (Steam 26319703) is the build the item table was exported on: its ItemInfo export is the 1267041 table
-// with 7 items added and Consumable_Potion_Flask_Fog_Survival_Flask_T5 removed, every other id, code and stack size
-// unchanged; its TemplateResource changes touch no template in the entity table. A later build whose exports still
-// match declares it in its gamedata section with "itemTables": "1283531" (checked offline against the build's
-// enshrouded_server.kfc), so the catalogue needs no plugin release; valid hooks alone never vouch for item ids.
-static const char kTablesGameBuild[] = "1283531";
+// 1313305 (Steam 27054986) is the build the item table was exported on (121 items added, 3 removed, 134 changed
+// stack sizes or codes against 1287369), and the build whose Actor templates were last added to the entity table.
+// A later build whose exports still match declares it in its gamedata section with "itemTables": "1313305" (checked
+// offline against the build's enshrouded_server.kfc), so the catalogue needs no plugin release; valid hooks alone
+// never vouch for item ids.
+static const char kTablesGameBuild[] = "1313305";
 static std::atomic<bool> g_tablesUsable{true};
 static std::string g_tablesReason;
 

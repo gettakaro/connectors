@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,6 +19,27 @@ from .exit_codes import TrackerError
 
 DEFAULT_API_URL = "https://api.github.com"
 _LINK_NEXT = re.compile(r'<([^>]+)>;\s*rel="next"')
+# GitHub allows an app installation 30 search requests a minute; a scan that searches once per
+# observed version outgrows that, so search calls are spaced out and a rate-limit answer waits.
+SEARCH_INTERVAL_SECONDS = 2.1
+RATE_LIMIT_RETRIES = 3
+RATE_LIMIT_MAX_WAIT_SECONDS = 90.0
+
+
+def _rate_limit_wait(exc: urllib.error.HTTPError, now: float) -> float | None:
+    """Seconds to wait before retrying a rate-limited answer, or None when it is no rate limit."""
+    if exc.code not in (403, 429):
+        return None
+    headers = exc.headers
+    retry_after = headers.get("Retry-After") if headers else None
+    if retry_after and retry_after.strip().isdigit():
+        return float(retry_after.strip())
+    if headers and headers.get("X-RateLimit-Remaining") == "0":
+        reset = headers.get("X-RateLimit-Reset", "")
+        if reset.strip().isdigit():
+            return max(1.0, float(reset.strip()) - now + 1.0)
+        return 60.0
+    return None
 
 
 def resolve_token(explicit: str | None = None) -> str:
@@ -56,6 +78,13 @@ def resolve_repo(explicit: str | None, repo_root: Path) -> str:
     return "/".join(url.rstrip("/").split("/")[-2:])
 
 
+class _RateLimited(Exception):
+    def __init__(self, error: TrackerError, wait: float) -> None:
+        super().__init__(str(error))
+        self.error = error
+        self.wait = wait
+
+
 class GitHub:
     """Only the endpoints the maintenance commands actually use."""
 
@@ -65,9 +94,29 @@ class GitHub:
         self.repo = repo
         self.token = token
         self.api_url = (api_url or os.environ.get("TAKARO_MAINT_GITHUB_API_URL") or DEFAULT_API_URL).rstrip("/")
+        self.search_interval = SEARCH_INTERVAL_SECONDS if self.api_url == DEFAULT_API_URL else 0.0
+        self._last_search = 0.0
+        self._sleep = time.sleep
+        self._clock = time.time
 
     # -- transport ------------------------------------------------------------
     def _request(self, method: str, path: str, body: Any = None, *, raw: bool = False) -> Any:
+        if "/search/" in path and self.search_interval > 0:
+            gap = self._last_search + self.search_interval - self._clock()
+            if gap > 0:
+                self._sleep(gap)
+            self._last_search = self._clock()
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                return self._request_once(method, path, body, raw=raw)
+            except _RateLimited as limited:
+                if attempt == RATE_LIMIT_RETRIES or limited.wait > RATE_LIMIT_MAX_WAIT_SECONDS:
+                    raise limited.error from None
+                output.debug(f"github: rate limited, retrying in {limited.wait:.0f}s")
+                self._sleep(limited.wait)
+        raise AssertionError("unreachable")
+
+    def _request_once(self, method: str, path: str, body: Any = None, *, raw: bool = False) -> Any:
         url = path if path.startswith("http") else f"{self.api_url}{path}"
         data = json.dumps(body).encode("utf-8") if body is not None else None
         request = urllib.request.Request(url, data=data, method=method)
@@ -85,7 +134,11 @@ class GitHub:
                 link = response.headers.get("Link", "")
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:500]
-            raise TrackerError(f"{method} {url} -> HTTP {exc.code}: {detail}") from exc
+            error = TrackerError(f"{method} {url} -> HTTP {exc.code}: {detail}")
+            wait = _rate_limit_wait(exc, self._clock())
+            if wait is not None:
+                raise _RateLimited(error, wait) from exc
+            raise error from exc
         except urllib.error.URLError as exc:
             raise TrackerError(f"{method} {url} is unreachable: {exc.reason}") from exc
         if raw:
