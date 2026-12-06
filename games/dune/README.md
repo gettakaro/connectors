@@ -93,7 +93,7 @@ token the log shows a `TAKARO_REGISTRATION_TOKEN not set` banner; paste it into 
 volume.
 
 Funcom names the database after the server's code branch, so a game update can change it, for
-example from `dune_sb_1_5_15_0` to `dune_sb_1_5_20_0`. When it does, stop the battlegroup and the
+example from `dune_sb_1_5_20_0` to `dune_sb_1_6_0_0`. When it does, stop the battlegroup and the
 sidecar so nothing holds a connection, rename the existing database to the new name (PostgreSQL
 refuses while clients are connected), put the new name in `DUNE_PG_URL`, and then start the new
 battlegroup. A sidecar still on the old name logs a warning and reads a roster that no longer
