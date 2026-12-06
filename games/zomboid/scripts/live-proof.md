@@ -2,8 +2,8 @@
 
 The M1 server-side surface (identify, reachability, getPlayers, console command,
 global sendMessage, reconnect) is proven without a client. The items below
-need a **real PZ client connected from the gamer PC** and were deferred during
-M1 because the client on the gamer PC had a render-thread stall (see the M0
+need a **real PZ client connected from a Windows PC** and were deferred during
+M1 because the test client had a render-thread stall (see the M0
 evidence doc). Run them once a client is repaired and connected.
 
 Setup: client joins `192.168.129.92:16261` + server password, windowed + low
