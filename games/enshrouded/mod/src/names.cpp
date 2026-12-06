@@ -34,7 +34,7 @@ const char* const kAtomic[] = {"8kmaplabel", "maplabel",   "mapmarker",   "place
 // token: what kind of thing the template is, which is what the type, family and faction
 // fields already say.
 const char* const kLeadingEntity[] = {"base",  "prop",  "teleport", "enemy",     "animal",  "npc",
-                                      "townsfolk", "player", "trap",             "shroud",  "zone",
+                                      "townsfolk", "player", "trap",   "launcher", "shroud",  "zone",
                                       "attack", "projectile", "collider", "wildbeast", "wildlife"};
 
 // Lower-case compounds the camel split cannot see, opened into their words (1.0's

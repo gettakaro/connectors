@@ -46,6 +46,9 @@ struct ReadOptions {
     // A joining player whose character is not readable yet is left out of getPlayers for this long,
     // so Takaro never records the player without the character (it would keep a stray one).
     int characterWaitMs = 15000;
+    // The marker table load without a player waits until this says the world is loaded (empty: at
+    // once). Production: ServerWorldReady() from the server log tail.
+    std::function<bool()> worldReady;
 };
 
 enum class Check { Pending, Passed, Failed };
@@ -123,6 +126,7 @@ private:
     int refreshTries_ = 0;
     std::atomic<bool> cataloguesChecked_{false};
     bool markersForced_ = false;     // the locations came from our own load, not the game's
+    bool worldWaitLogged_ = false;   // logged once that the marker load waits for the world
     bool refreshAfterJoin_ = false;  // rebuild every catalogue once a player has joined
     std::atomic<uint64_t> firstPlayerMs_{0};  // when a snapshot first saw an online player
     int32_t textRetOffset_ = -1, intStatRet_ = -1, floatStatRet_ = -1, locationRet_ = -1, pingRet_ = -1;
