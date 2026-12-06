@@ -1,0 +1,11 @@
+{
+	"Name": "Takaro",
+	"Version": "0.1.0.0",
+	"Assemblies":
+	[
+		{
+			"Path": "/Bin/Takaro.Unturned.dll",
+			"Role": "Server"
+		}
+	]
+}

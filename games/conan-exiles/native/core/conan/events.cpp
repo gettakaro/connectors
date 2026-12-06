@@ -984,14 +984,22 @@ void StartEvents(const EventsOptions& o) {
     LogTailOptions lo;
     lo.path = ServerLogPath(o.savedDir);
     lo.secrets = o.secrets;
-    lo.emit = [](const std::string& line) {
-        Emit("log", events::LogPayload(line), Sh().st.logs);
-    };
-    if (EnvOr("TAKARO_CONAN_LOG_EVENTS", "1") != "0" && !lo.path.empty()) {
+    const bool logEvents = EnvOr("TAKARO_CONAN_LOG_EVENTS", "1") != "0";
+    if (logEvents) {
+        lo.emit = [](const std::string& line) {
+            Emit("log", events::LogPayload(line), Sh().st.logs);
+        };
+    }
+    // The tail always runs: it also tells the reads when the world is loaded (ServerWorldReady).
+    if (!lo.path.empty()) {
         s.logtail.reset(new LogTail(lo));
         s.logtail->Start();
-        NativeLog("events: tailing %s for log events (at most %zu lines per %llu s, %zu per %llu s)", lo.path.c_str(),
-                  lo.shortMax, (unsigned long long)(lo.shortMs / 1000), lo.longMax, (unsigned long long)(lo.longMs / 1000));
+        if (logEvents)
+            NativeLog("events: tailing %s for log events (at most %zu lines per %llu s, %zu per %llu s)", lo.path.c_str(),
+                      lo.shortMax, (unsigned long long)(lo.shortMs / 1000), lo.longMax,
+                      (unsigned long long)(lo.longMs / 1000));
+        else
+            NativeLog("events: tailing %s for the world-loaded signal only (log events off)", lo.path.c_str());
     }
 }
 

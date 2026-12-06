@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.8.1](https://github.com/gettakaro/connectors/compare/valheim-v4.8.0...valheim-v4.8.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **valheim:** target Steam build 27032955 (Valheim 1.0.32) ([#1033](https://github.com/gettakaro/connectors/issues/1033)) ([78f8935](https://github.com/gettakaro/connectors/commit/78f8935938ce7b856848265ff42567f3f1d4242c))
+
+
+### Documentation
+
+* say which server OS was tested, not OS-only ([#1035](https://github.com/gettakaro/connectors/issues/1035)) ([5ddf7ca](https://github.com/gettakaro/connectors/commit/5ddf7ca493260b503ef7ec949f973460e44ed622))
+
 ## [4.8.0](https://github.com/gettakaro/connectors/compare/valheim-v4.7.0...valheim-v4.8.0) (2026-11-26)
 
 

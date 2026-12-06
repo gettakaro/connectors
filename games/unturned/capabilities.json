@@ -1,0 +1,175 @@
+{
+  "game": "unturned",
+  "connector": "takaro-unturned",
+  "statusVocabulary": [
+    "live-supported",
+    "unsupported"
+  ],
+  "note": "Generated from mod/src/Core/Coverage.cs; liveVerified is set only by a committed live run.",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "in-process: Provider.isServer and Level.isLoaded",
+      "liveVerified": false
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "Provider.clients; gameId = SteamID64",
+      "liveVerified": false
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer",
+      "reason": "online from Provider.clients, offline from players.json or the requested id",
+      "liveVerified": false
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z,dimension}|null",
+      "reason": "player transform; dimension = the level's map Dimension",
+      "liveVerified": false
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "PlayerInventory pages (hands, backpack, vest, shirt, pants) + worn clothing",
+      "liveVerified": false
+    },
+    "getPlayerProgression": {
+      "status": "live-supported",
+      "responseShape": "ProgressionTrack[]|null",
+      "reason": "PlayerSkills: one track per skill (offense/defense/support); the game has no single character level",
+      "liveVerified": false
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "PlayerInventory.tryAddItem by legacy id, GUID or name; dropped at the player when the inventory is full",
+      "liveVerified": false
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "every ItemAsset with its English name (cosmetics left out)",
+      "liveVerified": false
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "zombie kinds + AnimalAsset names",
+      "liveVerified": false
+    },
+    "listLocations": {
+      "status": "live-supported",
+      "responseShape": "ILocationDTO[]",
+      "reason": "the level's named location nodes",
+      "liveVerified": false
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "{success,rawResult,errorMessage}",
+      "reason": "Commander.execute with the console output captured, allowlisted",
+      "liveVerified": false
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "ChatManager.serverSendMessage, global or to one player, sender name prefix and colour",
+      "liveVerified": false
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "Player.teleportToLocationUnsafe",
+      "liveVerified": false
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "Provider.kick",
+      "liveVerified": false
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game's own ban list (SteamBlacklist, Blacklist.dat) with reason and expiry",
+      "liveVerified": false
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "SteamBlacklist.unban, works offline",
+      "liveVerified": false
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "IBanDTO[]",
+      "reason": "SteamBlacklist.list, expired rows left out",
+      "liveVerified": false
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "Provider.shutdown after the reply, gated by ENABLE_DESTRUCTIVE_COMMANDS",
+      "liveVerified": false
+    },
+    "getMapInfo": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "protocol v0 only; the v1 map capability replaces it",
+      "liveVerified": false
+    },
+    "getMapTile": {
+      "status": "live-supported",
+      "responseShape": "{mimeType,data}",
+      "reason": "protocol v1: tiles cut from the level's own Map.png, bounds from its cartography volume",
+      "liveVerified": false
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{revision,data}",
+      "reason": "protocol v1: the shipped icon, declared in game.profile",
+      "liveVerified": false
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerConnected",
+      "reason": "Provider.onEnemyConnected",
+      "liveVerified": false
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDisconnected",
+      "reason": "Provider.onEnemyDisconnected (also fires on kick and ban)",
+      "liveVerified": false
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "responseShape": "EventChatMessage",
+      "reason": "ChatManager.onChatted: global, local (as global) and group (as team)",
+      "liveVerified": false
+    },
+    "player-death": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDeath",
+      "reason": "PlayerLife.onPlayerDied with the killing player",
+      "liveVerified": false
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "responseShape": "EventEntityKilled",
+      "reason": "kill stat (Player.onPlayerStatIncremented) + the last zombie/animal that player hit; weapon = held item",
+      "liveVerified": false
+    },
+    "log": {
+      "status": "live-supported",
+      "responseShape": "EventLogLine",
+      "reason": "server console (CommandWindow), budgeted per minute",
+      "liveVerified": false
+    }
+  }
+}

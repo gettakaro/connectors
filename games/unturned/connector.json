@@ -1,0 +1,19 @@
+{
+  "name": "Unturned",
+  "tagline": "Native connector for Unturned dedicated servers: one plain Unturned module, loaded by the game's own module loader, that connects to Takaro itself, no sidecar.",
+  "assetMode": "all",
+  "requirements": [
+    "Unturned dedicated server (Steam app 1110390) build named in the release; tested on Linux",
+    "File access to the server's Modules folder",
+    "Takaro registration token"
+  ],
+  "assets": [
+    {
+      "pattern": "takaro-unturned-*.zip",
+      "label": "Server module",
+      "requires": "Unturned dedicated server (tested on Linux)",
+      "hint": "Stop the server, unzip into the server's Modules/ folder (it creates Modules/Takaro), copy Modules/Takaro/TakaroConfig.txt.example to Servers/<ServerId>/Takaro/TakaroConfig.txt, set REGISTRATION_TOKEN and SERVER_NAME and start the server.",
+      "required": true
+    }
+  ]
+}

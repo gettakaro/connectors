@@ -4,12 +4,12 @@
   "game": "enshrouded",
   "platform": "proton",
   "revision": "1287369",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
-    "since": "2026-11-04",
+    "status": "retired",
+    "since": "2026-12-01",
     "evidence": [],
-    "notes": "Enshrouded 1.0 public Steam build 26430253 (game build 1287369, 2026-11-04); per-build plugin data re-derived against this exe (12 functions by unchanged code, 3 moved by -0x10 and found by unique masked code patterns, each checked against its verify prologue; both callsites and both ECS job entries check), item and template exports identical to game build 1285601; real game and client verification recorded in the PR."
+    "notes": "Superseded by proton-1313305: Steam public moved on (build 27054986 on 2026-12-01), so this build is no longer on the public branch. Its plugin data section stays in mod/gamedata/enshrouded-gamedata.json; the item tables now follow 1313305, so on this build the item and creature lists and giving items report degraded."
   },
   "inputs": {
     "server": {
