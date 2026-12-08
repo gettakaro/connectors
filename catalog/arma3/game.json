@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "arma3",
+  "name": "Arma 3",
+  "connector": "arma3",
+  "platforms": [
+    "linux"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "arma3",
+        "app": 233780,
+        "os": "linux",
+        "depots": [
+          "233781",
+          "233783"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": [],
+        "readinessNote": "One Steam build id covers both platforms (shared content depot 233781, Linux depot 233783, Windows depot 233782). The connector is an SQF addon and a native extension loaded through the game's documented extension interface; nothing is compiled against the game, so a new build usually keeps working, but every build needs a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/arma3"
+  },
+  "componentRoles": {
+    "mod": {
+      "description": "The @takaro server mod, unpacked into the server folder and loaded with -serverMod=@takaro: an SQF addon and a native extension for Linux and Windows servers, which holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-arma3-{revision}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}

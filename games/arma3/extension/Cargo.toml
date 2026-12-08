@@ -1,0 +1,31 @@
+[package]
+name = "takaro-arma3"
+version = "0.0.0" # the release version comes from TAKARO_VERSION at build time (see build.rs)
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+name = "takaro"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "0.26"
+png = "0.17"
+base64 = "0.22"
+ring = "0.17"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "unwind" # a panic must never cross into the game process

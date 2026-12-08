@@ -299,6 +299,11 @@
           "path": "mod/src/Plugin.cs"
         }
       ]
+    },
+    "games/arma3": {
+      "release-type": "simple",
+      "component": "arma3",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
