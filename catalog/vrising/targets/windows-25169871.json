@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-25169871",
+  "game": "vrising",
+  "platform": "windows",
+  "revision": "25169871",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-08",
+    "evidence": [
+      "games/vrising/capabilities.json (status per action and event, checked by the contract tests)",
+      "games/vrising/scripts/test.sh (contract tests with a fake Takaro)"
+    ],
+    "notes": "V Rising dedicated server 1.1.15.0, Steam build 25169871 on the public branch, with BepInExPack V Rising 1.733.2. Steam ships the server for Windows; it was tested under Wine on Linux. The plugin compiles against the IL2CPP interop assemblies of this exact build."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 1829350,
+      "branch": "public",
+      "buildid": 25169871,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136,
+          "files": 8
+        },
+        "1829351": {
+          "manifest": "250813270647323596",
+          "size": 1956640933,
+          "files": 682
+        }
+      },
+      "files": {
+        "GameAssembly.dll": {
+          "sha256": "ff366577fb0c707c42b8bde242304653aaa37f6ff0665ab9520150ceb692aed1",
+          "size": 248599880
+        },
+        "VERSION": {
+          "sha256": "afc014160a03e8379ee6a39f0608bf034c266bbcd0cf15090df537f5b1319b75",
+          "size": 52
+        },
+        "VRisingServer.exe": {
+          "sha256": "7d0fea00d454afbb9fef16c5d2aad023ea07d41eb38a860d6072142b18f6f2f1",
+          "size": 140616
+        },
+        "VRisingServer_Data/il2cpp_data/Metadata/global-metadata.dat": {
+          "sha256": "58d3cea9b9b546ad3d734ba2a7296ac3c9820491eec7bb108a03cfbcb1065f85",
+          "size": 36542868
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mcr.microsoft.com/dotnet/sdk",
+      "tag": "8.0.425-bookworm-slim",
+      "digest": "sha256:ec9c0a0dc5f60adc2065762050638dd5ed5facfc53716d4580a42d86027c8e80"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/vrising/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "mcr.microsoft.com/dotnet/sdk",
+      "tag": "8.0.425-bookworm-slim",
+      "digest": "sha256:ec9c0a0dc5f60adc2065762050638dd5ed5facfc53716d4580a42d86027c8e80"
+    },
+    "references": [
+      "GameAssembly.dll",
+      "VRisingServer_Data/il2cpp_data/Metadata/global-metadata.dat"
+    ],
+    "deps": {
+      "bepinex-pack": {
+        "coordinate": "thunderstore:BepInEx-BepInExPack_V_Rising:1.733.2",
+        "sha256": "eabfb53d80bed427ddbd1ecf8af4dcd6e82e152809d44ab3218d0a09984f491c",
+        "resolvedCoordinate": "https://thunderstore.io/package/download/BepInEx/BepInExPack_V_Rising/1.733.2/"
+      },
+      "unity-libs": {
+        "coordinate": "bepinex:unity-libraries:2022.3.58f1",
+        "sha256": "37b5b6d5f3a8761ecd8415302f0283e86c552c822a456faaec33aae533ba32ae",
+        "resolvedCoordinate": "https://unity.bepinex.dev/libraries/2022.3.58.zip"
+      },
+      "Newtonsoft.Json": {
+        "coordinate": "nuget:Newtonsoft.Json:13.0.3",
+        "sha256": "872fc189e638ab1056555b03aaa38f68bcb54286e221aa646eb1129babf63c77",
+        "resolvedCoordinate": "https://globalcdn.nuget.org/packages/newtonsoft.json.13.0.3.nupkg"
+      },
+      "Mono.Cecil": {
+        "coordinate": "nuget:Mono.Cecil:0.11.6",
+        "sha256": "d2a23832aaa948ba9a01acc42b5726e34c5f995958f1b30d45c0e7c70b3a72d5",
+        "resolvedCoordinate": "https://globalcdn.nuget.org/packages/mono.cecil.0.11.6.nupkg"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "plugin",
+      "artifact": "takaro-vrising-windows-25169871-{version}.zip",
+      "installDir": "BepInEx/plugins"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "BepInEx/",
+    "dotnet/",
+    "winhttp.dll",
+    "doorstop_config.ini",
+    ".doorstop_version"
+  ],
+  "notes": "The release pipeline does not boot the V Rising server: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. BepInEx normally generates the interop assemblies on the server's first boot; the build generates the same set offline from the pinned GameAssembly.dll and global-metadata.dat with the generator in the pinned BepInEx pack. Nothing from the game or from BepInEx is in the release zip. Depot 1004 is Valve's redistributable depot, pinned because the tested install carried it."
+}

@@ -278,6 +278,17 @@
         }
       ]
     },
+    "games/gmod": {
+      "release-type": "simple",
+      "component": "gmod",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/addons/takaro/lua/autorun/server/takaro.lua"
+        }
+      ]
+    },
     "games/vrising": {
       "release-type": "simple",
       "component": "vrising",

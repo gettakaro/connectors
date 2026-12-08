@@ -73,5 +73,8 @@ games/empyrion/_data/
 games/unturned/bin/
 games/unturned/_data/
 
+# Garry's Mod: local build output
+games/gmod/_data/
+
 # V Rising: local build output
-games/vrising/dist/
+games/vrising/_data/

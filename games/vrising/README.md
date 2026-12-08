@@ -11,7 +11,7 @@ Takaro game server of type Generic with its registration token.
 
 ### 1. Download
 
-From https://takaro.io/connectors/vrising, download `takaro-vrising-<version>.zip`.
+From https://takaro.io/connectors/vrising, download `takaro-vrising-windows-25169871-<version>.zip`.
 
 ### 2. Install
 

@@ -20,20 +20,21 @@ tests/                         contract tests: a fake Takaro drives the real pro
 
 ## Build and test
 
-The plugin compiles against the server's own BepInEx core and the interop assemblies BepInEx generates on
-the first boot (`BepInEx/interop`):
-
 ```
-VRISING_BEPINEX=<server>/BepInEx scripts/build.sh
+scripts/test.sh                                        contract tests, no game files needed
+scripts/build.sh                                       the plugin folder in _data/dist/TakaroVRising
+scripts/build-release.sh <version> <out-dir>           the release zip
 ```
 
-The build renames the bundled Newtonsoft.Json to `TakaroVRising.Newtonsoft` so it cannot clash with the
-game's own copy. `scripts/test.sh` builds and runs the contract tests without any game files, including the
-check that `capabilities.json` equals `Coverage.cs` (`scripts/test.sh --write` regenerates it). Both use the
-.NET SDK image (Docker). Copy `mod/bin/TakaroVRising*.dll` to `<server>/BepInEx/plugins/TakaroVRising/` and
-restart the server to try a build.
+Everything is pinned by the catalog target (`catalog/vrising/targets/`) and runs in its .NET SDK image (Docker).
+The plugin compiles against BepInEx core and the interop assemblies BepInEx generates on a server's first boot.
+The build generates the same assemblies without a server: `tools/generate-interop` runs the generator from the
+pinned BepInEx pack on two files of the pinned server depot. That takes several minutes once per target, then
+`_data/refs/` is reused. `VRISING_BEPINEX=<server>/BepInEx` compiles against a server's own folder instead.
 
-`scripts/build-release.sh <version>` runs the tests, builds and packs `takaro-vrising-<version>.zip`.
+The build renames the bundled Newtonsoft.Json to `TakaroVRising.Newtonsoft` so it cannot clash with the game's
+own copy. `scripts/test.sh` also checks that `capabilities.json` equals `Coverage.cs` (`scripts/test.sh --write`
+regenerates it).
 
 ## Architecture notes
 
@@ -63,6 +64,5 @@ restart the server to try a build.
 ## A new V Rising build
 
 The plugin reads game components through the interop BepInEx generates, so a game update can move or rename
-them. After an update: boot the server once so BepInEx regenerates `BepInEx/interop`, rebuild, run the connector
-with a real client, and recheck at least join, chat, getPlayers, teleport, giveItem, kick, ban, a creature kill
-and a death.
+them. After an update: add a catalog target for the new build, rebuild, run the connector with a real client,
+and recheck at least join, chat, getPlayers, teleport, giveItem, kick, ban, a creature kill and a death.

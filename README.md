@@ -25,7 +25,8 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | DayZ | [`games/dayz/`](games/dayz/) | Enforce Script (`-serverMod=` PBO) + TypeScript sidecar | Python PBO packer + Node.js (`node:22.23.2-bookworm`) |
 | Palworld | [`games/palworld/`](games/palworld/) | Lua + C++ (UE4SS mod inside `PalServer`) | clang-cl cross-compile (`debian:13.7`) |
 | Unturned | [`games/unturned/`](games/unturned/) | C# (module loaded by the game's own module loader) | Mono `csc` (`mono:6.12.0.182`) |
-| V Rising | [`games/vrising/`](games/vrising/) | C# (BepInEx 6 IL2CPP plugin) | .NET SDK (`dotnet/sdk:8.0`) |
+| Garry's Mod | [`games/gmod/`](games/gmod/) | Lua (server addon + GWSockets and enginespew modules) | None (packaging only) |
+| V Rising | [`games/vrising/`](games/vrising/) | C# (BepInEx 6 IL2CPP plugin) | .NET SDK (`dotnet/sdk:8.0.425-bookworm-slim`) |
 
 Each connector is self-contained with its own Docker dev environment, build system, and scripts. See each connector's README for details.
 
@@ -101,7 +102,8 @@ just build-release-hytale 0.1.0
 just build-release-dayz 0.1.0
 just build-release-palworld 0.1.0
 just build-release-unturned 0.1.0
-VRISING_BEPINEX=<server>/BepInEx just build-release-vrising 0.1.0
+just build-release-gmod 0.1.0 dist windows-27128718
+just build-release-vrising 0.1.0
 ```
 
 ## Connector Notes
@@ -121,6 +123,7 @@ VRISING_BEPINEX=<server>/BepInEx just build-release-vrising 0.1.0
 - [`games/hytale/`](games/hytale/README.md) is a Java plugin in the Hytale dedicated server's `mods/` folder, originally written by [mad-001](https://github.com/mad-001/Hytale-Takaro-Integration) (MIT). No sidecar, players install nothing.
 - [`games/dayz/`](games/dayz/README.md) is an Enforce Script server mod (`@TakaroIntegration`, loaded with `-serverMod=`) plus a small Node.js sidecar on the same host that holds the Takaro WebSocket, because DayZ scripts have HTTP but no WebSocket client. Originally written by [mad-001](https://github.com/mad-001/DayZ-Takaro-Integration) (MIT). Players install nothing.
 - [`games/unturned/`](games/unturned/README.md) is a plain Unturned module (`Modules/Takaro`) loaded by the game's own module loader in the dedicated server (tested on Linux), holding the Takaro WebSocket itself. No sidecar, no RocketMod or OpenMod, players install nothing.
+- [`games/gmod/`](games/gmod/README.md) is a Lua addon inside the Garry's Mod dedicated server (Linux or Windows), with the GWSockets module holding the Takaro connection and enginespew reading the server console. No sidecar, players install nothing.
 - [`games/vrising/`](games/vrising/README.md) is a BepInEx 6 IL2CPP plugin in the V Rising dedicated server (tested on the Windows server under Wine on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 
 ## Documentation

@@ -6,9 +6,20 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 mode="${1:-}"
-mkdir -p "$here/.nuget"
-docker run --rm -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e NUGET_PACKAGES=/src/.nuget -e DOTNET_NOLOGO=1 -e MODE="$mode" \
-  -v "$here:/src" -w /src/tests "${BUILDER_IMAGE:-mcr.microsoft.com/dotnet/sdk:8.0}" \
-  bash -c 'dotnet build -c Release -o /tmp/tests -nologo -v:q -clp:ErrorsOnly && cp /src/TakaroConfig.txt.example /tmp/tests/ 2>/dev/null; rc=0
-    if [ "$MODE" = --write ]; then dotnet /tmp/tests/contract-tests.dll --write /src/capabilities.json || rc=$?; else dotnet /tmp/tests/contract-tests.dll /src/capabilities.json || rc=$?; fi
-    rm -rf /src/tests/bin /src/tests/obj; chown -R '"$(id -u):$(id -g)"' /src/.nuget /src/capabilities.json 2>/dev/null; exit $rc'
+if [ -z "${BUILDER_IMAGE:-}" ]; then
+  # shellcheck source=lib-target.sh
+  . "$here/scripts/lib-target.sh"
+  vrising_resolve_target
+  BUILDER_IMAGE="$VRISING_TOOLCHAIN"
+fi
+docker run --rm -u "$(id -u):$(id -g)" --tmpfs /tmp:exec,mode=1777 -e HOME=/tmp/home -e DOTNET_NOLOGO=1 -e MODE="$mode" \
+  -v "$here:/src" "$BUILDER_IMAGE" bash -c '
+    set -euo pipefail
+    mkdir -p /tmp/home /tmp/work/mod
+    cp -r /src/tests /src/assets /tmp/work/ && cp -r /src/mod/src /tmp/work/mod/
+    rm -rf /tmp/work/tests/bin /tmp/work/tests/obj
+    cd /tmp/work/tests
+    dotnet build -c Release -o /tmp/tests -nologo -v:q -clp:ErrorsOnly
+    cp /src/TakaroConfig.txt.example /tmp/tests/
+    if [ "$MODE" = --write ]; then set -- --write; else set --; fi
+    dotnet /tmp/tests/contract-tests.dll "$@" /src/capabilities.json'

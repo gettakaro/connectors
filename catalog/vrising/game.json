@@ -23,7 +23,8 @@
             "branch": "public"
           }
         },
-        "knownBranches": []
+        "knownBranches": [],
+        "readinessNote": "The connector is a BepInEx 6 IL2CPP plugin compiled against the interop assemblies of one exact server build (tested on game version 1.1.15.0, Steam build 25169871). A new build can move the game components it reads, and BepInExPack V Rising has to support it first; every new build needs a contract build and a live retest before it is declared."
       }
     }
   },
@@ -33,8 +34,8 @@
   },
   "componentRoles": {
     "plugin": {
-      "description": "BepInEx 6 IL2CPP plugin for the dedicated server",
-      "artifactPattern": "takaro-vrising-{version}.zip"
+      "description": "The release zip unpacked into BepInEx/plugins: the TakaroVRising folder (TakaroVRising.dll, its renamed Newtonsoft.Json and the config template). The plugin holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-vrising-{target}-{version}.zip"
     }
   },
   "legacyAssetAliases": {}
