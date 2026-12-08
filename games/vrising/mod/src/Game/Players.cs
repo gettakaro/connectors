@@ -120,6 +120,9 @@ namespace TakaroVRising.Game
             if (ch == Entity.Null || !Ecs.EM.Exists(ch)) throw new InvalidOperationException("player has no character in the world");
             if (Ecs.Has<Translation>(ch)) Ecs.Write(ch, new Translation { Value = to });
             if (Ecs.Has<LastTranslation>(ch)) Ecs.Write(ch, new LastTranslation { Value = to });
+            // The movement validation snaps a player back to this point unless it moves too (the game's own
+            // PlayerTeleportSystem writes the same three components).
+            if (Ecs.Has<PlayerLastValidPosition>(ch)) Ecs.Write(ch, new PlayerLastValidPosition { LastValidPosition = to });
             if (Ecs.TryRead(ch, out LocalTransform lt)) { lt.Position = to; Ecs.Write(ch, lt); }
         }
     }

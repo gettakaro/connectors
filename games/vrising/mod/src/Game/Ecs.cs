@@ -34,11 +34,18 @@ namespace TakaroVRising.Game
         public static bool Ready { get { World w = Server; return w != null && w.IsCreated; } }
         public static EntityManager EM { get { return Server.EntityManager; } }
 
-        public static TypeIndex Index<T>() { return TypeManager.GetTypeIndex(Il2CppType.Of<T>()); }
+        /// <summary>Resolving a component type through interop is slow (a lookup per call), so it is done once per T.</summary>
+        static class Type<T>
+        {
+            public static readonly ComponentType ReadOnly = new ComponentType(Il2CppType.Of<T>(), ComponentType.AccessMode.ReadOnly);
+            public static readonly TypeIndex Index = TypeManager.GetTypeIndex(Il2CppType.Of<T>());
+        }
+
+        public static TypeIndex Index<T>() { return Type<T>.Index; }
 
         public static bool Has<T>(Entity e)
         {
-            return e != Entity.Null && EM.Exists(e) && EM.HasComponent(e, new ComponentType(Il2CppType.Of<T>(), ComponentType.AccessMode.ReadOnly));
+            return e != Entity.Null && EM.Exists(e) && EM.HasComponent(e, Type<T>.ReadOnly);
         }
 
         public static T Read<T>(Entity e) where T : unmanaged
@@ -68,7 +75,7 @@ namespace TakaroVRising.Game
             if (!Queries.TryGetValue(key, out EntityQuery q))
             {
                 var types = new Il2CppStructArray<ComponentType>(1);
-                types[0] = new ComponentType(Il2CppType.Of<T>(), ComponentType.AccessMode.ReadOnly);
+                types[0] = Type<T>.ReadOnly;
                 q = EM.CreateEntityQuery(types);
                 Queries[key] = q;
             }

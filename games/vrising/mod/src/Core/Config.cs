@@ -21,7 +21,7 @@ namespace TakaroVRising.Core
         /// <summary>Connector console commands executeConsoleCommand may run (see Actions.Console).</summary>
         public HashSet<string> ConsoleAllowlist = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "help", "players", "say", "version", "bans",
+            "help", "players", "say", "version", "bans", "nearby",
         };
         /// <summary>1 (default): offer protocol v1 with the Capability Manifest. 0: v0 only.</summary>
         public int ProtocolVersion = 1;

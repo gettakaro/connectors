@@ -28,12 +28,8 @@ namespace TakaroVRising.Game
         public GameProfile Profile;
         public Catalog Catalog;
 
-        /// <summary>The actions this build implements; the manifest declares exactly these.</summary>
-        public static readonly string[] Declared =
-        {
-            "testReachability", "getPlayers", "getPlayer", "getPlayerLocation", "teleportPlayer", "sendMessage",
-            "executeConsoleCommand", "kickPlayer", "banPlayer", "unbanPlayer", "listBans", "shutdown",
-        };
+        /// <summary>The actions this build declares (the live-supported entries of the coverage registry).</summary>
+        public static string[] Declared { get { return Coverage.DeclaredActions; } }
 
         public Actions(Config cfg, ILog log, BanStore bans) { _cfg = cfg; _log = log; _bans = bans; }
 
@@ -170,6 +166,8 @@ namespace TakaroVRising.Game
             string rest = command.Length > verb.Length ? command.Substring(verb.Length).Trim() : "";
             if (verb.Length == 0 || !_cfg.ConsoleAllowlist.Contains(verb))
                 return new JObject { ["success"] = false, ["rawResult"] = "", ["errorMessage"] = "command_not_allowed: '" + verb + "' is not in CONSOLE_ALLOWLIST" };
+            if (verb == "nearby")
+                return new JObject { ["success"] = true, ["rawResult"] = await Nearby(rest), ["errorMessage"] = null };
             string output = await MainThread.Run(() =>
             {
                 switch (verb)
@@ -195,6 +193,52 @@ namespace TakaroVRising.Game
             });
             return new JObject { ["success"] = true, ["rawResult"] = output, ["errorMessage"] = null };
         }
+
+        /// <summary>"nearby &lt;player name or id&gt; [count]": the closest living creatures to a player, with positions.</summary>
+        async Task<string> Nearby(string rest)
+        {
+            string[] parts = rest.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) throw new ArgsException("nearby needs a player name or id");
+            int count = parts.Length > 1 && int.TryParse(parts[1], out int c) ? Math.Max(1, Math.Min(c, 50)) : 10;
+            var (p, me, units) = await MainThread.Run(() =>
+            {
+                Players.Info pl = Players.All().FirstOrDefault(x => x.Connected && (x.GameId == Players.StripPlatform(parts[0]) || x.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase)));
+                if (pl.PlatformId == 0) throw new NotFoundException("no online player " + parts[0]);
+                if (!Players.TryPosition(pl, out float3 pos)) throw new InvalidOperationException("player has no position");
+                return (pl, pos, Ecs.All<UnitLevel>());
+            });
+            // The world holds a few hundred thousand units; scanning them in one go would stall a frame for seconds.
+            var found = new List<(float d, string name, float3 pos)>();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            for (int from = 0; from < units.Count; from += NearbyChunk)
+            {
+                int start = from;
+                await MainThread.Run(() =>
+                {
+                    for (int i = start; i < Math.Min(start + NearbyChunk, units.Count); i++)
+                    {
+                        Unity.Entities.Entity e = units[i];
+                        if (!Ecs.TryRead(e, out Unity.Transforms.Translation t) || math.distance(me, t.Value) > NearbyRadius) continue;
+                        if (Ecs.Has<PlayerCharacter>(e)) continue;
+                        if (Ecs.TryRead(e, out Health h) && h.IsDead) continue;
+                        if (!Ecs.TryRead(e, out Stunlock.Core.PrefabGUID g)) continue;
+                        Catalog.Entry entry = Catalog.ByGuid(g);
+                        if (entry != null) found.Add((math.distance(me, t.Value), entry.Name, t.Value));
+                    }
+                });
+            }
+            var sb = new StringBuilder();
+            foreach (var f in found.OrderBy(x => x.d).Take(count))
+                sb.Append(f.name).Append(" at ").Append(F(f.pos.x)).Append(' ').Append(F(f.pos.y)).Append(' ').Append(F(f.pos.z))
+                  .Append(" (").Append(F(f.d)).Append(" away)\n");
+            _log.Debug("nearby: " + units.Count + " units scanned in " + clock.ElapsedMilliseconds + " ms");
+            return found.Count + " creatures within " + NearbyRadius + " m of " + p.Name + " at " + F(me.x) + " " + F(me.y) + " " + F(me.z) + ":\n" + sb;
+        }
+
+        const int NearbyChunk = 600;
+        const float NearbyRadius = 150f;
+
+        static string F(float v) { return v.ToString("0.#", CultureInfo.InvariantCulture); }
 
         // ------------------------------------------------------------ moderation
 
@@ -296,7 +340,9 @@ namespace TakaroVRising.Game
             {
                 Players.Info p = Require(id);
                 if (!p.Connected) throw new InvalidOperationException("player is offline");
-                Inventory.Give(p, Catalog.ResolveItem(item), (int)Math.Min(amount, 100000));
+                Catalog.Entry e = Catalog.ResolveItem(item);
+                Inventory.Give(p, e, (int)Math.Min(amount, 100000));
+                _log.Info("gave " + (int)amount + " x " + e.Name + " (" + e.Code + ") to " + p.Name);
             });
             return JValue.CreateNull();
         }

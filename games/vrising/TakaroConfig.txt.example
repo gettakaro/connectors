@@ -1,0 +1,30 @@
+# Takaro connector for V Rising.
+# Copy this file to TakaroConfig.txt in the same folder (BepInEx/plugins/TakaroVRising) and fill in REGISTRATION_TOKEN.
+
+# Your Takaro registration token (Takaro dashboard -> Game servers -> Add -> Generic).
+REGISTRATION_TOKEN=
+
+# Name shown in Takaro.
+SERVER_NAME=My V Rising Server
+
+# A unique id for this server. Keep it the same forever, or Takaro creates a new server.
+# Leave empty to derive it from SERVER_NAME.
+IDENTITY_TOKEN=
+
+# Takaro connection URL. Leave as is unless Takaro tells you otherwise.
+TAKARO_WS_URL=wss://connect.takaro.io/
+
+# Sender name for Takaro chat messages that do not set their own.
+CHAT_SENDER_NAME=Takaro
+
+# Connector console commands Takaro may run, comma separated: help, players, say, version, bans, nearby.
+CONSOLE_ALLOWLIST=help,players,say,version,bans,nearby
+
+# Allow Takaro to shut the server down (saves the world, then quits). Off by default.
+ENABLE_DESTRUCTIVE_COMMANDS=false
+
+# Takaro protocol. 1 (default) declares what this server supports. 0 falls back to the older protocol.
+PROTOCOL_VERSION=1
+
+# Write every Takaro frame to Logs/takaro.log (tokens are redacted).
+DEBUG=false

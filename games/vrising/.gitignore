@@ -4,3 +4,5 @@ obj/
 mod/bin/
 mod/obj/
 _data/
+tests/bin/
+tests/obj/

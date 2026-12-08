@@ -53,11 +53,12 @@ namespace TakaroVRising
                 Manifest = Cfg.ProtocolVersion >= 1 ? () => Capabilities.Build(Actions.Declared, null, profile) : (Func<JArray>)null,
                 Profile = profile,
             }, Log2, OnRequest);
-            Events = new Events((type, data) => Client.SendGameEvent(type, data), Log2);
+            Events = new Events((type, data) => Client.SendGameEvent(type, data), Log2) { Catalog = Actions.Catalog };
             MainThread.Tick += OnTick;
             _harmony = new Harmony("io.takaro.vrising");
             _harmony.PatchAll(typeof(Hooks));
-            Client.Start();
+            // Takaro is contacted once the world and its prefab data are loaded (see OnTick): it asks for the item
+            // catalogue right after identify, and an early answer would be empty.
             Log.LogInfo("Takaro connector " + Version + " loaded");
         }
 
@@ -68,8 +69,17 @@ namespace TakaroVRising
             return true;
         }
 
+        bool _started;
+
         void OnTick()
         {
+            if (!_started)
+            {
+                if (!Catalog.WorldReady()) return;
+                _started = true;
+                Log2.Info("world loaded (" + Actions.Catalog.ItemCount + " items), connecting to Takaro");
+                Client.Start();
+            }
             Events.Tick();
             if (DateTime.UtcNow >= _nextBanCheck)
             {
@@ -116,6 +126,14 @@ namespace TakaroVRising
         {
             try { Plugin.Instance?.Events?.OnChatSystem(__instance); }
             catch (Exception e) { Plugin.Instance?.Log2?.Warn("chat hook failed: " + e.GetType().Name + ": " + e.Message); }
+        }
+
+        [HarmonyPatch(typeof(DeathEventListenerSystem), nameof(DeathEventListenerSystem.OnUpdate))]
+        [HarmonyPrefix]
+        static void Death(DeathEventListenerSystem __instance)
+        {
+            try { Plugin.Instance?.Events?.OnDeathSystem(__instance); }
+            catch (Exception e) { Plugin.Instance?.Log2?.Warn("death hook failed: " + e.GetType().Name + ": " + e.Message); }
         }
     }
 }

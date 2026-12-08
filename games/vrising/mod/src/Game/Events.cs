@@ -5,6 +5,7 @@ using ProjectM;
 using ProjectM.Network;
 using TakaroVRising.Protocol;
 using Unity.Collections;
+using Stunlock.Core;
 using Unity.Entities;
 
 namespace TakaroVRising.Game
@@ -20,6 +21,7 @@ namespace TakaroVRising.Game
     {
         readonly Action<string, JObject> _emit;
         readonly ILog _log;
+        public Catalog Catalog;
         // SteamID64 -> name reported at connect, for players Takaro currently knows as online.
         readonly Dictionary<ulong, string> _online = new Dictionary<ulong, string>();
         DateTime _nextPoll = DateTime.MinValue;
@@ -93,6 +95,73 @@ namespace TakaroVRising.Game
                 }
             }
             finally { arr.Dispose(); }
+        }
+
+        /// <summary>
+        /// Main thread, from the DeathEventListenerSystem.OnUpdate prefix. A dead player character is player-death (with
+        /// the attacking player, when a player or a player's projectile or minion dealt the blow); a creature killed by a
+        /// player is entity-killed, with the weapon the killer holds. Structures and resource nodes are ignored.
+        /// </summary>
+        public void OnDeathSystem(DeathEventListenerSystem sys)
+        {
+            NativeArray<Entity> arr = sys._DeathEventQuery.ToEntityArray(Allocator.Temp);
+            try
+            {
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    if (!Ecs.TryRead(arr[i], out DeathEvent ev)) continue;
+                    try { OnDeath(ev); }
+                    catch (Exception e) { _log.Warn("death event failed: " + e.GetType().Name + ": " + e.Message); }
+                }
+            }
+            finally { arr.Dispose(); }
+        }
+
+        void OnDeath(DeathEvent ev)
+        {
+            Entity killerChar = KillerCharacter(ev.Killer);
+            JObject killer = killerChar == Entity.Null ? null : PlayerJson(killerChar);
+            if (Ecs.TryRead(ev.Died, out PlayerCharacter _))
+            {
+                JObject victim = PlayerJson(ev.Died);
+                if (victim == null) return;
+                var data = new JObject { ["player"] = victim };
+                if (killer != null && killerChar != ev.Died) data["attacker"] = killer;
+                if (Ecs.TryRead(ev.Died, out Unity.Transforms.Translation t))
+                    data["position"] = new JObject { ["x"] = t.Value.x, ["y"] = t.Value.y, ["z"] = t.Value.z };
+                _log.Info("player died: " + victim["name"] + (killer != null && killerChar != ev.Died ? " (killed by " + killer["name"] + ")" : ""));
+                _emit("player-death", data);
+                return;
+            }
+            if (killer == null || !Ecs.TryRead(ev.Died, out PrefabGUID died)) return;
+            Catalog.Entry creature = Catalog?.ByGuid(died);
+            if (creature == null || !creature.Code.StartsWith("CHAR_", StringComparison.Ordinal)) return;
+            string weapon = "Unarmed";
+            if (Ecs.TryRead(killerChar, out Equipment eq) && eq.WeaponSlot.SlotId.GuidHash != 0)
+            {
+                Catalog.Entry w = Catalog.ByGuid(eq.WeaponSlot.SlotId);
+                if (w != null) weapon = w.Name;
+            }
+            _log.Info("entity killed: " + creature.Name + " by " + killer["name"] + " with " + weapon);
+            _emit("entity-killed", new JObject { ["player"] = killer, ["entity"] = creature.Name, ["weapon"] = weapon });
+        }
+
+        /// <summary>The player character behind a killer: itself, or the owner of a projectile, summon or area effect.</summary>
+        static Entity KillerCharacter(Entity killer)
+        {
+            for (int hop = 0; hop < 3 && killer != Entity.Null && Ecs.EM.Exists(killer); hop++)
+            {
+                if (Ecs.Has<PlayerCharacter>(killer)) return killer;
+                if (!Ecs.TryRead(killer, out EntityOwner o) || o.Owner == killer) break;
+                killer = o.Owner;
+            }
+            return Entity.Null;
+        }
+
+        static JObject PlayerJson(Entity character)
+        {
+            if (!Ecs.TryRead(character, out PlayerCharacter pc) || !Ecs.TryRead(pc.UserEntity, out User u) || u.PlatformId == 0) return null;
+            return Players.ToJson(new Players.Info { PlatformId = u.PlatformId, Name = u.CharacterName.ToString() });
         }
 
         /// <summary>Takaro's channel enum is global|team|friends|whisper. Local and region chat are public, so global.</summary>

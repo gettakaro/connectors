@@ -34,14 +34,16 @@ namespace TakaroVRising.Protocol
         };
 
         /// <summary>
-        /// Parameters of a Capability. None for V Rising: every value is server-owned.
+        /// Parameters of a Capability. Progression is computed by the server from the vampire's gear and its V Blood
+        /// unlocks, so the client cannot claim a level. players.characters is not declared: a user has one vampire per
+        /// server and a death does not end it, which is Takaro's implicit Character.
         /// </summary>
         static readonly IDictionary<string, JObject> Parameters = new Dictionary<string, JObject>
         {
-            
+            { "players.progression", new JObject { ["source"] = "server" } },
         };
 
-        public static readonly string[] EventTypes = { "player-connected", "player-disconnected", "chat-message", "player-death", "entity-killed", "log" };
+        public static string[] EventTypes { get { return TakaroVRising.Core.Coverage.DeclaredEvents; } }
 
         public static JArray Build(IEnumerable<string> actions, JObject mapCapability, GameProfile profile = null)
         {
