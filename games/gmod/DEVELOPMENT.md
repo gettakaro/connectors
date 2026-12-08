@@ -35,6 +35,8 @@ Takaro connection itself: no sidecar, no inbound port, no RCON.
 - **Takaro sends `testReachability` before its identify answer.** It has to be answered.
 - **The map** is a grid of traces straight down, coloured by surface material. It costs about a minute
   of work, spread out (at most 1 ms a tick while somebody plays), and is kept in `data/takaro/maps/`.
+- **An address that does not answer** (IPv6 on a host where it is broken) holds up GWSockets until the system gives up
+  on it, before it tries the next one. `Protocol.connectTimeout` grows with each failure so that IPv4 gets its turn.
 - **GWSockets** checks GitHub for a newer version when it loads and then repeats a notice. The loader
   suppresses that one timer; the pinned version is the tested one.
 - **Shutdown** kicks everybody and then runs `_restart`, which ends the process. Lua may not run `quit`, and

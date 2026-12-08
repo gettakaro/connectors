@@ -13,7 +13,7 @@ local PING = '{"type":"ping"}'
 local PONG = '{"type":"pong"}'
 
 Protocol.DEFAULTS = {
-	connectTimeout = 20, identifyTimeout = 20,
+	connectTimeout = 20, maxConnectTimeout = 300, identifyTimeout = 20,
 	pingInterval = 10, inboundTimeout = 30, -- three missed pongs mean a dead link, even when TCP says open
 	stableAfter = 10, maxBackoff = 60,
 	outbox = 500, outboxLogs = 100, -- console lines must not push out what players did
@@ -62,6 +62,11 @@ function Protocol.delay(failures, random, max)
 	return ceiling / 2 + ceiling / 2 * random
 end
 
+-- How long one attempt may take. The socket tries Takaro's addresses one after the other, and the system waits 21 s
+-- (Windows) to 130 s (Linux) on each one that does not answer, such as IPv6 on a host where it is broken. Attempts that
+-- fail in a row get longer, until one lasts long enough to reach an address that works.
+function Protocol.connectTimeout(failures, first, max) return math.min(max, first * 3 ^ math.min(failures, 16)) end
+
 function Protocol:ready() return self.phase == "ready" end
 
 function Protocol:write(text)
@@ -95,7 +100,7 @@ function Protocol:connect()
 	self.generation = self.generation + 1
 	local mine = self.generation
 	local now = self.deps.now()
-	self.phase, self.deadline, self.lastIn, self.lastPing = "connecting", now + self.opts.connectTimeout, now, now
+	self.phase, self.deadline, self.lastIn, self.lastPing = "connecting", now + Protocol.connectTimeout(self.failures, self.opts.connectTimeout, self.opts.maxConnectTimeout), now, now
 	local function guarded(fn)
 		return function(text) if self.generation == mine then fn(text) end end
 	end
