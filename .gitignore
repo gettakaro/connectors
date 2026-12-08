@@ -72,3 +72,6 @@ games/empyrion/_data/
 # Unturned: local build output and the fetched reference assemblies
 games/unturned/bin/
 games/unturned/_data/
+
+# V Rising: local build output
+games/vrising/dist/

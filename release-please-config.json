@@ -277,6 +277,17 @@
           "path": "mod/src/TakaroNexus.cs"
         }
       ]
+    },
+    "games/vrising": {
+      "release-type": "simple",
+      "component": "vrising",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/Plugin.cs"
+        }
+      ]
     }
   }
 }

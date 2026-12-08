@@ -85,6 +85,10 @@ build-release-palworld version out-dir='dist' target='windows-25247047':
 build-release-unturned version out-dir='dist' target='linux-26977943':
     ./games/unturned/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+# Build the V Rising connector release zip into <out-dir> (needs VRISING_BEPINEX=<server>/BepInEx)
+build-release-vrising version out-dir='dist':
+    ./games/vrising/scripts/build-release.sh {{version}} {{out-dir}}
+
 # === Terraria Plugin ===
 
 # Prepare TShock reference assemblies

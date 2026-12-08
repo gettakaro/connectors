@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "vrising",
+  "name": "V Rising",
+  "connector": "vrising",
+  "platforms": [
+    "windows"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "vrising",
+        "app": 1829350,
+        "os": "windows",
+        "depots": [
+          "1829351"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": []
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/vrising"
+  },
+  "componentRoles": {
+    "plugin": {
+      "description": "BepInEx 6 IL2CPP plugin for the dedicated server",
+      "artifactPattern": "takaro-vrising-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}

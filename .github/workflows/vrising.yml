@@ -1,0 +1,27 @@
+name: V Rising Connector
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'games/vrising/**'
+      - '.github/workflows/vrising.yml'
+  pull_request:
+    paths:
+      - 'games/vrising/**'
+      - '.github/workflows/vrising.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vrising-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contract tests (fake Takaro, coverage drift, names, progression)
+        run: ./games/vrising/scripts/test.sh
