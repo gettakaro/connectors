@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built against the generator in the pinned BepInEx pack; pass -p:BepInExCore=<pack>/BepInEx/core and
+       -p:LoggingDir=<folder with the pack's Microsoft.Extensions.Logging.Abstractions.dll>. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(LoggingDir)/Microsoft.Extensions.Logging.Abstractions.dll" />
+    <Reference Include="$(BepInExCore)/*.dll" Exclude="$(BepInExCore)/dobby.dll;$(BepInExCore)/BepInEx.*.dll" />
+  </ItemGroup>
+</Project>

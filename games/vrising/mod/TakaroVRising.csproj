@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BepInEx 6 IL2CPP plugin for the V Rising dedicated server. Built against the server's own BepInEx/core and the
+       interop assemblies BepInEx generates on first boot (BepInEx/interop); pass -p:BepInExDir=<server>/BepInEx. -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>TakaroVRising</AssemblyName>
+    <RootNamespace>TakaroVRising</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <BepInExDir Condition="'$(BepInExDir)' == ''">/bepinex</BepInExDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <EmbeddedResource Include="../assets/icon-256.png" LogicalName="TakaroVRising.icon-256.png" Condition="Exists('../assets/icon-256.png')" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="$(BepInExDir)/core/BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/0Harmony.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/Il2CppInterop.Common.dll" Private="false" />
+    <!-- The game's own Newtonsoft.Json interop stub would clash with the real one we compile against. -->
+    <Reference Include="$(BepInExDir)/interop/*.dll" Exclude="$(BepInExDir)/interop/Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+</Project>

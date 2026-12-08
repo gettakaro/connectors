@@ -1,0 +1,149 @@
+{
+  "game": "vrising",
+  "connector": "takaro-vrising",
+  "statusVocabulary": [
+    "live-supported",
+    "schema-fallback",
+    "unsupported"
+  ],
+  "note": "Generated from mod/src/Core/Coverage.cs by the contract tests (contract-tests --write capabilities.json).",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "answers once the server world is loaded"
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "connected User entities with a vampire name; gameId = SteamID64"
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer|null",
+      "reason": "any User entity, offline users included"
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z}|null",
+      "reason": "the vampire's world position"
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "main inventory and bag plus equipped gear and weapon, stacks summed"
+    },
+    "getPlayerProgression": {
+      "status": "live-supported",
+      "responseShape": "ProgressionTrack[]|null",
+      "reason": "Gear Level as the game shows it and the number of V Blood bosses defeated; read from the server"
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game's own add-to-inventory, by prefab name, display name or prefab GUID"
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "spawnable Item_ prefabs with item data; names derived from the prefab names (the server ships no localization)"
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "spawnable CHAR_ creatures; names derived from the prefab names"
+    },
+    "listLocations": {
+      "status": "schema-fallback",
+      "responseShape": "[]",
+      "reason": "the game has no named locations a server mod can list; not declared on protocol v1"
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "{success,rawResult,errorMessage}",
+      "reason": "connector commands (help, players, say, version, bans, nearby) limited by CONSOLE_ALLOWLIST; the server has no console a mod can drive"
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "system chat message to everyone or to one user"
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "moves the vampire and its last valid position, like the game's own teleport"
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game's own kick"
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game's ban list (banlist.txt); reason and expiry kept in bans.json, timed bans lifted by the connector"
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "removes the ban from the game's list, works while the player is offline"
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "IBanDTO[]",
+      "reason": "the game's ban list with reason, name and expiry from bans.json"
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "saves and quits the server, gated by ENABLE_DESTRUCTIVE_COMMANDS"
+    },
+    "getMapInfo": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "protocol v0 only"
+    },
+    "getMapTile": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "no map rendering yet"
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{revision,data}",
+      "reason": "protocol v1: the shipped icon, declared in game.profile"
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerConnected",
+      "reason": "connection flag of the User entities, once the vampire has a name"
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDisconnected",
+      "reason": "connection flag of the User entities (quit, kick, ban, timeout)"
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "responseShape": "EventChatMessage",
+      "reason": "ChatMessageSystem: global, local and region as global, team, whisper"
+    },
+    "player-death": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDeath",
+      "reason": "DeathEventListenerSystem, with the attacking player and the position"
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "responseShape": "EventEntityKilled",
+      "reason": "DeathEventListenerSystem: a creature killed by a player, with the weapon held"
+    },
+    "log": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "no useful server log stream to forward"
+    }
+  }
+}

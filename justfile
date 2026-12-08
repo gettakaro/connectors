@@ -89,6 +89,10 @@ build-release-unturned version out-dir='dist' target='linux-26977943':
 build-release-gmod version out-dir='dist' target='linux-27128718':
     ./games/gmod/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+# Build the V Rising connector release zip for one catalog target into <out-dir>
+build-release-vrising version out-dir='dist' target='windows-25169871':
+    ./games/vrising/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # === Terraria Plugin ===
 
 # Prepare TShock reference assemblies
