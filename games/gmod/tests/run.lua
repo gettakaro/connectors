@@ -122,6 +122,14 @@ test("dead link, refused identify, back-off", function()
 	eq(r.client.phase, "idle") assert(table.concat(r.logs, "\n"):find("REGISTRATION_TOKEN"))
 	eq(Protocol.delay(99, 1, 60), 60) assert(Protocol.delay(0, 1, 60) < 0.36)
 end)
+test("attempts that fail in a row may take longer", function()
+	local r = rig()
+	for _, limit in ipairs({ 20, 60, 180, 300, 300 }) do
+		r.t = r.t + 61 r.client:tick() eq(r.client.phase, "connecting")
+		r.t = r.t + limit - 1 r.client:tick() eq(r.client.phase, "connecting")
+		r.t = r.t + 1 r.client:tick() eq(r.client.phase, "idle")
+	end
+end)
 test("outbox is bounded, console lines go first", function()
 	local r = rig() r.client:event("player-disconnected", {}) for i = 1, 600 do r.client:event("log", { msg = tostring(i) }) end
 	eq(#r.client.events, 101) eq(r.client.events[1].type, "player-disconnected") eq(r.client.events[101].seq, 601) eq(r.client.dropped, 500)
