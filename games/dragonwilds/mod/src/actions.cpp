@@ -573,6 +573,9 @@ std::vector<InvItem> ReadInventory(const PlayerInfo& p, std::string& detail) {
         detail = "no UInventoryComponent found under the pawn or controller";
         return out;
     }
+    // The loadout points at the same item objects as the bag (a drawn sword, the equipped rune stack):
+    // report each object once, or one stack shows as two.
+    std::set<void*> seen;
     for (void* c : comps) {
         TArray<void*> items{};
         getAll(c, &items);
@@ -585,14 +588,10 @@ std::vector<InvItem> ReadInventory(const PlayerInfo& p, std::string& detail) {
             continue;
         }
         std::string invName = Reflect::ObjName(c);
-        // The loadout also lists the item in the player's hand, which is the hotbar item they drew:
-        // leave it out, or one sword shows as two.
-        void* held[2];
-        Events::HeldItems(c, held);
         for (int32_t i = 0; i < items.Num; i++) {
             void* item = items.Data[i];
             if (!item || !MemReadable(item, 0x40)) continue;
-            if (item == held[0] || item == held[1]) continue;
+            if (!seen.insert(item).second) continue;
             InvItem e;
             e.inventory = invName;
             e.slot = i;
