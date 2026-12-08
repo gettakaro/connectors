@@ -80,7 +80,7 @@ public static partial class ContractTests
         threw = false;
         try { Args.Parse(new JObject()).RequirePlayerGameId(); } catch (ArgsException) { threw = true; }
         Check(threw, "a player action without a gameId -> ArgsException");
-        Check(Players_StripPlatform("steam:76561198000735875") == "76561198000735875", "platformId form steam:<id> accepted");
+        Check(Players_StripPlatform("steam:76561198000000001") == "76561198000000001", "platformId form steam:<id> accepted");
     }
 
     // Players lives in game code; its id rule is small enough to mirror here and is proven live.
