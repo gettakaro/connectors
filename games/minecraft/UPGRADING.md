@@ -16,7 +16,7 @@ Releases before 0.5.0 shipped one file per platform, without the server version 
 For two stable releases after the rename, each old name is still attached to the release as a
 byte-identical copy of that platform's default file (Fabric 26.2, Paper 1.21.11,
 NeoForge 1.21.11), so existing download scripts keep working for now. Switch them to the current
-names. Fabric servers on 26.1.2 or 26.3 have their own file and never had an old name.
+names. Fabric servers on 26.1.2, 26.3 or 26.4 have their own file and never had an old name.
 
 To upgrade, follow [README.md](README.md#6-upgrading): stop the server, replace the jar, start it
 again. The config file stays as it is.

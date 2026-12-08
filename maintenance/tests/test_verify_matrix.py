@@ -154,6 +154,7 @@ def test_the_plan_matrix_lists_the_minecraft_targets(run: Any) -> None:
         "fabric-26.1.2",
         "fabric-26.2",
         "fabric-26.3",
+        "fabric-26.4",
         "neoforge-1.21.11",
         "paper-1.21.11",
     }

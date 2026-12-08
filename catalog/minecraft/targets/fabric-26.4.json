@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "fabric-26.4",
+  "game": "minecraft",
+  "platform": "fabric",
+  "revision": "26.4",
+  "default": false,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-08",
+    "evidence": [],
+    "notes": "Candidate for Minecraft 26.4 with Fabric Loader 0.20.1 and Fabric API 0.169.2+26.4."
+  },
+  "inputs": {
+    "game": {
+      "kind": "mojang-version",
+      "source": "mojang-meta",
+      "hashOrigin": "upstream",
+      "version": "26.4",
+      "javaMajor": 25,
+      "manifest": {
+        "path": "/v1/packages/f28593f100192e4ff35c66734d29aad86fc7afd8/26.4.json",
+        "sha1": "f28593f100192e4ff35c66734d29aad86fc7afd8"
+      },
+      "server": {
+        "source": "mojang-data",
+        "path": "/v1/objects/61082a6d523bb729ae1e775a0c3c74bdee576c27/server.jar",
+        "sha1": "61082a6d523bb729ae1e775a0c3c74bdee576c27",
+        "size": 64185881,
+        "installPath": "server.jar"
+      }
+    },
+    "loader": {
+      "kind": "fabric-launcher",
+      "source": "fabric-meta",
+      "hashOrigin": "self-recorded",
+      "gameVersion": "26.4",
+      "loaderVersion": "0.20.1",
+      "launcherVersion": "1.1.2",
+      "path": "/v2/versions/loader/26.4/0.20.1/1.1.2/server/jar",
+      "sha256": "c77571c34e23b273e7e974826b001ab6452feb9077f5b70db947ded06438e8f0",
+      "installPath": "fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar"
+    },
+    "fabricApi": {
+      "kind": "maven-artifact",
+      "source": "fabric-maven",
+      "hashOrigin": "self-recorded",
+      "group": "net.fabricmc.fabric-api",
+      "artifact": "fabric-api",
+      "version": "0.169.2+26.4",
+      "path": "/net/fabricmc/fabric-api/fabric-api/0.169.2+26.4/fabric-api-0.169.2+26.4.jar",
+      "sha256": "ead38b1936a284ca358090ed51bfb477d33f66314e7f717b6794e556a3c08f14",
+      "installPath": "mods/fabric-api-0.169.2+26.4.jar"
+    }
+  },
+  "runtime": {
+    "java": 25,
+    "container": {
+      "kind": "container-image",
+      "image": "itzg/minecraft-server",
+      "tag": "2026.9.1-java25",
+      "digest": "sha256:e8640538dac5d54c2838d57fa9641e735ad0cf2b71fb0e8a68da3b542a315749",
+      "env": {
+        "TYPE": "FABRIC",
+        "VERSION": "26.4",
+        "FABRIC_LOADER_VERSION": "0.20.1",
+        "FABRIC_LAUNCHER_VERSION": "1.1.2",
+        "FABRIC_LAUNCHER": "fabric-server-mc.26.4-loader.0.20.1-launcher.1.1.2.jar"
+      }
+    }
+  },
+  "build": {
+    "system": "gradle",
+    "gradleProject": "fabric-26.4",
+    "javaRelease": 25,
+    "gradleJvm": 25,
+    "gradleVersion": "9.5.1",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "eclipse-temurin",
+      "tag": "25-jdk",
+      "digest": "sha256:010ab2b79329b951bf052dbf515843ab345ae4e4f0ef72287d85c9fa54da275f"
+    },
+    "plugins": {
+      "fabric-loom": "1.17.20",
+      "shadow": "9.4.2"
+    },
+    "deps": {
+      "minecraft": {"coordinate": "com.mojang:minecraft:26.4", "sha256": null},
+      "fabric-loader": {"coordinate": "net.fabricmc:fabric-loader:0.20.1", "sha256": "d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad"},
+      "fabric-api": {"coordinate": "net.fabricmc.fabric-api:fabric-api:0.169.2+26.4", "sha256": "ead38b1936a284ca358090ed51bfb477d33f66314e7f717b6794e556a3c08f14"}
+    }
+  },
+  "components": [
+    {"role": "server-mod", "artifact": "takaro-minecraft-mod-fabric-26.4-{version}.jar", "installDir": "mods"}
+  ],
+  "verification": {"required": "protocol", "separate": []},
+  "preserve": [
+    "world*/",
+    "config/",
+    "server.properties",
+    "ops.json",
+    "whitelist.json",
+    "banned-*.json",
+    "usercache.json",
+    "eula.txt",
+    ".takaro/"
+  ]
+}
