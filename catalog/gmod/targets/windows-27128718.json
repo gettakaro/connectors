@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-27128718",
+  "game": "gmod",
+  "platform": "windows",
+  "revision": "27128718",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-08",
+    "evidence": [
+      "games/gmod/tests/run.lua (contract level, every build: protocol, actions, events, catalogue, map and the capabilities.json check, under LuaJIT)"
+    ],
+    "notes": "The connector is a server Lua addon plus the GWSockets 1.4.0-Beta2 (outbound WebSocket) and enginespew 2.1 (server console output) modules; it holds the Takaro connection itself, no sidecar. It uses documented Lua hooks and functions only, so a new build usually keeps working, but every build needs a live retest before it is declared."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 4020,
+      "branch": "public",
+      "buildid": 27128718,
+      "os": "windows",
+      "arch": "32",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136
+        },
+        "4021": {
+          "manifest": "214933736934785498",
+          "size": 6653061080
+        },
+        "4022": {
+          "manifest": "3213725953886077858",
+          "size": 243621072
+        }
+      },
+      "files": {
+        "srcds.exe": {
+          "sha256": "fc9ede0a6a2f7d49574689cc75b4919a21b81d260116a3f4177ae0489a738276",
+          "size": 311120
+        },
+        "bin/engine.dll": {
+          "sha256": "f45caed8a94cac8691ab7bcb9aa4e167b8e98aff45399262189ccf230f3bad5d",
+          "size": 4665168
+        },
+        "garrysmod/bin/server.dll": {
+          "sha256": "934dde253bfb3cc16349ebd43050ea78ab9567018195f462f56cf544acfef00f",
+          "size": 11823952
+        },
+        "garrysmod/steam.inf": {
+          "sha256": "6e6fef4daa4ea845b3e28d90947f3b5d701adecc050f091446f35af313970554",
+          "size": 60
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/gmod/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "gwsockets-license": {
+        "coordinate": "FredyH:GWSockets-license:9bc7c9a",
+        "sha256": "83e4dd21429a91fb7cea67a476032a9641425e5355df2e0f589a738b6ec9fd2c",
+        "resolvedCoordinate": "https://raw.githubusercontent.com/FredyH/GWSockets/9bc7c9adf0382e6e0531b9a9ff0996c5d7888851/LICENSE"
+      },
+      "enginespew-license": {
+        "coordinate": "Metastruct:gm_enginespew-license:91194a8",
+        "sha256": "71462a8d51d7aa55b686596ab66a91ba7ae7bd454ef638c0d6831e08be82104f",
+        "resolvedCoordinate": "https://raw.githubusercontent.com/Metastruct/gm_enginespew/91194a87413ebfd681b24e372eef8da902bceb98/LICENSE"
+      },
+      "gwsockets-win32": {
+        "coordinate": "FredyH:GWSockets-win32:1.4.0-Beta2",
+        "sha256": "9d63d996357d2b2fe84f48da7c6937a0f1c1eb651ccff3dedb9587dd3654f692",
+        "resolvedCoordinate": "https://github.com/FredyH/GWSockets/releases/download/1.4.0-Beta2/gmsv_gwsockets_win32.dll"
+      },
+      "enginespew-win32": {
+        "coordinate": "Metastruct:gm_enginespew-win32:2.1",
+        "sha256": "c176e9f909fe957ad5d8da763391b650916140adcfeea9b9e95465765120b74f",
+        "resolvedCoordinate": "https://github.com/Metastruct/gm_enginespew/releases/download/V2.1/gmsv_enginespew_win32.dll"
+      },
+      "gwsockets-win64": {
+        "coordinate": "FredyH:GWSockets-win64:1.4.0-Beta2",
+        "sha256": "9265a71aa82414705eebb4b5bad7cc8797a605cfde8e8ea6abb1accf9541ed5f",
+        "resolvedCoordinate": "https://github.com/FredyH/GWSockets/releases/download/1.4.0-Beta2/gmsv_gwsockets_win64.dll"
+      },
+      "enginespew-win64": {
+        "coordinate": "Metastruct:gm_enginespew-win64:2.1",
+        "sha256": "407f798a7d2fe55ca4aa2bc189c5d2ecfb7da31ac9807b20ae3ec0b33cb72c56",
+        "resolvedCoordinate": "https://github.com/Metastruct/gm_enginespew/releases/download/V2.1/gmsv_enginespew_win64.dll"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "addon",
+      "artifact": "takaro-gmod-windows-27128718-{version}.zip",
+      "installDir": "garrysmod"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "garrysmod/data/takaro/**",
+    "garrysmod/cfg/server.cfg",
+    "garrysmod/cfg/banned_user.cfg"
+  ],
+  "notes": "Nothing is compiled: the zip is the Lua addon and the pinned module binaries, so it is byte-for-byte reproducible. A hosted runner does not boot the 7 GB server, so release verification is contract level."
+}

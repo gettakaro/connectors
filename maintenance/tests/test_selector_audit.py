@@ -38,6 +38,7 @@ TARGETED_BASELINE = (
     "dune",
     "empyrion",
     "enshrouded",
+    "gmod",
     "hytale",
     "minecraft",
     "palworld",
@@ -571,9 +572,10 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # Assets.zip and an account login, both tied to a Hytale account, so no unattended rig can boot
     # it. The Palworld connector is a UE4SS mod and UE4SS does not run on the Linux Palworld server, so its
     # rig is the Windows server too. The Unturned connector has no dev-servers rig yet; a local Linux
-    # server covers live tests meanwhile. Keep those gaps visible
+    # server covers live tests meanwhile, and the same holds for Garry's Mod, whose 32-bit srcds needs
+    # i386 libraries like TF2's. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
-    assert missing_rigs == ["ark-ascended", "enshrouded", "hytale", "palworld", "scum", "tf2", "unturned"]
+    assert missing_rigs == ["ark-ascended", "enshrouded", "gmod", "hytale", "palworld", "scum", "tf2", "unturned"]
 
 
 def test_every_catalog_connector_releases_through_the_shared_workflow() -> None:

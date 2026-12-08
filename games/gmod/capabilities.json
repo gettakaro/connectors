@@ -1,0 +1,163 @@
+{
+  "game": "gmod",
+  "connector": "takaro-gmod",
+  "statusVocabulary": [
+    "live-supported",
+    "unsupported"
+  ],
+  "note": "tests/run.lua fails when this file and lua/takaro/actions.lua disagree; liveVerified is set only after a live run.",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "answered by the server itself",
+      "liveVerified": true
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "player.GetAll, only players Steam has confirmed; gameId = SteamID64",
+      "liveVerified": true
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer",
+      "reason": "online from the game, offline from data/takaro/players.json or the requested id",
+      "liveVerified": true
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z,dimension}|null",
+      "reason": "player position, offline the last known one; dimension = the map name",
+      "liveVerified": true
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "weapons the player carries and the ammo outside their magazines",
+      "liveVerified": true
+    },
+    "getPlayerProgression": {
+      "status": "unsupported",
+      "responseShape": "none",
+      "reason": "Garry's Mod itself has no levels or skills; game modes keep their own",
+      "liveVerified": false
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "weapons and ammo go to the player, entities are placed in front of them; the result is checked",
+      "liveVerified": true
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "weapons, ammo and entities of the spawn menu and the game mode, with their English names",
+      "liveVerified": true
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "NPCs of the spawn menu",
+      "liveVerified": true
+    },
+    "listLocations": {
+      "status": "live-supported",
+      "responseShape": "IGameLocation[]",
+      "reason": "spawn points and goals of the map, and the place names of its navigation mesh",
+      "liveVerified": true
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "chat line to everyone or to one player",
+      "liveVerified": true
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "{success,rawResult,errorMessage}",
+      "reason": "commands in CONSOLE_ALLOWLIST, with their console output",
+      "liveVerified": true
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "on the current map, for a living player",
+      "liveVerified": true
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "with the reason",
+      "liveVerified": true
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "own ban list with reason and end time, checked on every join",
+      "liveVerified": true
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "own ban list and the engine's",
+      "liveVerified": true
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "BanDTO[]",
+      "reason": "own bans and the engine's permanent ones; a ban without a known player name is left out",
+      "liveVerified": true
+    },
+    "getMapTile": {
+      "status": "live-supported",
+      "responseShape": "{mimeType,data}",
+      "reason": "picture of the map drawn by the connector",
+      "liveVerified": true
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{revision,data}",
+      "reason": "icon in the package",
+      "liveVerified": true
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "only with ENABLE_DESTRUCTIVE_COMMANDS=true",
+      "liveVerified": true
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "reason": "first spawn after Steam confirmed the player; not repeated on a map change",
+      "liveVerified": true
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "reason": "PlayerDisconnected hook; after a map change also for players who did not come back",
+      "liveVerified": true
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "reason": "PlayerSay hook; team chat is channel team",
+      "liveVerified": true
+    },
+    "player-death": {
+      "status": "live-supported",
+      "reason": "PlayerDeath hook; attacker when another player did it",
+      "liveVerified": true
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "reason": "OnNPCKilled hook, with the names of the NPC and the weapon",
+      "liveVerified": true
+    },
+    "log": {
+      "status": "live-supported",
+      "reason": "server console lines, through the enginespew module",
+      "liveVerified": true
+    }
+  }
+}
