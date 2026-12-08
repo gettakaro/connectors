@@ -86,6 +86,8 @@ Checked on V Rising 1.1.15.0 (Windows server under Wine on Linux, BepInExPack V 
 ## Known issues
 
 - A player who joins for the first time shows up in Takaro once they have named their vampire.
+- A banned player sees the game's own ban message with a placeholder date. The expiry set in Takaro is
+  what counts: the connector keeps it and lifts the ban when it ends.
 - A player's Epic Online Services id is only known when the server is listed on EOS (`ListOnEOS` in
   `ServerHostSettings.json`); the Steam ID is always sent.
 
