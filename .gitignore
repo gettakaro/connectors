@@ -72,3 +72,6 @@ games/empyrion/_data/
 # Unturned: local build output and the fetched reference assemblies
 games/unturned/bin/
 games/unturned/_data/
+
+# Garry's Mod: local build output
+games/gmod/_data/

@@ -185,6 +185,7 @@ CONNECTOR_WORKFLOWS = (
     "dragonwilds",
     "empyrion",
     "enshrouded",
+    "gmod",
     "hytale",
     "minecraft",
     "palworld",

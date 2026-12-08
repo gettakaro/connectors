@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "gmod",
+  "name": "Garry's Mod",
+  "connector": "gmod",
+  "platforms": [
+    "linux",
+    "windows"
+  ],
+  "defaultPlatform": "linux",
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "gmod",
+        "app": 4020,
+        "os": "linux",
+        "depots": [
+          "4021",
+          "4023"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": [],
+        "readinessNote": "One Steam build id covers both platforms (shared content depot 4021, Linux depot 4023, Windows depot 4022). The connector is a server Lua addon that uses the game's documented Lua hooks, plus the GWSockets and enginespew binary modules, so a new build usually keeps working; a new build can still change the module interface, and every build needs a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/gmod"
+  },
+  "componentRoles": {
+    "addon": {
+      "description": "The server addon addons/takaro and the two third-party server modules it needs (gwsockets, enginespew), unpacked into the server's garrysmod/ folder. It holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-gmod-{target}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}
