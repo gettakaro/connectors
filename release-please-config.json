@@ -288,6 +288,22 @@
           "path": "mod/addons/takaro/lua/autorun/server/takaro.lua"
         }
       ]
+    },
+    "games/vrising": {
+      "release-type": "simple",
+      "component": "vrising",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/Plugin.cs"
+        }
+      ]
+    },
+    "games/arma3": {
+      "release-type": "simple",
+      "component": "arma3",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

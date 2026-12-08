@@ -19,5 +19,7 @@
   "games/dayz": "0.1.0",
   "games/palworld": "0.1.1",
   "games/unturned": "0.1.0",
-  "games/gmod": "0.1.0"
+  "games/gmod": "0.1.0",
+  "games/vrising": "0.0.0",
+  "games/arma3": "0.0.0"
 }

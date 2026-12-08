@@ -1,0 +1,176 @@
+{
+  "game": "arma3",
+  "connector": "takaro-arma3",
+  "statusVocabulary": [
+    "live-supported",
+    "schema-fallback",
+    "unsupported"
+  ],
+  "note": "Checked against the code by extension/tests/contract.rs; liveVerified is set only by a live run.",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "answered inside the server process",
+      "liveVerified": true
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "allUsers + getUserInfo every 2 s; gameId = player UID = SteamID64",
+      "liveVerified": true
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer",
+      "reason": "online list, else players.json, else the requested Steam id",
+      "liveVerified": true
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z,dimension}|null",
+      "reason": "getPosASL of the unit or its vehicle (x east, y north, z height above sea level)",
+      "liveVerified": true
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "uniqueUnitItems",
+      "liveVerified": true
+    },
+    "getPlayerProgression": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "Arma 3 has no levels or skills a player earns",
+      "liveVerified": false
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "addItem / addBackpackGlobal; what does not fit lies in a ground holder at the player",
+      "liveVerified": true
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "CfgWeapons, CfgMagazines, CfgGlasses and backpacks in CfgVehicles, with display names",
+      "liveVerified": true
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "CfgVehicles: soldiers, animals, land vehicles, aircraft, ships",
+      "liveVerified": true
+    },
+    "listLocations": {
+      "status": "live-supported",
+      "responseShape": "ILocationDTO[]",
+      "reason": "CfgWorlds >> world >> Names",
+      "liveVerified": true
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "{success,rawResult,errorMessage}",
+      "reason": "connector commands and allowlisted server commands (serverCommand)",
+      "liveVerified": true
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "systemChat on every client or on one",
+      "liveVerified": true
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "setPosASL; moved out of a vehicle first",
+      "liveVerified": true
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "serverCommand #kick, with the reason",
+      "liveVerified": true
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "bans.json, enforced by the connector; Arma 3 bans have no expiry",
+      "liveVerified": true
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "bans.json, works offline",
+      "liveVerified": true
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "IBanDTO[]",
+      "reason": "bans.json, expired rows left out",
+      "liveVerified": true
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "serverCommand #shutdown after the reply, gated by ENABLE_DESTRUCTIVE_COMMANDS",
+      "liveVerified": true
+    },
+    "getMapInfo": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "protocol v0 only; the v1 map capability replaces it",
+      "liveVerified": false
+    },
+    "getMapTile": {
+      "status": "live-supported",
+      "responseShape": "{mimeType,data}",
+      "reason": "protocol v1: drawn from the terrain heights, trees, roads and buildings",
+      "liveVerified": true
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{revision,data}",
+      "reason": "protocol v1: the shipped icon, declared in game.profile",
+      "liveVerified": true
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerConnected",
+      "reason": "client state \"in game\" in the 2 s report",
+      "liveVerified": true
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDisconnected",
+      "reason": "PlayerDisconnected, also on kick and ban",
+      "liveVerified": true
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "responseShape": "EventChatMessage",
+      "reason": "HandleChatMessage on the server (global) and on the sender's client (other channels)",
+      "liveVerified": true
+    },
+    "player-death": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDeath",
+      "reason": "EntityKilled with the killing player",
+      "liveVerified": true
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "responseShape": "EventEntityKilled",
+      "reason": "EntityKilled; weapon from the last projectile, the vehicle or the weapon in hand",
+      "liveVerified": true
+    },
+    "log": {
+      "status": "live-supported",
+      "responseShape": "EventLogLine",
+      "reason": "the server log file (.rpt), limited per minute",
+      "liveVerified": true
+    }
+  }
+}

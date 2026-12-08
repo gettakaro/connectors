@@ -82,6 +82,12 @@ jobs:
       gmod_released: ${{ steps.rp.outputs['games/gmod--release_created'] }}
       gmod_tag: ${{ steps.rp.outputs['games/gmod--tag_name'] }}
       gmod_version: ${{ steps.rp.outputs['games/gmod--version'] }}
+      vrising_released: ${{ steps.rp.outputs['games/vrising--release_created'] }}
+      vrising_tag: ${{ steps.rp.outputs['games/vrising--tag_name'] }}
+      vrising_version: ${{ steps.rp.outputs['games/vrising--version'] }}
+      arma3_released: ${{ steps.rp.outputs['games/arma3--release_created'] }}
+      arma3_tag: ${{ steps.rp.outputs['games/arma3--tag_name'] }}
+      arma3_version: ${{ steps.rp.outputs['games/arma3--version'] }}
     steps:
       # Author Release PRs as takaro-ci-bot[bot] instead of GITHUB_TOKEN. PRs/commits made
       # with GITHUB_TOKEN don't fire downstream events, so the required `conventional-title`
@@ -354,6 +360,30 @@ jobs:
       version: ${{ needs.release-please.outputs.gmod_version }}
       tag: ${{ needs.release-please.outputs.gmod_tag }}
 
+  release-vrising:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.vrising_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/vrising.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.vrising_version }}
+      tag: ${{ needs.release-please.outputs.vrising_tag }}
+
+  release-arma3:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.arma3_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/arma3.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.arma3_version }}
+      tag: ${{ needs.release-please.outputs.arma3_tag }}
+
   # takaro.io/connectors serves downloads from a committed snapshot of this repo's
   # releases, so the website only learns about a release when we tell it. This dispatch
   # opens a refresh PR there (gettakaro/static-sites, .github/workflows/connectors-refresh.yml).
@@ -383,6 +413,8 @@ jobs:
       - release-dayz
       - release-unturned
       - release-gmod
+      - release-vrising
+      - release-arma3
     if: |
       always() && (
         (needs.release-ark.result == 'success' && needs.release-please.outputs.ark_released == 'true') ||
@@ -404,7 +436,9 @@ jobs:
         (needs.release-hytale.result == 'success' && needs.release-please.outputs.hytale_released == 'true') ||
         (needs.release-dayz.result == 'success' && needs.release-please.outputs.dayz_released == 'true') ||
         (needs.release-unturned.result == 'success' && needs.release-please.outputs.unturned_released == 'true') ||
-        (needs.release-gmod.result == 'success' && needs.release-please.outputs.gmod_released == 'true')
+        (needs.release-gmod.result == 'success' && needs.release-please.outputs.gmod_released == 'true') ||
+        (needs.release-vrising.result == 'success' && needs.release-please.outputs.vrising_released == 'true') ||
+        (needs.release-arma3.result == 'success' && needs.release-please.outputs.arma3_released == 'true')
       )
     runs-on: ubuntu-24.04
     steps:
@@ -442,7 +476,9 @@ jobs:
              || needs.release-please.outputs.hytale_tag
              || needs.release-please.outputs.dayz_tag
              || needs.release-please.outputs.unturned_tag
-             || needs.release-please.outputs.gmod_tag }}
+             || needs.release-please.outputs.gmod_tag
+             || needs.release-please.outputs.vrising_tag
+             || needs.release-please.outputs.arma3_tag }}
         run: |
           gh api repos/gettakaro/static-sites/dispatches \
             -f event_type=connector-released \
