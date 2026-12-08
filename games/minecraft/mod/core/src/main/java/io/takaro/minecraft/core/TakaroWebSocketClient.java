@@ -854,14 +854,19 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
 
     private void handleOnMainThread(String requestId, java.util.function.Supplier<JsonElement> handler) {
         CompletableFuture<JsonElement> future = new CompletableFuture<>();
-        adapter.runOnMainThread(() -> {
-            try {
-                JsonElement result = handler.get();
-                future.complete(result);
-            } catch (Exception e) {
-                future.completeExceptionally(e);
-            }
-        });
+        try {
+            adapter.runOnMainThread(() -> {
+                try {
+                    JsonElement result = handler.get();
+                    future.complete(result);
+                } catch (Exception e) {
+                    future.completeExceptionally(e);
+                }
+            });
+        } catch (RuntimeException e) {
+            // Paper refuses new tasks once the plugin is disabled, while the socket is still open.
+            future.completeExceptionally(e);
+        }
         future.whenCompleteAsync((result, error) -> {
             if (error != null) {
                 adapter.logWarning("Action failed: " + error.getMessage());
