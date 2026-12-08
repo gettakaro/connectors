@@ -9,9 +9,10 @@ using Unity.Entities;
 namespace TakaroVRising.Game
 {
     /// <summary>
-    /// A player's items: the character's main inventory (and its bag) plus the equipped gear and weapon. Stacks of the
-    /// same item are summed. giveItem goes through the game's own ServerGameManager.TryAddInventoryItem, which stacks
-    /// into free slots like a pickup does. Main thread only.
+    /// A player's items: the character's main inventory (and its bag) plus the equipped gear and weapon. An equipped
+    /// weapon stays in its hotbar slot, so it is counted once. Stacks of the same item are summed. giveItem goes
+    /// through the game's own ServerGameManager.TryAddInventoryItem, which stacks into free slots like a pickup does.
+    /// Main thread only.
     /// </summary>
     public static class Inventory
     {
@@ -28,10 +29,17 @@ namespace TakaroVRising.Game
                 totals[g.GuidHash] = totals.TryGetValue(g.GuidHash, out var t) ? (g, t.amount + n) : (g, n);
             }
 
+            var counted = new HashSet<(int index, int version)>();
             if (InventoryUtilities.TryGetInventoryEntity(Ecs.EM, ch, out Entity inv, 0) && Ecs.EM.Exists(inv))
             {
                 var buf = Ecs.EM.GetBuffer<InventoryBuffer>(inv);
-                for (int i = 0; i < buf.Length; i++) Add(buf[i].ItemType, buf[i].Amount);
+                for (int i = 0; i < buf.Length; i++)
+                {
+                    InventoryBuffer slot = buf[i];
+                    Add(slot.ItemType, slot.Amount);
+                    Entity item = slot.ItemEntity._Entity;
+                    if (item.Index > 0) counted.Add((item.Index, item.Version));
+                }
             }
             if (Ecs.TryRead(ch, out Equipment eq))
             {
@@ -40,7 +48,10 @@ namespace TakaroVRising.Game
                     eq.WeaponSlot, eq.ArmorHeadgearSlot, eq.ArmorChestSlot, eq.ArmorGlovesSlot, eq.ArmorLegsSlot,
                     eq.ArmorFootgearSlot, eq.CloakSlot, eq.BagSlot, eq.GrimoireSlot,
                 })
-                    Add(s.SlotId, 1);
+                {
+                    Entity item = s.SlotEntity._Entity;
+                    if (!counted.Contains((item.Index, item.Version))) Add(s.SlotId, 1);
+                }
             }
 
             var arr = new JArray();

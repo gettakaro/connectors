@@ -87,6 +87,12 @@ namespace TakaroVRising.Protocol
         /// has not returned by then it is aborted and abandoned, and the next attempt follows the normal backoff.
         /// </summary>
         public TimeSpan ConnectDeadline = TimeSpan.FromSeconds(20);
+        /// <summary>
+        /// Attempts that time out in a row get more time, up to this. One attempt tries Takaro's addresses one after the
+        /// other, and the system can wait 21 s (Windows) to 130 s (Linux) on each that does not answer. With a fixed 20 s
+        /// limit a host with broken IPv6 would never get to IPv4.
+        /// </summary>
+        public TimeSpan MaxConnectDeadline = TimeSpan.FromSeconds(300);
         /// <summary>Extra time the connection itself gets to honour ConnectDeadline before the client abandons it.</summary>
         public TimeSpan ConnectGrace = TimeSpan.FromSeconds(5);
         public TimeSpan MaxBackoff = TimeSpan.FromSeconds(60);
@@ -150,6 +156,7 @@ namespace TakaroVRising.Protocol
         long _unansweredPingSince;
         const string PingFrame = "{\"type\":\"ping\"}";
         Thread _loop, _sender, _heart;
+        int _connectTimeouts; // in a row; only the loop thread touches it
 
         public string GameServerId { get; private set; }
         public bool Identified { get { return _identified; } }
@@ -369,19 +376,21 @@ namespace TakaroVRising.Protocol
         }
 
         /// <summary>
-        /// Runs c.Connect on its own thread and waits at most ConnectDeadline + ConnectGrace, or until Stop. True when
+        /// Runs c.Connect on its own thread and waits at most the deadline + ConnectGrace, or until Stop. True when
         /// connected; rethrows the connect failure. False when it overran (the attempt is abandoned: its socket is
         /// aborted and disposed off this thread, so a hung Abort cannot stall the loop either) or the client stopped.
         /// </summary>
         bool ConnectBounded(IWsConnection c)
         {
             var uri = new Uri(_opt.Url);
+            TimeSpan limit = ReconnectPolicy.ConnectDeadline(_connectTimeouts, _opt.ConnectDeadline, _opt.MaxConnectDeadline);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var done = new ManualResetEvent(false);
             Exception failure = null;
             int state = 0; // 0 running, 1 finished in time, 2 abandoned
             var t = new Thread(() =>
             {
-                try { c.Connect(uri, _opt.ConnectDeadline); }
+                try { c.Connect(uri, limit); }
                 catch (Exception e) { failure = e; }
                 if (Interlocked.CompareExchange(ref state, 1, 0) == 0) { done.Set(); return; }
                 // Abandoned: whatever the connect did, this socket is no longer wanted.
@@ -390,14 +399,15 @@ namespace TakaroVRising.Protocol
                 _log.Info("an abandoned connect attempt returned " + (failure == null ? "after all" : "with " + failure.GetType().Name) + " (" + left + " still pending)");
             }) { IsBackground = true, Name = "takaro-connect" };
             t.Start();
-            int which = WaitHandle.WaitAny(new WaitHandle[] { done, _stopEvent }, _opt.ConnectDeadline + _opt.ConnectGrace);
+            int which = WaitHandle.WaitAny(new WaitHandle[] { done, _stopEvent }, limit + _opt.ConnectGrace);
+            _connectTimeouts = (which != 0 || failure != null) && sw.Elapsed.TotalMilliseconds >= limit.TotalMilliseconds * 0.95 ? _connectTimeouts + 1 : 0;
             // Count before claiming the attempt, so the connect thread's decrement can never run first.
             int pending = which == 0 ? 0 : Interlocked.Increment(ref _abandonedConnects);
             if (which != 0 && Interlocked.CompareExchange(ref state, 2, 0) != 0) Interlocked.Decrement(ref _abandonedConnects);
             else if (which != 0)
             {
                 if (!_stopping)
-                    _log.Warn("connect to " + _opt.Url + " did not finish within " + (int)(_opt.ConnectDeadline + _opt.ConnectGrace).TotalSeconds
+                    _log.Warn("connect to " + _opt.Url + " did not finish within " + (int)(limit + _opt.ConnectGrace).TotalSeconds
                               + "s, abandoning it (" + pending + " abandoned attempt" + (pending == 1 ? "" : "s") + " pending)");
                 ThreadPool.QueueUserWorkItem(_ => { try { c.Abort(); } catch (Exception) { } });
                 return false;

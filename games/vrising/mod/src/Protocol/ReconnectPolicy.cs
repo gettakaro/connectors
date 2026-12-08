@@ -40,6 +40,13 @@ namespace TakaroVRising.Protocol
             return TimeSpan.FromMilliseconds(ceiling / 2 + ceiling / 2 * random01);
         }
 
+        /// <summary>The limit for a connect attempt after <paramref name="timeouts"/> that timed out in a row: 20, 60, 180, 300 s.</summary>
+        public static TimeSpan ConnectDeadline(int timeouts, TimeSpan first, TimeSpan max)
+        {
+            double ms = first.TotalMilliseconds * Math.Pow(3, Math.Min(Math.Max(0, timeouts), 10));
+            return TimeSpan.FromMilliseconds(Math.Max(first.TotalMilliseconds, Math.Min(ms, max.TotalMilliseconds)));
+        }
+
         /// <summary>
         /// A connection ended or never came up. identifiedFor is how long it had been identified (null when
         /// identify never succeeded). Returns the wait before the next attempt.
