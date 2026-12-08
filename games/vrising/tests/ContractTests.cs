@@ -286,7 +286,7 @@ public static partial class ContractTests
                     Args a = Args.Parse(req.RawArgs);
                     switch (req.Action)
                     {
-                        case "getPlayer": seenArgs.Enqueue(a.RequirePlayerGameId()); client.SendResponse(req.RequestId, new JObject { ["gameId"] = a.PlayerGameId(), ["name"] = "arambe" }); break;
+                        case "getPlayer": seenArgs.Enqueue(a.RequirePlayerGameId()); client.SendResponse(req.RequestId, new JObject { ["gameId"] = a.PlayerGameId(), ["name"] = "Vlad" }); break;
                         case "getPlayers": client.SendResponse(req.RequestId, new JArray()); break;
                         default: client.SendError(req.RequestId, "action " + req.Action + " is not supported", ErrorCodes.Unsupported); break;
                     }
@@ -323,8 +323,8 @@ public static partial class ContractTests
         Check(r5 != null && r5.ToString(Formatting.None).Contains(ErrorCodes.InvalidArgs), "WIRE missing gameId -> invalid_args on its requestId", r5?.ToString(Formatting.None) ?? "no frame");
 
         // Events: v1 frames carry streamId + growing seq, and stay unacked until Takaro acks them.
-        client.SendGameEvent("chat-message", new JObject { ["msg"] = "hi", ["channel"] = "global", ["player"] = new JObject { ["gameId"] = "765", ["name"] = "arambe" } });
-        client.SendGameEvent("player-death", new JObject { ["player"] = new JObject { ["gameId"] = "765", ["name"] = "arambe" } });
+        client.SendGameEvent("chat-message", new JObject { ["msg"] = "hi", ["channel"] = "global", ["player"] = new JObject { ["gameId"] = "765", ["name"] = "Vlad" } });
+        client.SendGameEvent("player-death", new JObject { ["player"] = new JObject { ["gameId"] = "765", ["name"] = "Vlad" } });
         JObject e1 = Next(sock, o => (string)o["type"] == "gameEvent"), e2 = Next(sock, o => (string)o["type"] == "gameEvent");
         Check(e1 != null && e2 != null && (string)e1["payload"]["type"] == "chat-message" && (string)e2["payload"]["type"] == "player-death", "WIRE game events sent in order");
         if (e1 != null && e2 != null)
