@@ -1,0 +1,46 @@
+# Takaro connector for Arma 3 - configuration.
+#
+# Copy this file to TakaroConfig.txt in ONE of these places (the first one found is used):
+#   <profiles>/Takaro/TakaroConfig.txt   (per server; <profiles> is the folder after -profiles=)
+#   @takaro/TakaroConfig.txt             (shared by every server of this install)
+# Restart the server after a change. Lines starting with # are comments.
+
+# Registration token from your Takaro dashboard (Settings > Game servers > Add > Generic). Required the first time.
+REGISTRATION_TOKEN=
+
+# Name the server gets in Takaro.
+SERVER_NAME=My Arma 3 Server
+
+# Identifies this server to Takaro. Leave empty to derive it from SERVER_NAME. Keep it once the server is
+# registered: a new value creates a new server in Takaro.
+IDENTITY_TOKEN=
+
+# Takaro connection. Only change it if Takaro told you to.
+TAKARO_WS_URL=wss://connect.takaro.io/
+
+# The serverCommandPassword of your server.cfg. Leave empty to have it read from there. Without one, Arma 3 lets
+# no script kick, ban or shut down.
+SERVER_COMMAND_PASSWORD=
+
+# Name shown in front of messages Takaro sends to players. Empty = SERVER_NAME.
+CHAT_SENDER_NAME=
+
+# Send side, group, vehicle and direct chat to Takaro too (true/false). Global chat is always sent.
+RELAY_ALL_CHAT=true
+
+# Console commands Takaro may run (first word, comma separated). "sqf" runs any script on the server: add it only
+# if you trust everyone who may use the Takaro console.
+CONSOLE_ALLOWLIST=help,players,status,say,time,lock,unlock,restart,reassign,mission
+
+# Allow Takaro to shut the server down (true/false).
+ENABLE_DESTRUCTIVE_COMMANDS=false
+
+# Draw the map for the Takaro dashboard. Takes a few minutes the first time a map is played (true/false).
+MAP=true
+
+# Send server log lines to Takaro as log events, at most this many per minute.
+FORWARD_LOG=true
+LOG_LINES_PER_MINUTE=60
+
+# Extra detail in the connector's log, logs/takaro.log next to its data (true/false).
+DEBUG=false

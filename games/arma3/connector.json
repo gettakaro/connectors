@@ -1,0 +1,19 @@
+{
+  "name": "Arma 3",
+  "tagline": "Native connector for Arma 3 dedicated servers: one server mod that connects to Takaro itself, no sidecar, no BattlEye RCon.",
+  "assetMode": "all",
+  "requirements": [
+    "Arma 3 dedicated server (Steam app 233780), 64-bit, Linux or Windows",
+    "Control over the server's start parameters",
+    "Takaro registration token"
+  ],
+  "assets": [
+    {
+      "pattern": "takaro-arma3-*.zip",
+      "label": "Server mod",
+      "requires": "Arma 3 dedicated server, 64-bit",
+      "hint": "Unzip into the server folder (it creates @takaro), add -serverMod=@takaro to the start parameters, copy @takaro/TakaroConfig.txt.example to <profiles>/Takaro/TakaroConfig.txt, set REGISTRATION_TOKEN and SERVER_NAME and start the server.",
+      "required": true
+    }
+  ]
+}

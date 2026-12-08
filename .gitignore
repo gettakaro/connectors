@@ -78,3 +78,8 @@ games/gmod/_data/
 
 # V Rising: local build output
 games/vrising/_data/
+
+# Arma 3: local build output
+games/arma3/bin/
+games/arma3/_data/
+games/arma3/extension/target/

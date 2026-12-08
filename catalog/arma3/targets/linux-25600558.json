@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-25600558",
+  "game": "arma3",
+  "platform": "linux",
+  "revision": "25600558",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-08",
+    "evidence": [
+      "games/arma3/capabilities.json (status and game API per action and event)",
+      "games/arma3/extension/tests/contract.rs (contract level, every build: a fake Takaro and a fake game drive the real extension)"
+    ],
+    "notes": "Arma 3 dedicated server 2.22.154089, Steam build 25600558 on the public branch. The manifest ids and sizes are Steam's own app metadata, read anonymously; the depots themselves are served only to a Steam account that owns Arma 3, so the declared file hashes were recorded from a server installed from these manifests. The connector uses the game's scripting commands and its extension interface, and nothing is compiled against the game."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 233780,
+      "branch": "public",
+      "buildid": 25600558,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "233781": {
+          "manifest": "7537897226759777739",
+          "size": 5181204292
+        },
+        "233783": {
+          "manifest": "1031210325972237925",
+          "size": 168149156
+        }
+      },
+      "files": {
+        "arma3server_x64": {
+          "sha256": "b2a98f1e249f5027e889eb3f73cf017f9a2ff3d6c83c0bc1ed0baf5ee6ac78b0",
+          "size": 41681008
+        },
+        "libsteam_api.so": {
+          "sha256": "71749b8256d7e48bdcde28ea4dbb901516b930dd0d3900c511f6d011635c944c",
+          "size": 385452
+        },
+        "dta/product.bin": {
+          "sha256": "ff166f51aedb473274d10bf0aea18e5c2d66650710adc273945dbaae1e979ee7",
+          "size": 439
+        },
+        "dta/core.pbo": {
+          "sha256": "83b61ddfe95fe0390a6c331800503d72ae0f6b07218f2cc488d38c3137e52eaa",
+          "size": 430627
+        }
+      },
+      "credentials": {
+        "accountEnv": "STEAM_USER"
+      }
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "rust",
+      "tag": "1.90-bullseye",
+      "digest": "sha256:cfb3f582db21e4b4168bffa96397db118d288f1c55026cf016911e147476184e"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/arma3/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "rust",
+      "tag": "1.90-bullseye",
+      "digest": "sha256:cfb3f582db21e4b4168bffa96397db118d288f1c55026cf016911e147476184e"
+    },
+    "deps": {
+      "rustls": {
+        "coordinate": "crates.io:rustls:0.23.48",
+        "sha256": "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8",
+        "resolvedCoordinate": "https://static.crates.io/crates/rustls/rustls-0.23.48.crate"
+      },
+      "tungstenite": {
+        "coordinate": "crates.io:tungstenite:0.24.0",
+        "sha256": "18e5b8366ee7a95b16d32197d0b2604b43a0be89dc5fac9f8e96ccafbaedda8a",
+        "resolvedCoordinate": "https://static.crates.io/crates/tungstenite/tungstenite-0.24.0.crate"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-arma3-25600558-{version}.zip",
+      "installDir": "TakaroArma3Mod"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "profiles/",
+    "mpmissions/",
+    "keys/",
+    "server.cfg",
+    "basic.cfg",
+    "ban.txt"
+  ],
+  "notes": "One zip serves Linux and Windows servers: it holds takaro_x64.so and takaro_x64.dll, both built in the image of games/arma3/Dockerfile.builder, whose base is the toolchain pinned here. The runtime image is recorded only because the schema requires one: no hosted runner can download the server, so release verification is contract level. The connector keeps its settings and data in the server's profiles folder, outside @takaro. takaro-maint deploy unpacks to TakaroArma3Mod/@takaro; cargo checks every crate against Cargo.lock, and the two that carry the Takaro connection are recorded here."
+}

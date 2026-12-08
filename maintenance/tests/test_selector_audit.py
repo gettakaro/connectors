@@ -32,6 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGETED_BASELINE = (
     "7d2d",
     "ark-ascended",
+    "arma3",
     "conan-exiles",
     "dayz",
     "dragonwilds",
@@ -575,10 +576,12 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # rig is the Windows server too. The Unturned connector has no dev-servers rig yet; a local Linux
     # server covers live tests meanwhile, and the same holds for Garry's Mod, whose 32-bit srcds needs
     # i386 libraries like TF2's. Steam ships the V Rising server for Windows only, so its rig is a local Wine
-    # server. Keep those gaps visible
+    # server. The Arma 3 server depots need a Steam account that owns the game, which no unattended rig
+    # has. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
+        "arma3",
         "enshrouded",
         "gmod",
         "hytale",
