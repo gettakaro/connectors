@@ -187,6 +187,53 @@ public static partial class ContractTests
         }
     }
 
+    /// <summary>Needs 700 ms before the address that answers gets its turn, like a host with broken IPv6.</summary>
+    sealed class SlowAddressSocket : IWsConnection
+    {
+        readonly Func<IWsConnection> _create; readonly List<double> _limits;
+        IWsConnection _inner;
+        public SlowAddressSocket(Func<IWsConnection> create, List<double> limits) { _create = create; _limits = limits; }
+        public void Connect(Uri uri, TimeSpan timeout)
+        {
+            lock (_limits) _limits.Add(timeout.TotalMilliseconds);
+            if (timeout.TotalMilliseconds < 700) { Thread.Sleep(timeout); throw new TimeoutException("connect did not finish"); }
+            Thread.Sleep(700);
+            _inner = _create();
+            _inner.Connect(uri, timeout);
+        }
+        public void Send(string text) { _inner.Send(text); }
+        public string Receive() { return _inner.Receive(); }
+        public void Abort() { _inner?.Abort(); }
+        public void Dispose() { _inner?.Dispose(); }
+    }
+
+    /// <summary>Attempts that time out in a row get more time, so the second address gets its turn.</summary>
+    static void ConnectSlowAddress()
+    {
+        TimeSpan first = TimeSpan.FromSeconds(20), max = TimeSpan.FromSeconds(300);
+        string limits = string.Join(",", Enumerable.Range(0, 6).Select(i => (int)ReconnectPolicy.ConnectDeadline(i, first, max).TotalSeconds));
+        Check(limits == "20,60,180,300,300,300", "CONNECT-DEADLINE attempts that time out in a row get 20, 60, 180, then 300 s", limits);
+
+        var f = new TimedFactory();
+        var seen = new List<double>();
+        ClientOptions o = StuckOptions();
+        o.MaxConnectDeadline = TimeSpan.FromSeconds(3);
+        var client = new TakaroClient(() => new SlowAddressSocket(f.Create, seen), o, new ConsoleLog(), _ => { });
+        client.Start();
+        FakeSocket s1 = Identify(f, 8000);
+        string got; lock (seen) got = string.Join(",", seen);
+        Check(s1 != null && got == "300,900", "CONNECT-DEADLINE a host whose first address never answers identifies on the longer second attempt", got);
+        if (s1 != null)
+        {
+            Thread.Sleep(500);
+            s1.ToConnector.Add("<close>");
+            FakeSocket s2 = Identify(f, 8000);
+            lock (seen) got = string.Join(",", seen);
+            Check(s2 != null && got == "300,900,300,900", "CONNECT-DEADLINE the limit starts over after a connect that worked", got);
+        }
+        client.Stop();
+    }
+
     static ClientOptions StuckOptions()
     {
         return new ClientOptions
@@ -195,6 +242,7 @@ public static partial class ContractTests
             PingInterval = TimeSpan.FromMilliseconds(200), InboundTimeout = TimeSpan.FromMilliseconds(1500),
             StableAfter = TimeSpan.FromMilliseconds(300), MaxBackoff = TimeSpan.FromSeconds(1),
             ConnectDeadline = TimeSpan.FromMilliseconds(300), ConnectGrace = TimeSpan.FromMilliseconds(200),
+            MaxConnectDeadline = TimeSpan.FromMilliseconds(300),
         };
     }
 
