@@ -205,9 +205,11 @@ namespace TakaroVRising.Game
                 Players.Info pl = Players.All().FirstOrDefault(x => x.Connected && (x.GameId == Players.StripPlatform(parts[0]) || x.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase)));
                 if (pl.PlatformId == 0) throw new NotFoundException("no online player " + parts[0]);
                 if (!Players.TryPosition(pl, out float3 pos)) throw new InvalidOperationException("player has no position");
-                return (pl, pos, Ecs.All<UnitLevel>());
+                // AggroConsumer is on creatures only. UnitLevel is also on ~200,000 world objects, and scanning those took longer
+                // than Takaro waits for an answer.
+                return (pl, pos, Ecs.All<AggroConsumer>());
             });
-            // The world holds a few hundred thousand units; scanning them in one go would stall a frame for seconds.
+            // In chunks, so a server with many players and active creatures does not stall a frame.
             var found = new List<(float d, string name, float3 pos)>();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             for (int from = 0; from < units.Count; from += NearbyChunk)
