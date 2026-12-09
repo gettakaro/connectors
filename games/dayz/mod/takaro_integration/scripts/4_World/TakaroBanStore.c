@@ -116,6 +116,16 @@ class TakaroKicker
 {
     static ref TakaroKicker s_Instance;
     static const int KICK_DELAY_MS = 2500;
+    // Players whose disconnect Takaro already has, during the delay before they really leave.
+    // getPlayers leaves them out, so Takaro does not see them online again and read an
+    // inventory that is gone a moment later.
+    ref map<string, bool> m_Leaving = new map<string, bool>;
+
+    static bool IsLeaving(PlayerIdentity id)
+    {
+        if (!id || !s_Instance) return false;
+        return s_Instance.m_Leaving.Contains(id.GetId());
+    }
 
     static TakaroKicker Get()
     {
@@ -132,6 +142,7 @@ class TakaroKicker
             NotificationSystem.SendNotificationToPlayerExtended(pb, 5.0, title, body, "");
         TakaroBridge bridge = TakaroBridge.Cast(TakaroBridgeAccessor.Get());
         if (bridge && reportDisconnect) bridge.OnPlayerKickedByTakaro(pb, id);
+        m_Leaving.Set(id.GetId(), true);
         TakaroLog.Info(title + " " + id.GetPlainId() + ": " + body);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(this.DoDisconnect, KICK_DELAY_MS, false, id);
     }
@@ -139,6 +150,7 @@ class TakaroKicker
     void DoDisconnect(PlayerIdentity id)
     {
         if (!id) return;
+        m_Leaving.Remove(id.GetId());
         PlayerBase pb = TakaroLogout.FindPlayer(id);
         TakaroLogout.Run(pb, id);
     }

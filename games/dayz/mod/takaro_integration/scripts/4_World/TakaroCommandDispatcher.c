@@ -267,6 +267,7 @@ class TakaroCommandDispatcher
             if (!pb) continue;
             PlayerIdentity id = pb.GetIdentity();
             if (!id) continue;
+            if (TakaroKicker.IsLeaving(id)) continue;
 
             ResultPlayerInfo info = new ResultPlayerInfo();
             info.gameId = id.GetPlainId();
@@ -324,10 +325,10 @@ class TakaroCommandDispatcher
         if (!ParseGetPlayer(op, args)) return;
 
         PlayerBase pb = FindPlayerByGameId(args.gameId);
-        if (!pb)
+        if (!pb || TakaroKicker.IsLeaving(pb.GetIdentity()))
         {
-            // Empty inventory for offline player.
-            ReplyOk(op, "[]");
+            // Not an empty inventory: Takaro would record every item as removed.
+            ReplyError(op, "player " + args.gameId + " is not online");
             return;
         }
         // Walk the player's inventory and produce a Takaro IItemDTO array:
