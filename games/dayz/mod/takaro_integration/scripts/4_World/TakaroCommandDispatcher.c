@@ -534,11 +534,16 @@ class TakaroCommandDispatcher
         ReplyOk(op, "{}");
     }
 
+    // The classes listItems offers. Any other CfgVehicles class (an infected, an animal, a car,
+    // a building) is not an item: CreateInInventory fails for it and GiveUnits would place it in
+    // the world at the player's feet.
     protected bool IsItemClass(string itemClass)
     {
-        if (GetGame().ConfigIsExisting("CfgVehicles " + itemClass)) return true;
+        if (IsNonItemClass(itemClass)) return false;
+        if (GetGame().ConfigIsExisting("CfgVehicles " + itemClass)) return GetGame().IsKindOf(itemClass, "Inventory_Base");
         if (GetGame().ConfigIsExisting("CfgMagazines " + itemClass)) return true;
-        return GetGame().ConfigIsExisting("CfgWeapons " + itemClass);
+        if (GetGame().ConfigIsExisting("CfgWeapons " + itemClass)) return GetGame().IsKindOf(itemClass, "Weapon_Base");
+        return false;
     }
 
     // Gives `amount` units, the count getPlayerInventory reports: one stack of
