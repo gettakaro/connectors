@@ -8,7 +8,9 @@
   "support": {
     "status": "candidate",
     "since": "2026-12-09",
-    "evidence": [],
+    "evidence": [
+      "games/enshrouded/README.md (What works, what doesn't - verified 2026-12-09 on game build 1321983 / Steam build 27235125 with a real client through Takaro; events: player-connected 35a09615-82b8-416b-a86b-3f98f54cd1b0, chat-message 342ca701-c3ba-489c-99d9-513df1129d9d, player-death c3b4be02-85b3-4a59-8f8b-990867877de5, entity-killed cae0a3f3-713c-4522-b3c4-3ecff9276431, command-executed 61472f09-0313-4a96-aeb2-84274527f819, player-kicked 41e9273b-4db0-4f76-bd25-387b38d5b3ec, player-banned f7fe104a-f05d-45ab-a3d2-3f2a22c50333, player-unbanned ee77e1d4-f8d6-438f-82b1-f735012f3ae2, player-disconnected 5b029c86-a34c-4d47-acb1-5541aeb5b04a)"
+    ],
     "notes": "Enshrouded 1.0 public Steam build 27235125 (game build 1321983, 2026-12-08 build stamp); per-build plugin data re-derived against this exe: all 15 functions found by unique masked code patterns from the 1317040 bodies (each checked against its verify prologue, bodies instruction-for-instruction identical to 1317040 apart from one moved jump-table base), both callsites checked as calls to their targets, both ECS job entries resolve to the moved functions; component type hashes unchanged, so the 1317040 layout applies. Item export identical to 1317040 apart from the IsLogicEntity flag on 11 winter decorations (ids, codes, stack sizes and HasPIDE unchanged); the only template changes are 11 winter-light props (family Prop to Switch), which the entity table excludes, so itemTables stays 1313305; real game and client verification recorded in the PR."
   },
   "inputs": {
