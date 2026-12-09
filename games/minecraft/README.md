@@ -19,7 +19,7 @@ registration token.
 | `fabric-26.1.2` | 26.1.2 | fabric | loader 0.19.3 / API 0.155.3+26.1.2 | 25 | maintained | protocol |
 | `fabric-26.2` | 26.2 | fabric | loader 0.19.5 / API 0.160.0+26.2 | 25 | maintained | protocol |
 | `fabric-26.3` | 26.3 | fabric | loader 0.19.5 / API 0.161.0+26.3 | 25 | maintained | protocol |
-| `fabric-26.4` | 26.4 | fabric | loader 0.20.1 / API 0.169.2+26.4 | 25 | candidate | protocol |
+| `fabric-26.4` | 26.4 | fabric | loader 0.20.1 / API 0.169.2+26.4 | 25 | maintained | protocol |
 | `neoforge-1.21.11` | 1.21.11 | neoforge | loader 21.11.45 | 21 | maintained | protocol |
 | `paper-1.21.11` | 1.21.11 | paper | loader 132 | 21 | maintained | protocol |
 <!-- takaro-maint:targets:end -->
@@ -84,7 +84,7 @@ file. Older releases used other file names; see [UPGRADING.md](UPGRADING.md).
 
 ## What works, what doesn't
 
-Checked on Fabric 26.2, Paper 1.21.11 and NeoForge 1.21.11, 2026-10-22, and Fabric 26.3, 2026-10-26. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Fabric 26.2, Paper 1.21.11 and NeoForge 1.21.11, 2026-10-22, and Fabric 26.3, 2026-10-26. On Fabric 26.4, 2026-12-08, everything except player levels, the world map, permanent bans, the shop, server log lines and item icons was checked. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
