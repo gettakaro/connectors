@@ -23,12 +23,12 @@ from takaro_maint.exit_codes import ConflictError
 from takaro_maint.games import adapter_for
 
 GAME = "dayz"
-TARGET = "linux-26871320"
+TARGET = "linux-27117878"
 APP = 223350
 DEPOTS = {
-    "223351": "3777925382315525154",
-    "223352": "6564712317794990392",
-    "223354": "1223361342648373178",
+    "223351": "3334512676552940948",
+    "223352": "3523485381628296325",
+    "223354": "2349638791369771211",
 }
 VERSION = "0.1.0-dev.abc1234"
 MOD_ARTIFACT = f"takaro-dayz-mod-{TARGET}-{VERSION}.zip"
@@ -74,7 +74,7 @@ def test_catalog_validate_accepts_the_dayz_target(run: Any) -> None:
 def test_the_steam_pin_is_exact_and_needs_an_owning_account() -> None:
     server = record()["inputs"]["server"]
 
-    assert (server["app"], server["branch"], server["buildid"]) == (APP, "public", 26871320)
+    assert (server["app"], server["branch"], server["buildid"]) == (APP, "public", 27117878)
     assert {depot: entry["manifest"] for depot, entry in server["depots"].items()} == DEPOTS
     # The Linux binaries depot: its three files add up to exactly the size Steam publishes.
     binaries = ("DayZServer", "libsteam_api.so", "steamclient.so")
@@ -114,7 +114,7 @@ def test_targets_resolve_env_for_dayz(run: Any) -> None:
     env = resolve(run)["env"]
 
     assert env["DAYZ_TARGET"] == TARGET
-    assert env["DAYZ_REVISION"] == "26871320"
+    assert env["DAYZ_REVISION"] == "27117878"
     assert env["DAYZ_PLATFORM"] == "linux"
     assert env["DAYZ_STEAM_APP"] == str(APP)
     assert env["DAYZ_STEAM_DEPOTS"] == ";".join(f"{depot}:{manifest}" for depot, manifest in sorted(DEPOTS.items()))
