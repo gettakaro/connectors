@@ -136,8 +136,12 @@ export class Catalogue {
     if (type === 'player-death' && typeof event.msg === 'string') {
       const m = /^killed with (.+)$/.exec(event.msg);
       if (m) {
-        const cause = DEATH_CAUSES[m[1]!.toLowerCase()];
-        return { ...event, msg: cause ? `died from ${cause}` : `killed with ${this.itemName(m[1]!)}` };
+        const code = m[1]!;
+        const cause = DEATH_CAUSES[code.toLowerCase()];
+        if (cause) return { ...event, msg: `died from ${cause}` };
+        // An infected or an animal is the killer, not a weapon.
+        const creature = this.entities.get(code.toLowerCase());
+        return { ...event, msg: creature ? `killed by ${creature}` : `killed with ${this.itemName(code)}` };
       }
     }
     return event;

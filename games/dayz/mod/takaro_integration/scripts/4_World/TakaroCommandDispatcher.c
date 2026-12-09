@@ -1016,11 +1016,10 @@ class TakaroCommandDispatcher
         return TakaroEventFactory.Safe(s);
     }
 
-    // Drain delay between disconnecting all players and asking the engine
-    // to exit. DisconnectPlayer enqueues the player-save tasks but they're
-    // processed asynchronously — exiting too fast can lose the last
-    // seconds of state (last item crafted, last base part placed). 5s is
-    // generous; persistence finishes well within that window in practice.
+    // Drain delay between logging all players out and asking the engine to
+    // exit. Each logout saves the character (TakaroLogout, vanilla
+    // PlayerDisconnected); the hive writes finish asynchronously, so give
+    // them a moment before the engine goes down.
     static const int SHUTDOWN_EXIT_DELAY_MS = 5000;
 
     // F5 — config-driven location list (see TakaroLocationsData).
@@ -1046,7 +1045,7 @@ class TakaroCommandDispatcher
             // player-disconnected ourselves (same path as kick/ban).
             TakaroBridge bridge = TakaroBridge.Cast(TakaroBridgeAccessor.Get());
             if (bridge) bridge.OnPlayerKickedByTakaro(pb, id);
-            GetGame().DisconnectPlayer(id);
+            TakaroLogout.Run(pb, id);
         }
         // Schedule the engine exit on the system call queue so the
         // disconnect-driven persistence saves get a chance to flush.
