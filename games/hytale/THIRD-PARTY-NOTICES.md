@@ -1,7 +1,8 @@
 # Third-party notices
 
 The Takaro Hytale connector is MIT licensed (see [LICENSE](LICENSE)). It is based on
-MIT-licensed code by mad-001 (the Hytale-Takaro Integration project), whose copyright and
+MIT-licensed code by mad-001
+([Hytale-Takaro-Integration](https://github.com/mad-001/Hytale-Takaro-Integration)), whose copyright and
 permission notice is kept in LICENSE, and is maintained here by the Takaro team.
 
 The plugin jar bundles these libraries, unmodified:

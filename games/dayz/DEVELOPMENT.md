@@ -29,7 +29,8 @@ can go.
 
 ## Origin and licence
 
-Based on MIT-licensed code by mad-001 (the DayZ-Takaro-Integration project); the copyright and
+Based on MIT-licensed code by mad-001
+([DayZ-Takaro-Integration](https://github.com/mad-001/DayZ-Takaro-Integration)); the copyright and
 permission notice in [LICENSE](LICENSE) is kept as published and ships in every release. Imported
 unchanged from commit `d959819`
 (v0.1.14); every change since is a separate commit here. Not imported: the Windows `winmm.dll` proxy
