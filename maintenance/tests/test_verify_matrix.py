@@ -189,6 +189,7 @@ CONNECTOR_WORKFLOWS = (
     "7d2d",
     "arma3",
     "conan-exiles",
+    "counter-strike2",
     "dayz",
     "dragonwilds",
     "empyrion",
