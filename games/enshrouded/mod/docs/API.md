@@ -133,7 +133,7 @@ Returns `[{code,name,amount,inventory,slot,quality?,rarity?}]`:
 | Endpoint | Body (required in bold) | Response |
 |---|---|---|
 | POST /teleport | **gameId**, **x**, **y**, **z** (metres, y up) | `{success:true}` once the Teleport component is added |
-| POST /give | **gameId**, **code** (item code, case-insensitive, or numeric itemId), **amount**, quality? (item level 1-255, number or numeric string) | `{success:true, code, detail}` after the game consumed every create action |
+| POST /give | **gameId**, **code** (item code, case-insensitive, or numeric itemId), **amount**, quality? (item level 1-255, a rarity `common`/`uncommon`/`rare`/`epic`/`legendary`, or both like `"5 legendary"`) | `{success:true, code, detail}` after the game consumed every create action |
 | POST /message | **text**, recipientGameId?, type? (debug, default 0), senderHandle? (debug) | `{success:true}` |
 | POST /command | **command** | `{success, output}` |
 | POST /kick, /ban, /unban, /shutdown | see Moderation | |
@@ -150,8 +150,11 @@ Returns `[{code,name,amount,inventory,slot,quality?,rarity?}]`:
   action's `count`: each action creates 1, or a full stack with `createFullStack`. `amount` is therefore split into
   full-stack actions plus single-item actions (max 64 actions per request; ~15 ms each). Non-admin players get items
   without being granted anything else. `quality` (Takaro's giveItem quality, also sent by shop orders and modules)
-  sets the action's `level`, the same as the console's `give ... [level]`. Absent, `null` or `""` leaves the level to
-  the game, as before. Anything that is not an integer 1-255 is refused with `400` before anything is given. For a level
+  sets the action's `level` and `rarity`, the same as the console's `give ... [level] [rarity]`: an integer 1-255 is
+  the level, a rarity word (`common`, `uncommon`, `rare`, `epic`, `legendary`, any case) the rarity, and both may be
+  given separated by a space or comma (`"5 legendary"`). Absent, `null` or `""` leaves level and rarity to the game.
+  Anything else (an unknown word, `0`, a repeated level or rarity) is refused with `400` before anything is given. The
+  game keeps the rarity of an item that has no rarity variants. For a level
   the item cannot have, the game uses the item's own level instead (e.g. Scrappy Sword with level 8 arrives at 5), and
   the request still succeeds. Note for Admin-group players: their client's own admin version counters may
   differ after a give; the plugin never enables the gate for them outside a pending give.
@@ -166,7 +169,7 @@ Returns `[{code,name,amount,inventory,slot,quality?,rarity?}]`:
   count stays flat. A send is confirmed by the new tail record holding the sent text, not by the count.
 - **command** (Enshrouded has no server console; this is a plugin-defined set): `help`, `version`, `players`,
   `say <text>`, `whisper <player> <text>`, `location <player>`, `teleport <player> <x> <y> <z>`, `tp <player> <toPlayer>`,
-  `inventory <player>`, `give <player> <itemCode> [amount] [level]` (level 1-255; omitted, or a level the item cannot have, = the item's default level), `item <search>`, `kick <player>`, `levels`, `level <player>` (character level and experience; needs the gamedata `attributes*` layout), `save-and-shutdown`.
+  `inventory <player>`, `give <player> <itemCode> [amount] [level] [rarity]` (level 1-255; omitted, or a level the item cannot have, = the item's default level; rarity common, uncommon, rare, epic or legendary, omitted = the item's default rarity; the game keeps the rarity of an item that has no rarity variants, for example the crafted Scrappy Sword stays Common), `item <search>`, `kick <player>`, `levels`, `level <player>` (character level and experience; needs the gamedata `attributes*` layout), `save-and-shutdown`.
   `<player>` is a SteamID64 or the name (persona or character name, case-insensitive). A name with spaces is given
   quoted (`level "Character 1"`, single quotes too; `\"` escapes a quote) or bare (`level Character 1`): bare words are
   matched against the online players, and a line that fits more than one way, or a name several online players share,

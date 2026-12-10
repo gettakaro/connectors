@@ -107,7 +107,7 @@ void ItemLevelTests() {
     b = body(R"({"quality":3.0})");
     CHECK(ParseItemLevel(b.get("quality"), lvl) && lvl == 3);
     // invalid: the same rule the console applies (integer 1-255)
-    for (const char* bad : {R"({"quality":"legendary"})", R"({"quality":"0"})", R"({"quality":0})", R"({"quality":256})",
+    for (const char* bad : {R"({"quality":"0"})", R"({"quality":0})", R"({"quality":256})",
                             R"({"quality":"256"})", R"({"quality":-1})", R"({"quality":"2.5"})", R"({"quality":2.5})",
                             R"({"quality":"5x"})", R"({"quality":"nan"})", R"({"quality":true})", R"({"quality":[5]})",
                             R"({"quality":{"level":5}})"}) {
@@ -119,6 +119,51 @@ void ItemLevelTests() {
     CHECK(!ParseItemLevel(std::string("0"), lvl));
     CHECK(!ParseItemLevel(std::string("300"), lvl));
     CHECK(!ParseItemLevel(std::string("abc"), lvl));
+}
+
+// console `give ... [level] [rarity]`: AdminInventoryCreateAction.rarity 0-4
+void ItemRarityTests() {
+    t::Group("give-item-rarity");
+    int r = -1;
+    CHECK(ParseItemRarity("common", r) && r == 0);
+    CHECK(ParseItemRarity("Uncommon", r) && r == 1);
+    CHECK(ParseItemRarity("rare", r) && r == 2);
+    CHECK(ParseItemRarity("EPIC", r) && r == 3);
+    CHECK(ParseItemRarity("legendary", r) && r == 4);
+    for (const char* bad : {"", "3", "mythic", "rare ", "legend"}) CHECK_MSG(!ParseItemRarity(bad, r), bad);
+}
+
+// POST /give `quality` (Takaro giveItem, shop orders, modules): level, rarity word, or both
+void ItemQualityTests() {
+    t::Group("give-item-quality");
+    uint8_t lvl = 99;
+    int r = 99;
+    JsonValue b = t::J(R"({"gameId":"1","code":"Torch","amount":1})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 0 && r == -1);
+    for (const char* blank : {R"({"quality":null})", R"({"quality":""})", R"({"quality":"  "})"}) {
+        b = t::J(blank);
+        lvl = 99, r = 99;
+        CHECK_MSG(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 0 && r == -1, blank);
+    }
+    b = t::J(R"({"quality":7})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 7 && r == -1);
+    b = t::J(R"({"quality":"7"})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 7 && r == -1);
+    b = t::J(R"({"quality":"Legendary"})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 0 && r == 4);
+    b = t::J(R"({"quality":"common"})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 0 && r == 0);
+    b = t::J(R"({"quality":"5 epic"})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 5 && r == 3);
+    b = t::J(R"({"quality":" rare, 12 "})");
+    CHECK(ParseItemQuality(b.get("quality"), lvl, r) && lvl == 12 && r == 2);
+    for (const char* bad : {R"({"quality":"mythic"})", R"({"quality":"5 5"})", R"({"quality":"rare epic"})",
+                            R"({"quality":"0 rare"})", R"({"quality":"256"})", R"({"quality":"5 legendary x"})",
+                            R"({"quality":0})", R"({"quality":true})", R"({"quality":["rare"]})"}) {
+        b = t::J(bad);
+        lvl = 99, r = 99;
+        CHECK_MSG(!ParseItemQuality(b.get("quality"), lvl, r) && lvl == 0 && r == -1, bad);
+    }
 }
 
 void IsoTests() {
@@ -644,6 +689,8 @@ void RunUnitTests() {
     IdentityTests();
     JsonUtilTests();
     ItemLevelTests();
+    ItemRarityTests();
+    ItemQualityTests();
     IsoTests();
     HeartbeatTests();
     ReconnectPolicyTests();
