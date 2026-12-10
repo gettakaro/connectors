@@ -71,7 +71,7 @@ follow [INSTALL.md](INSTALL.md).
 
 ## What works, what doesn't
 
-Checked on server build 26670300, 2026-11-23. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on server build 27119874, 2026-12-08. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -80,7 +80,7 @@ Checked on server build 26670300, 2026-11-23. ✅ works, ⚠️ works with a lim
 | Player location | ✅ | |
 | Teleport | ✅ | |
 | Player inventory | ✅ | |
-| Player levels and skills | ⚠️ | All 12 skills with level, XP and progress, per character; client-reported, because the player's game keeps the character. |
+| Player levels and skills | ⚠️ | All skills with level, XP and progress, per character; client-reported, because the player's game keeps the character. |
 | Item list | ✅ | |
 | Entity list | ⚠️ | Only creatures the server has loaded so far. |
 | Locations | ⚠️ | Lodestones only. |
