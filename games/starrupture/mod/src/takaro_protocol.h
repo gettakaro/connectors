@@ -9,8 +9,14 @@
 
 namespace TakaroProtocol
 {
-// The build the pinned ModLoader accepts; it refuses to load on any other.
-inline constexpr const char* GameBuild = "CL-127004";
+// The game build the plugin is compiled for. ModLoader refuses the plugin on a build whose
+// class layouts differ, so this is also the only build it reports.
+#ifndef STARRUPTURE_GAME_CL
+#define STARRUPTURE_GAME_CL 131596
+#endif
+#define STARRUPTURE_GAME_CL_TEXT2(cl) #cl
+#define STARRUPTURE_GAME_CL_TEXT(cl) STARRUPTURE_GAME_CL_TEXT2(cl)
+inline constexpr const char* GameBuild = "CL-" STARRUPTURE_GAME_CL_TEXT(STARRUPTURE_GAME_CL);
 // Takaro recommends at least 1,000.
 inline constexpr size_t EventBufferLimit = 2000;
 

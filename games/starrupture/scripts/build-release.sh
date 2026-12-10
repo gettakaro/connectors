@@ -105,8 +105,12 @@ docker run --rm -e HOME=/tmp -e SOURCE_DATE_EPOCH="$epoch" \
 
     echo "== TakaroStarRupture.dll (clang-cl $LLVM_VERSION)"
     game=/cache/gameSdk/Server
+    game_cl="$(tr -dc 0-9 < "$game/build_cl.txt")"
+    if [ -z "$game_cl" ]; then echo "Game SDK has no build_cl.txt" >&2; exit 1; fi
+    echo "   Game SDK build CL-$game_cl"
     export CL_FLAGS="--target=x86_64-pc-windows-msvc /std:c++20 /O2 /MD /EHsc /GS /W0 /utf-8 /Brepro -Wno-everything
       /DNDEBUG /D_WINDOWS /D_USRDLL /DTAKAROSTARRUPTURE_EXPORTS /DTAKARO_STARRUPTURE_WITH_GAME_SDK=1
+      /DPLUGIN_GAME_BUILT_CL=${game_cl}u /DSTARRUPTURE_GAME_CL=${game_cl}
       -imsvc $sysroot/crt/include -imsvc $sysroot/sdk/include/ucrt -imsvc $sysroot/sdk/include/um
       -imsvc $sysroot/sdk/include/shared -I/cache/pluginSdk/include -I$game -I$game/SDK -I/mod/src"
     { find /mod/src -name "*.cpp" | LC_ALL=C sort

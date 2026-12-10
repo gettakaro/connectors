@@ -20,7 +20,7 @@ from takaro_maint.exit_codes import ConflictError, UsageError
 from takaro_maint.games import adapter_for
 
 GAME = "starrupture"
-TARGET = "windows-25642172"
+TARGET = "windows-27247824"
 VERSION = "0.1.0-dev.abc1234"
 ARTIFACT = f"takaro-starrupture-{TARGET}-{VERSION}.zip"
 WIN64 = "StarRupture/Binaries/Win64"
@@ -48,8 +48,8 @@ def test_the_steam_pin_is_exact_and_anonymous() -> None:
     server = record()["inputs"]["server"]
 
     assert (server["app"], server["branch"]) == (3809400, "public")
-    assert (server["buildid"], server["os"]) == (25642172, "windows")
-    assert server["depots"]["3809401"]["manifest"] == "3659990775896995763"
+    assert (server["buildid"], server["os"]) == (27247824, "windows")
+    assert server["depots"]["3809401"]["manifest"] == "1398610634256085202"
     assert server["credentials"] is None
 
 
@@ -77,9 +77,9 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
     assert code == 0, err
 
     env = adapter_for(GAME).env(dict(payload), "STARRUPTURE")
-    assert env["STARRUPTURE_STEAM_BUILDID"] == "25642172"
+    assert env["STARRUPTURE_STEAM_BUILDID"] == "27247824"
     assert env["STARRUPTURE_ARTIFACT_MOD"] == f"takaro-starrupture-{TARGET}-{{version}}.zip"
-    assert env["STARRUPTURE_DEP_MODLOADER_URL"].endswith("/StarRupture-ModLoader-Server-v1.22.1.zip")
+    assert env["STARRUPTURE_DEP_MODLOADER_URL"].endswith("/StarRupture-ModLoader-Server-v1.28.1.zip")
 
 
 def test_the_loader_version_line_is_the_runtime_identity() -> None:

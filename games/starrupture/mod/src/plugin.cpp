@@ -28,9 +28,12 @@ static PluginInfo s_pluginInfo = {
     MODLOADER_BUILD_TAG,
     "Takaro community",
     "Takaro connector for StarRupture dedicated servers",
-    PLUGIN_INTERFACE_VERSION,
+    PLUGIN_DECLARED_INTERFACE,
     PLUGIN_TARGET_SERVER
+    // gameBuiltCL defaults to PLUGIN_GAME_BUILT_CL: the Game-SDK build this DLL is compiled against.
 };
+
+static_assert(PLUGIN_GAME_BUILT_CL != 0, "build with /DPLUGIN_GAME_BUILT_CL=<the Game-SDK's build_cl.txt>");
 
 namespace
 {
