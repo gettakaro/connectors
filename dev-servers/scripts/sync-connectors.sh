@@ -44,33 +44,10 @@ if [ "$BASELINE" -eq 1 ]; then
     exit 0
 fi
 
-# Palworld's bridge is a pinned third-party release, so "new version" means a
-# new upstream GitHub release rather than a local source change.
-ds_palworld_upstream() {
-    local pinned latest
-    pinned="$(grep -oP 'ARG BRIDGE_VERSION=\K[0-9.]+' "${DS_DIR}/images/palworld-bridge/Dockerfile" 2>/dev/null || echo "?")"
-    latest="$(curl -fsSL --max-time 15 \
-        https://api.github.com/repos/mad-001/Palworld-Bridge/releases/latest 2>/dev/null \
-        | grep -oP '"tag_name":\s*"v?\K[0-9.]+' | head -1 || true)"
-    printf '%s|%s' "$pinned" "${latest:-unknown}"
-}
-
 STALE=()
 printf '\033[1m%-20s %-10s %s\033[0m\n' CONNECTOR STATE DETAIL
 
 for game in "${GAMES[@]}"; do
-    if [ "$game" = "palworld" ]; then
-        IFS='|' read -r pinned latest <<< "$(ds_palworld_upstream)"
-        if [ "$latest" = "unknown" ]; then
-            printf '%-20s %-10s %s\n' "$game" "unknown" "could not reach GitHub; pinned v${pinned}"
-        elif [ "$pinned" != "$latest" ]; then
-            printf '%-20s \033[33m%-10s\033[0m %s\n' "$game" "UPDATE" "third-party bridge v${pinned} -> v${latest} (edit images/palworld-bridge/Dockerfile)"
-        else
-            printf '%-20s %-10s %s\n' "$game" "current" "third-party bridge v${pinned}"
-        fi
-        continue
-    fi
-
     if ! ds_is_installed "$game"; then
         printf '%-20s %-10s %s\n' "$game" "-" "not installed"
         continue

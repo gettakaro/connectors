@@ -17,7 +17,7 @@ class CfgMods
         dir = "TakaroIntegration";
         name = "TakaroIntegration";
         credits = "";
-        author = "mad-001";
+        author = "Takaro";
         authorID = "0";
         version = "0.2.0";
         extra = 0;

@@ -28,7 +28,6 @@ for connector, Takaro API and Takaro module testing with a handful of human play
 | Rust | `rust` | `TakaroConnector.cs` Carbon plugin (WebSocket) | 8 GB | 12 GB |
 | 7 Days to Die | `7d2d` | Takaro mod (WebSocket) | 8 GB | 32 GB¹ |
 | Project Zomboid | `zomboid` | Takaro `-javaagent` inside the PZ server JVM (WebSocket) | 8 GB | 16 GB |
-| Palworld | `palworld` | Third-party bridge → Palworld REST API | 12 GB | 10 GB |
 | Conan Exiles | `conan-exiles` | `libtakaro-conan-native.so` `LD_PRELOAD` native connector → Takaro WebSocket (built and unpacked by the rig, loaded by hand) | 12 GB | 35 GB |
 | Empyrion - Galactic Survival | `empyrion` | `TakaroEmpyrion` C# mod in `Content/Mods` (WebSocket), Windows server under Wine; server and Wine prefix outside `_data` (`EMPYRION_SERVER_DIR`, `EMPYRION_WINE_DIR`) | 8 GB | 25 GB |
 
@@ -209,11 +208,6 @@ The hooks are idempotent, are written into `.git/hooks` between clear markers so
 coexist with any hooks you already have, and never start or stop a game unless you chose
 `--auto` — a `git pull` cannot disrupt a running test session.
 
-**Palworld is handled differently.** Its bridge is a pinned third-party release rather
-than repo source, so the check compares the pinned version in
-`images/palworld-bridge/Dockerfile` against the latest GitHub release and tells you when
-a newer one exists.
-
 ## Resource guards
 
 The box cannot run every server at once, so:
@@ -247,7 +241,6 @@ bind to `127.0.0.1` only** — reach them over an SSH tunnel or a private VPN, e
 | RuneScape: Dragonwilds | 7797/udp | optional authenticated 18890 native diagnostics — inside the game netns only, never published |
 | VEIN | 7807/udp + 7807/tcp game, 27017/udp Steam query | 8080 built-in HTTP API, optional authenticated 18890 native diagnostics — inside the game netns only, never published |
 | Conan Exiles | 7787/udp, 7788/udp, 27015/udp | 25580 RCON |
-| Palworld | 8211/udp, 27016/udp | 8212 REST, 25581 RCON, 3001 bridge HTTP |
 
 Two deliberate shifts from stock defaults: 7D2D's web ports move from 8080-8082 to
 8180-8182 (8080 collides with everything), and Conan moves off 7777/7778 so its row is
@@ -282,7 +275,6 @@ Two games do **not** follow that flow:
   and a REST token. `install.sh` generates a token and prints it; set
   `TERRARIA_REST_TOKEN` in `.env` to keep it stable across reinstalls. The token also
   lands in `_data/terraria/tshock/config.json` under `ApplicationRestTokens`.
-- **Palworld** — see below.
 
 ## Per-game notes
 
@@ -352,21 +344,6 @@ The compile-reference cache (`games/valheim/_data/server`) and the runnable serv
 `games/valheim/scripts/setup-environment.sh` refuses to write into a live server install. Never
 point one at the other.
 
-### Palworld — REST only
-Palworld's connector is [mad-001/Palworld-Bridge](https://github.com/mad-001/Palworld-Bridge),
-a **third party project not maintained by this repo**. The image pins release `v1.7.6` and
-verifies its SHA256 before use.
-
-The bridge has two layers, and only one works here:
-
-- **Works:** the Palworld REST API surface — info, players, settings, metrics, announce,
-  save, shutdown, stop, kick, ban, unban.
-- **Does not work:** the `TakaroChat` UE4SS Lua mod, which provides in-game chat capture,
-  teleport, inventory and item handling. UE4SS targets Windows, and this stack runs the
-  native Linux server binary. Port 3001 is exposed for it, but nothing will connect.
-
-Use a Windows host if you need Palworld chat events.
-
 ### Conan Exiles
 The heaviest install (~35 GB) and the least certain: it runs the native Linux
 `ConanSandboxServer.sh` launcher documented in `games/conan-exiles/README.md`, which is not
@@ -399,7 +376,7 @@ Back up any world saves that need to survive a failed server disk.
 ```
 dev-servers/
 ├── compose/      one file per game; each has its own compose project name
-├── images/       Dockerfiles for the Conan server and the Palworld bridge
+├── images/       Dockerfiles for rig images
 ├── templates/    config templates — ${VAR} placeholders only, never a real value
 ├── lib/          common.sh: the single game registry every script reads
 ├── scripts/      install-all, install, deploy-connector, start, stop, status, logs, validate

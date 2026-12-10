@@ -1,9 +1,8 @@
 # Takaro Hytale Connector
 
 A Java plugin for Hytale dedicated servers (Windows or Linux) that connects the server to Takaro
-by itself, with no extra program to run. Players do not install anything. It was written by
-[mad-001](https://github.com/mad-001/Hytale-Takaro-Integration) and is maintained here by the
-Takaro team (MIT licence).
+by itself, with no extra program to run. Players do not install anything. It is maintained by the Takaro team (MIT licence, see
+[LICENSE](LICENSE)).
 
 ## Install
 

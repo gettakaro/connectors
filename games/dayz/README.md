@@ -2,10 +2,7 @@
 
 A server-side DayZ mod plus a small sidecar program that connect a DayZ dedicated server to
 Takaro. DayZ's server scripts cannot open the WebSocket Takaro uses, so the sidecar runs next to
-the server and holds that connection. Players do not install anything.
-
-Written by [mad-001](https://github.com/mad-001) as
-[DayZ-Takaro-Integration](https://github.com/mad-001/DayZ-Takaro-Integration) (MIT).
+the server and holds that connection. Players do not install anything. MIT licence, see [LICENSE](LICENSE).
 
 ## Install
 

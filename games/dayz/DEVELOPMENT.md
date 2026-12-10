@@ -29,12 +29,12 @@ can go.
 
 ## Origin and licence
 
-Written by [mad-001](https://github.com/mad-001) as
-[DayZ-Takaro-Integration](https://github.com/mad-001/DayZ-Takaro-Integration), MIT licensed
-([LICENSE](LICENSE), copyright line kept as published). Imported unchanged from commit `d959819`
+Based on MIT-licensed code by mad-001 (the DayZ-Takaro-Integration project); the copyright and
+permission notice in [LICENSE](LICENSE) is kept as published and ships in every release. Imported
+unchanged from commit `d959819`
 (v0.1.14); every change since is a separate commit here. Not imported: the Windows `winmm.dll` proxy
 transport, the unrelated HypeTrainSoundFix and IronZoneQuestFix mods and their packed PBOs, the
-project website, and the Windows install and deploy scripts. No Bohemia Interactive game files are
+upstream project website, and the Windows install and deploy scripts. No Bohemia Interactive game files are
 committed or shipped; the PBO holds only this mod's scripts and `config.cpp`.
 
 ## Layout
