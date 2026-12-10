@@ -36,6 +36,7 @@ answer, and the record is the authority.
 | 7 Days to Die | `linux-3.4.0.b6` | linux | 3.4.0.b6 | candidate | contract |
 | 7 Days to Die | `linux-3.4.0.b9` | linux | 3.4.0.b9 | candidate | contract |
 | 7 Days to Die | `linux-3.4.0.b10` | linux | 3.4.0.b10 | candidate | contract |
+| 7 Days to Die | `linux-3.5.0.b16` | linux | 3.5.0.b16 | candidate | contract |
 | Conan Exiles | `linux-25639945` | linux | 25639945 | candidate | contract |
 | Conan Exiles | `linux-25738716` | linux | 25738716 | candidate | contract |
 | Conan Exiles | `linux-25792439` | linux | 25792439 | candidate | contract |

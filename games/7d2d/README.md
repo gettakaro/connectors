@@ -16,6 +16,7 @@ it on startup, for example `Version: V 3.3.0 (b18)`):
 
 | Server build | Zip |
 |---|---|
+| V 3.5.0 b16 | `takaro-7d2d-mod-3.5.0.b16-<version>.zip` |
 | V 3.4.0 b10 | `takaro-7d2d-mod-3.4.0.b10-<version>.zip` |
 | V 3.4.0 b9 | `takaro-7d2d-mod-3.4.0.b9-<version>.zip` |
 | V 3.4.0 b6 | `takaro-7d2d-mod-3.4.0.b6-<version>.zip` |
@@ -106,7 +107,7 @@ no action.
 
 ## What works, what doesn't
 
-Checked on V 3.4.0 b10 (Steam build 26310339), 2026-11-02. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on V 3.5.0 b16 (Steam build 27247313), 2026-12-10. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
