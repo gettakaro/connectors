@@ -73,7 +73,7 @@ tar -xzf "$cache/downloads/sourcemod-linux.tar.gz" -C "$stage/sm" addons/sourcem
 # The release version goes into the plugin the server reports; the tracked source keeps its own.
 scripting="$project_root/mod/addons/sourcemod/scripting"
 cp "$scripting/takaro_tf2.sp" "$scripting/takaro_tf2_item_catalog.inc" "$scripting/takaro_tf2_chat.inc" \
-    "$scripting/takaro_tf2_reconnect.inc" "$scripting/takaro_tf2_entity_names.inc" "$stage/src/"
+    "$scripting/takaro_tf2_reconnect.inc" "$scripting/takaro_tf2_entity_names.inc" "$scripting/takaro_tf2_positions.inc" "$stage/src/"
 cp "$project_root/tests/takaro_tf2_chat_test.sp" "$project_root/tests/takaro_tf2_reconnect_test.sp" \
     "$project_root/tests/takaro_tf2_entity_names_test.sp" "$stage/src/"
 python3 -I - "$stage/src/takaro_tf2.sp" "$version" <<'PY'
@@ -147,7 +147,7 @@ for ext in ("websocket", "json"):
             files[f"{SM}/extensions/{rel}"] = open(path, "rb").read()
 files[f"{SM}/plugins/takaro_tf2.smx"] = open(os.path.join(stage, "out", "takaro_tf2.smx"), "rb").read()
 for f in ("takaro_tf2.sp", "takaro_tf2_item_catalog.inc", "takaro_tf2_chat.inc", "takaro_tf2_reconnect.inc",
-          "takaro_tf2_entity_names.inc"):
+          "takaro_tf2_entity_names.inc", "takaro_tf2_positions.inc"):
     files[f"{SM}/scripting/{f}"] = open(os.path.join(stage, "src", f), "rb").read()
 files["cfg/sourcemod/takaro_tf2.cfg"] = open(os.path.join(project, "mod", "cfg", "sourcemod", "takaro_tf2.cfg"), "rb").read()
 for f in ("LICENSE-sm-ext-websocket.txt", "LICENSE-sm-ext-json.txt"):
