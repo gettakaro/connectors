@@ -56,8 +56,10 @@ int main()
 
     // An image that sits below 2 GiB gets a window starting at zero.
     {
-        const Range low = WindowBelowImage(0x140000000ull);
-        assert(low.start == 0 && low.size == 0x140000000ull);
+        const Range low = WindowBelowImage(0x60000000ull);
+        assert(low.start == 0 && low.size == 0x60000000ull);
+        const Range classic = WindowBelowImage(0x140000000ull);
+        assert(classic.start == 0xC0000000ull && classic.size == 0x80000000ull);
     }
     return 0;
 }
