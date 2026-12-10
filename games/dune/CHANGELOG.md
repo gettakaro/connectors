@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/gettakaro/connectors/compare/dune-v0.7.0...dune-v0.8.0) (2026-12-10)
+
+
+### Features
+
+* **dune:** support Steam build 27044536 ([#1046](https://github.com/gettakaro/connectors/issues/1046)) ([7eaea86](https://github.com/gettakaro/connectors/commit/7eaea86c883f96a523fc7c24a9f6223ee34e81cb))
+* **dune:** support Steam build 27097813 ([#1063](https://github.com/gettakaro/connectors/issues/1063)) ([473521f](https://github.com/gettakaro/connectors/commit/473521f5c5de85d177ad5760e327c52802cea30b))
+
 ## [0.7.0](https://github.com/gettakaro/connectors/compare/dune-v0.6.0...dune-v0.7.0) (2026-11-24)
 
 
