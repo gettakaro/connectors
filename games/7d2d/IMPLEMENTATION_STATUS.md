@@ -136,18 +136,17 @@ All published via `mod/src/WebSocket/GameEventPublisher.cs` (non-blocking outbou
   post-disconnect location enrichment, exact single Takaro event, and zero
   online-player readback; shutdown disconnects remain excluded
 - **`chat-message`** — Live-supported; unique vanilla-client message is correlated through native and Takaro event timestamps
-- **`player-positions`** — verified live on Linux V 3.4.0 b10 with an unmodified
-  Windows client. The main-thread sampler captures the full online-player snapshot
-  every 3 seconds. Pending snapshots
-  replace older ones, expire after 5 seconds, and are discarded on reconnect rather
-  than replayed. The sender keeps one batch in flight and waits at least 3 seconds
-  after Takaro's acknowledgement before sending another; gameplay events can pass a
-  parked batch. Actual send cadence includes receipt and sampling delays. Missing
-  receipts reconnect after 30 seconds; that deadline applies only to the current
-  identified socket generation. Elapsed-time checks use a monotonic clock. Live
-  verification covered movement, no periodic location polling, a chat command
-  saving the current position and fresh snapshots after an outage. Other game
-  builds are outside this live qualification.
+- **`player-positions`** — Live-supported on protocol v1 (declared with
+  `intervalSeconds: 3`). The game-thread sampler reads every online player's
+  position every 3 seconds; the sender thread serialises and sends the batch, so the
+  game thread only reads positions. One batch is in flight at a time and the next
+  waits at least 3 seconds after Takaro's acknowledgement. A newer snapshot replaces
+  an unsent older one, snapshots expire after 5 seconds and are never replayed after
+  a reconnect. A missing acknowledgement reconnects after 30 seconds. Takaro then
+  stops polling `getPlayerLocation`. `chat-message` carries the sender's position, so
+  chat commands such as `settp` use the spot the player stands on. Verified live on
+  V 3.5.0 b16 with an unmodified Windows client: movement, no location polling, a
+  typed `settp` and fresh positions after a reconnect.
 - **`entity-killed`** — Live-supported; real vanilla-client non-player kill with
   player attribution and non-empty held weapon
 - **`player-death`** — Live-supported; real vanilla-client fall death with
