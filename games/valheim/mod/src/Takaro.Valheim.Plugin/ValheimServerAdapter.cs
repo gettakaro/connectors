@@ -102,6 +102,8 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
         return RuntimePlayerActionPolicy.Find(playersResult, identifier);
     }
 
+    // Runs on the Unity thread every few seconds, so it reads only the player list and each
+    // owning peer's reference position: no name mapping, ping reads or ZDO lookups.
     public IReadOnlyList<PlayerPositionSample>? CaptureOnlinePositions()
     {
         var network = ZNet.instance;
@@ -120,16 +122,16 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
         var gameIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var info in players)
         {
-            var player = playerResolver.ToTakaroPlayer(info);
-            if (!gameIds.Add(player.GameId)
-                || !playerResolver.TryResolvePlayer(player.GameId, out var currentInfo, out var peer, out _)
-                || !TryResolveServerKnownPosition(currentInfo, peer, out var where)
+            var gameId = ValheimPlayerResolver.GameIdOf(info);
+            var peer = info.m_characterID.IsNone() ? null : network.GetPeer(info.m_characterID.UserID);
+            if (!gameIds.Add(gameId)
+                || !TryResolveServerKnownPosition(info, peer, out var where)
                 || !IsFinite(where.x) || !IsFinite(where.y) || !IsFinite(where.z))
             {
                 return null;
             }
 
-            snapshot.Add(new PlayerPositionSample(player.GameId, new TakaroPosition(where.x, where.y, where.z, "valheim")));
+            snapshot.Add(new PlayerPositionSample(gameId, new TakaroPosition(where.x, where.y, where.z, "valheim")));
         }
 
         return snapshot;
