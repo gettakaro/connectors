@@ -116,6 +116,16 @@ class TakaroKicker
 {
     static ref TakaroKicker s_Instance;
     static const int KICK_DELAY_MS = 2500;
+    // Players whose disconnect Takaro already has, during the delay before they really leave.
+    // getPlayers leaves them out, so Takaro does not see them online again and read an
+    // inventory that is gone a moment later.
+    ref map<string, bool> m_Leaving = new map<string, bool>;
+
+    static bool IsLeaving(PlayerIdentity id)
+    {
+        if (!id || !s_Instance) return false;
+        return s_Instance.m_Leaving.Contains(id.GetId());
+    }
 
     static TakaroKicker Get()
     {
@@ -132,12 +142,53 @@ class TakaroKicker
             NotificationSystem.SendNotificationToPlayerExtended(pb, 5.0, title, body, "");
         TakaroBridge bridge = TakaroBridge.Cast(TakaroBridgeAccessor.Get());
         if (bridge && reportDisconnect) bridge.OnPlayerKickedByTakaro(pb, id);
+        m_Leaving.Set(id.GetId(), true);
         TakaroLog.Info(title + " " + id.GetPlainId() + ": " + body);
         GetGame().GetCallQueue(CALL_CATEGORY_SYSTEM).CallLater(this.DoDisconnect, KICK_DELAY_MS, false, id);
     }
 
     void DoDisconnect(PlayerIdentity id)
     {
-        if (id) GetGame().DisconnectPlayer(id);
+        if (!id) return;
+        m_Leaving.Remove(id.GetId());
+        PlayerBase pb = TakaroLogout.FindPlayer(id);
+        TakaroLogout.Run(pb, id);
+    }
+}
+
+// Ends a player's session the way a normal logout does. GetGame().DisconnectPlayer on its own
+// skips MissionServer.PlayerDisconnected, which is where vanilla saves the character, unlocks it
+// in the hive and removes the body: a Takaro kick, ban or shutdown then lost everything since the
+// last autosave, and a fresh spawn not saved yet came back as a new character. MissionServer
+// lives in 5_Mission, so it installs the real implementation (TakaroMissionLogout) at init; this
+// fallback only disconnects.
+class TakaroLogout
+{
+    static ref TakaroLogout s_Impl;
+
+    static void Run(PlayerBase pb, PlayerIdentity id)
+    {
+        if (!id) return;
+        if (pb && s_Impl)
+            s_Impl.Logout(pb, id, id.GetId());
+        else
+            GetGame().DisconnectPlayer(id);
+    }
+
+    static PlayerBase FindPlayer(PlayerIdentity id)
+    {
+        array<Man> players = new array<Man>;
+        GetGame().GetPlayers(players);
+        for (int i = 0; i < players.Count(); i++)
+        {
+            PlayerBase pb = PlayerBase.Cast(players[i]);
+            if (pb && pb.GetIdentity() == id) return pb;
+        }
+        return null;
+    }
+
+    void Logout(PlayerBase pb, PlayerIdentity id, string uid)
+    {
+        GetGame().DisconnectPlayer(id);
     }
 }

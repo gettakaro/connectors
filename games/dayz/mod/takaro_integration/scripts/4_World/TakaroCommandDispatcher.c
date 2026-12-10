@@ -267,6 +267,7 @@ class TakaroCommandDispatcher
             if (!pb) continue;
             PlayerIdentity id = pb.GetIdentity();
             if (!id) continue;
+            if (TakaroKicker.IsLeaving(id)) continue;
 
             ResultPlayerInfo info = new ResultPlayerInfo();
             info.gameId = id.GetPlainId();
@@ -324,10 +325,10 @@ class TakaroCommandDispatcher
         if (!ParseGetPlayer(op, args)) return;
 
         PlayerBase pb = FindPlayerByGameId(args.gameId);
-        if (!pb)
+        if (!pb || TakaroKicker.IsLeaving(pb.GetIdentity()))
         {
-            // Empty inventory for offline player.
-            ReplyOk(op, "[]");
+            // Not an empty inventory: Takaro would record every item as removed.
+            ReplyError(op, "player " + args.gameId + " is not online");
             return;
         }
         // Walk the player's inventory and produce a Takaro IItemDTO array:
@@ -533,11 +534,16 @@ class TakaroCommandDispatcher
         ReplyOk(op, "{}");
     }
 
+    // The classes listItems offers. Any other CfgVehicles class (an infected, an animal, a car,
+    // a building) is not an item: CreateInInventory fails for it and GiveUnits would place it in
+    // the world at the player's feet.
     protected bool IsItemClass(string itemClass)
     {
-        if (GetGame().ConfigIsExisting("CfgVehicles " + itemClass)) return true;
+        if (IsNonItemClass(itemClass)) return false;
+        if (GetGame().ConfigIsExisting("CfgVehicles " + itemClass)) return GetGame().IsKindOf(itemClass, "Inventory_Base");
         if (GetGame().ConfigIsExisting("CfgMagazines " + itemClass)) return true;
-        return GetGame().ConfigIsExisting("CfgWeapons " + itemClass);
+        if (GetGame().ConfigIsExisting("CfgWeapons " + itemClass)) return GetGame().IsKindOf(itemClass, "Weapon_Base");
+        return false;
     }
 
     // Gives `amount` units, the count getPlayerInventory reports: one stack of
@@ -1016,11 +1022,10 @@ class TakaroCommandDispatcher
         return TakaroEventFactory.Safe(s);
     }
 
-    // Drain delay between disconnecting all players and asking the engine
-    // to exit. DisconnectPlayer enqueues the player-save tasks but they're
-    // processed asynchronously — exiting too fast can lose the last
-    // seconds of state (last item crafted, last base part placed). 5s is
-    // generous; persistence finishes well within that window in practice.
+    // Drain delay between logging all players out and asking the engine to
+    // exit. Each logout saves the character (TakaroLogout, vanilla
+    // PlayerDisconnected); the hive writes finish asynchronously, so give
+    // them a moment before the engine goes down.
     static const int SHUTDOWN_EXIT_DELAY_MS = 5000;
 
     // F5 — config-driven location list (see TakaroLocationsData).
@@ -1046,7 +1051,7 @@ class TakaroCommandDispatcher
             // player-disconnected ourselves (same path as kick/ban).
             TakaroBridge bridge = TakaroBridge.Cast(TakaroBridgeAccessor.Get());
             if (bridge) bridge.OnPlayerKickedByTakaro(pb, id);
-            GetGame().DisconnectPlayer(id);
+            TakaroLogout.Run(pb, id);
         }
         // Schedule the engine exit on the system call queue so the
         // disconnect-driven persistence saves get a chance to flush.
@@ -1058,6 +1063,22 @@ class TakaroCommandDispatcher
         TakaroLog.Warn("Shutdown requested by Takaro");
         ReplyOk(op, "{}");
         DisconnectAllAndExit();
+    }
+
+    // Public (scope 2) classes that no player can own or a shop can sell: the character
+    // heads and faces (they inherit Inventory_Base), Bohemia's test and debug classes, the
+    // M79's internal dummy optics and placement holograms.
+    static bool IsNonItemClass(string cls)
+    {
+        if (cls == "Head" || GetGame().IsKindOf(cls, "Head") || GetGame().IsKindOf(cls, "Head_Default")) return true;
+        string lower = cls;
+        lower.ToLower();
+        if (lower.IndexOf("testbed") >= 0 || lower.IndexOf("testobject") >= 0 || lower.IndexOf("testcamera") >= 0) return true;
+        if (lower.IndexOf("dummyoptics") >= 0) return true;
+        int n = lower.Length();
+        if (n > 5 && lower.Substring(n - 5, 5) == "_test") return true;
+        if (n > 7 && lower.Substring(n - 7, 7) == "placing") return true;
+        return false;
     }
 
     // Walks CfgVehicles + CfgMagazines and returns spawnable items as
@@ -1101,6 +1122,7 @@ class TakaroCommandDispatcher
             // everything else: vehicles (Car/Truck), buildings/houses, AI
             // (ZombieBase/AnimalBase).
             if (!GetGame().IsKindOf(cls, "Inventory_Base")) continue;
+            if (IsNonItemClass(cls)) continue;
             string displayV = "";
             GetGame().ConfigGetText(baseV + "displayName", displayV);
             if (displayV == "") displayV = cls;
@@ -1130,6 +1152,7 @@ class TakaroCommandDispatcher
             string baseM = ROOT_M + " " + mcls + " ";
             int scopeM = GetGame().ConfigGetInt(baseM + "scope");
             if (scopeM != 2) continue;
+            if (IsNonItemClass(mcls)) continue;
             string displayM = "";
             GetGame().ConfigGetText(baseM + "displayName", displayM);
             if (displayM == "") displayM = mcls;
@@ -1156,6 +1179,7 @@ class TakaroCommandDispatcher
             string baseW = ROOT_W + " " + wcls + " ";
             if (GetGame().ConfigGetInt(baseW + "scope") != 2) continue;
             if (!GetGame().IsKindOf(wcls, "Weapon_Base")) continue;
+            if (IsNonItemClass(wcls)) continue;
             string displayW = "";
             GetGame().ConfigGetText(baseW + "displayName", displayW);
             if (displayW == "") displayW = wcls;

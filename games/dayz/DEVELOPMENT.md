@@ -88,7 +88,7 @@ rendering map tiles and the Takaro connection all happen in the sidecar.
 
 ```bash
 games/dayz/scripts/test.sh                       # sidecar unit tests + PBO packer tests
-maintenance/bin/takaro-maint build --game dayz --target linux-26220720 --version 0.1.0 --out dist --toolchain container
+maintenance/bin/takaro-maint build --game dayz --target linux-27117878 --version 0.1.0 --out dist --toolchain container
 ```
 
 The release build is reproducible: two builds of one commit give identical bytes. CI runs at

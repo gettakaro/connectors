@@ -38,6 +38,29 @@ test('the base class keeps the plain name next to its variants', () => {
   assert.deepEqual(out.map((e) => e.name), ['Canned Pork', 'Canned Pork (Opened)', 'Firefighter Axe', 'Firefighter Axe (Black)']);
 });
 
+test('a variant label that only repeats the name is dropped', () => {
+  const out = humanizeCatalogue([
+    { name: 'Rag', code: 'Rag' },
+    { name: 'Rag', code: 'MouthRag' },
+    { name: 'Long Torch', code: 'LongTorch' },
+    { name: 'Long Torch', code: 'Torch_Video' },
+    { name: 'Flare', code: 'Ammo_Flare' },
+    { name: 'Flare', code: 'Ammo_FlareRed' },
+    { name: 'Glass Bottle', code: 'WineBottle' },
+    { name: 'Glass Bottle', code: 'GlassBottle' },
+  ]);
+  assert.deepEqual(out.map((e) => e.name), [
+    'Rag',
+    'Rag (Mouth Rag)',
+    'Long Torch',
+    'Long Torch (Torch Video)',
+    'Flare',
+    'Flare (Flare Red)',
+    'Glass Bottle (Wine Bottle)',
+    'Glass Bottle',
+  ]);
+});
+
 test('every infected gets its own name', () => {
   const codes = ['ZmbM_VillagerOld_Blue', 'ZmbF_HikerSkinny_Red', 'ZmbM_NBC_Yellow', 'ZmbM_VillagerOld_Green'];
   const out = humanizeCatalogue(codes.map((code) => ({ name: 'Infected', code, type: 'hostile' })));
@@ -71,6 +94,7 @@ test('kill and death events carry catalogue names', () => {
   assert.deepEqual(kill.player, { gameId: '1' });
   assert.equal(c.translateEvent('player-death', { msg: 'killed with Mosin9130' }).msg, 'killed with Mosin 91/30');
   assert.equal(c.translateEvent('player-death', { msg: 'killed with FallDamageHealth' }).msg, 'died from a fall');
+  assert.equal(c.translateEvent('player-death', { msg: 'killed with ZmbF_JoggerSkinny_Red' }).msg, 'killed by Infected (Female Jogger Skinny Red)');
   assert.equal(c.translateEvent('entity-killed', { entity: 'Animal_CervusElaphus', weapon: '' }).entity, 'Animal Cervus Elaphus');
   assert.equal(c.translateEvent('chat-message', { msg: 'killed with Mosin9130' }).msg, 'killed with Mosin9130');
 });

@@ -65,11 +65,13 @@ export function humanizeCatalogue<T extends CatalogueEntry>(entries: T[]): T[] {
       tokenSets[0]!.map((t) => t.toLowerCase()).filter((t) => tokenSets.every((ts) => ts.some((x) => x.toLowerCase() === t))),
     );
     const base = cleaned[indexes[0]!]!.name;
-    // The base class (all of its class-name parts shared, e.g. PorkCan next to PorkCan_Opened)
-    // keeps the plain name; every variant gets the parts that tell it apart.
+    const baseKey = base.replace(/\s+/g, '').toLowerCase();
+    // The base class (all of its class-name parts shared, e.g. PorkCan next to PorkCan_Opened,
+    // or a label that only repeats the name, e.g. Rag next to MouthRag) keeps the plain name;
+    // every variant gets the parts that tell it apart.
     const named = indexes.map((_, k) => {
       const label = tokenSets[k]!.filter((t) => !common.has(t.toLowerCase())).map(humanToken).join(' ');
-      return label ? `${base} (${label})` : base;
+      return label && label.replace(/\s+/g, '').toLowerCase() !== baseKey ? `${base} (${label})` : base;
     });
     // Two classes can still end up alike (same tokens in another order): name those by class.
     const seen = new Map<string, number>();
@@ -134,8 +136,12 @@ export class Catalogue {
     if (type === 'player-death' && typeof event.msg === 'string') {
       const m = /^killed with (.+)$/.exec(event.msg);
       if (m) {
-        const cause = DEATH_CAUSES[m[1]!.toLowerCase()];
-        return { ...event, msg: cause ? `died from ${cause}` : `killed with ${this.itemName(m[1]!)}` };
+        const code = m[1]!;
+        const cause = DEATH_CAUSES[code.toLowerCase()];
+        if (cause) return { ...event, msg: `died from ${cause}` };
+        // An infected or an animal is the killer, not a weapon.
+        const creature = this.entities.get(code.toLowerCase());
+        return { ...event, msg: creature ? `killed by ${creature}` : `killed with ${this.itemName(code)}` };
       }
     }
     return event;
