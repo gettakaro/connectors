@@ -876,16 +876,29 @@ function Game:shutdown(_params, done)
   return nil
 end
 
+-- The running game build: the project version the game ships (UGeneralProjectSettings.ProjectVersion), else the
+-- game state's build numbers. Every candidate is logged once, so a release can check which one moves with updates.
 function Game:game_version()
-  local okS, v = pcall(function()
-    local session = self.env.FindFirstOf("ServerSession")
-    return valid(session) and str(session.GameVersion) or nil
+  local okP, project = pcall(function()
+    local settings = self:static("/Script/EngineSettings.Default__GeneralProjectSettings")
+    return settings and str(settings.ProjectVersion) or nil
   end)
-  if okS and type(v) == "string" and util.trim(v) ~= "" then return { ok = true, value = util.trim(v) } end
-  local ok, gs = pcall(self.env.FindFirstOf, M.UE.GameState)
-  if not ok or not valid(gs) then return { ok = false } end
-  local okV, src, content = pcall(function() return tonumber(gs.BuildVersion_Source), tonumber(gs.BuildVersion_Content) end)
-  if okV and src and src > 0 then
+  local okV, src, content = pcall(function()
+    local gs = self:game_state()
+    if not gs then return nil end
+    return tonumber(gs.BuildVersion_Source), tonumber(gs.BuildVersion_Content)
+  end)
+  if not okP then project = nil end
+  if not okV then src, content = nil, nil end
+  if self.log and not self.versionLogged and (project or src) then
+    self.versionLogged = true
+    self.log:info("game version candidates: ProjectVersion=%s BuildVersion_Source=%s BuildVersion_Content=%s",
+      tostring(project), tostring(src), tostring(content))
+  end
+  if type(project) == "string" and util.trim(project) ~= "" and util.trim(project) ~= "1.0.0.0" then
+    return { ok = true, value = util.trim(project) }
+  end
+  if src and src > 0 then
     return { ok = true, value = content and content > 0 and (tostring(src) .. "." .. tostring(content)) or tostring(src) }
   end
   return { ok = false }

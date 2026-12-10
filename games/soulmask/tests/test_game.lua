@@ -172,7 +172,6 @@ local function world(opts)
       if not w.loaded then return nil end
       if name == "HGameModeBase" then return w.gm end
       if name == "HGameState" then return w.gs end
-      if name == "ServerSession" and w.sessionVersion then return obj({ GameVersion = text(w.sessionVersion) }) end
       if name == "HWorldSettings" then return obj({ MapSize = { X = 816000, Y = 816000 } }) end
     end,
     FindAllOf = function(name)
@@ -580,14 +579,14 @@ t.test("shutdown answers first, reports the online players as gone, then SaveAnd
   t.eq(#ev.of("player_disconnected"), 1)
 end)
 
-t.test("game version from the server session, else the game state's build numbers", function()
+t.test("game version from the project settings, else the game state's build numbers", function()
   local w = world()
   local g = adapter(w)
   t.deep(g:game_version(), { ok = true, value = "1234.56" })
   local w2 = world({ buildSource = 0 })
   t.eq(adapter(w2):game_version().ok, false)
-  w2.sessionVersion = " 1.9.5.2 "
-  t.deep(adapter(w2):game_version(), { ok = true, value = "1.9.5.2" }, "the server session's version first")
+  w2.statics["/Script/EngineSettings.Default__GeneralProjectSettings"] = obj({ ProjectVersion = text(" 1.9.5.2 ") })
+  t.deep(adapter(w2):game_version(), { ok = true, value = "1.9.5.2" }, "the project version first")
 end)
 
 t.test("progression: nothing for 10 s after the character spawns, then PlayerState.Level", function()
