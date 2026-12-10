@@ -29,7 +29,9 @@ StarRupture\Binaries\Win64\
       config\TakaroStarRupture.example.ini
 ```
 
-The zip includes ModLoader, which loads the plugin. If you already use ModLoader, keep it at the version in the release: it only runs on its own game build.
+The zip includes ModLoader, which loads the plugin. If you already use ModLoader, keep it at the version in the release.
+
+ModLoader learns which game builds it supports from an online list it downloads at startup. Leave `[AutoUpdate] Enabled=1` (the default) in `ModLoader\modloader.ini` and let the server reach github.com. With it off, ModLoader refuses this game build and starts the game without mods.
 
 ### 4. Configure
 

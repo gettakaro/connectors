@@ -4,7 +4,7 @@ Plugin SDK and generated Game SDK are external build inputs. No license was foun
 
 ## StarRupture ModLoader (bundled in the release zip)
 
-https://github.com/AlienXAXS/StarRupture-ModLoader, release v1.22.1.
+https://github.com/AlienXAXS/StarRupture-ModLoader, release v1.28.1.
 
 ```
 MIT License

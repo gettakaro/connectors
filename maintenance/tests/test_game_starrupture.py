@@ -83,10 +83,10 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
 
 
 def test_the_loader_version_line_is_the_runtime_identity() -> None:
-    line = "[19:14:46.769] [INFO ] [T:16304] [ModLoader] Game version OK: ++Earth20+Neon-CL-127004"
+    line = "[19:14:46.769] [INFO ] [T:16304] [ModLoader] Game version OK: ++Earth20+Kobalt-CL-131596"
 
     assert adapter_for(GAME).parse_runtime_identity(line) == {
-        "gameVersion": "CL-127004",
+        "gameVersion": "CL-131596",
         "loader": "modloader",
         "loaderVersion": None,
     }

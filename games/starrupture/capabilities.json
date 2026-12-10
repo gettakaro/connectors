@@ -2,7 +2,7 @@
   "game": "StarRupture",
   "connector": "Takaro StarRupture connector (ModLoader plugin TakaroStarRupture)",
   "architecture": "in-process ModLoader plugin inside the dedicated server: C++ game logic and a WinHTTP WebSocket transport; outbound WSS only, no sidecar, no inbound port",
-  "runtime": "StarRuptureServerEOS-Win64-Shipping.exe (Steam app 3809400) with ModLoader v1.22.1",
+  "runtime": "StarRuptureServerEOS-Win64-Shipping.exe (Steam app 3809400) with ModLoader v1.28.1",
   "takaroConnection": "outbound_websocket",
   "protocolVersions": [
     1

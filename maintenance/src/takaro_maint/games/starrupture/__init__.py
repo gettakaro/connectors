@@ -39,7 +39,7 @@ ALLOWED_TOP = ("dwmapi.dll", "ModLoader", "THIRD-PARTY-NOTICES.txt", "PROVENANCE
 #: Operator and connector state beside the plugin; a release never carries or replaces them.
 STATE_FILES = ("TakaroStarRupture.ini", "TakaroStarRupture.bans")
 
-# "[ModLoader] Game version OK: ++Earth20+Neon-CL-127004"
+# "[ModLoader] Game version OK: ++Earth20+Kobalt-CL-131596"
 _VERSION = re.compile(r"Game version OK: \S*?(?P<version>CL-[0-9]+)")
 
 

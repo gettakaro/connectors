@@ -5,7 +5,7 @@
 
 // Keeps ModLoader hook trampolines out of the address window below the game exe.
 //
-// ModLoader 1.22.1 places each hook trampoline in the lowest free region it finds
+// ModLoader (1.22.1 through 1.28.1) places each hook trampoline in the lowest free region it finds
 // at or above (hook target - 2 GiB). When something has split the free space below
 // the exe, that region sits almost 2 GiB below the target, so a RIP-relative
 // instruction in the stolen prologue that points into the exe's data sections
