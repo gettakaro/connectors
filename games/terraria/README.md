@@ -134,7 +134,7 @@ Checked on TShock 6.2.1 (Terraria 1.4.5.8), 2026-10-22. ✅ works, ⚠️ works 
 |---|---|---|
 | Connection | ✅ | Reconnects after a server or bridge restart; a dropped connection is back within about 2 s. |
 | Player list | ✅ | Character names. |
-| Player location | ✅ | In world pixels (16 per tile). |
+| Player location | ✅ | In world pixels (16 per tile). Protocol v1 pushes every online player's position about every 3 s, so Takaro no longer asks for it during player sync. |
 | Teleport | ✅ | |
 | Player inventory | ✅ | |
 | Player levels and skills | ❌ | Terraria has no character levels, experience or skills. |
