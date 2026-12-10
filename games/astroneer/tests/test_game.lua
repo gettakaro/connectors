@@ -1,0 +1,411 @@
+-- Astroneer game adapter against a fake UE4SS world (AstroPlayerController, AstroServerSettings registry,
+-- AstroServerCommExecutor, ItemType classes, GameplayStatics).
+local t = require("lib.t")
+local game = require("takaro.game")
+local json = require("takaro.json")
+
+local G1, G2 = "1048576000000001", "1048576000000002"
+
+local function obj(fields)
+  fields = fields or {}
+  fields.IsValid = fields.IsValid or function() return true end
+  return fields
+end
+
+-- An FString/FText-like value.
+local function txt(s) return { ToString = function() return s end } end
+
+local function tarray(list)
+  return { ForEach = function(_, fn)
+    for i, v in ipairs(list) do fn(i, { get = function() return v end }) end
+  end }
+end
+
+local function world()
+  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {} }
+  local function rec(name, ...) W.calls[#W.calls + 1] = { name = name, args = { ... } } end
+  W.rec = rec
+  W.settings = obj({ DenyUnlistedPlayers = false })
+  setmetatable(W.settings, { __index = function(_, k)
+    if k == "PlayerProperties" then
+      local list = {}
+      for _, r in ipairs(W.registry) do
+        list[#list + 1] = { PlayerGuid = txt(r.guid), PlayerFirstJoinName = txt(r.name), PlayerRecentJoinName = txt(r.name),
+          PlayerCategory = r.category }
+      end
+      return tarray(list)
+    end
+  end })
+  local function entry(guid)
+    for _, r in ipairs(W.registry) do if r.guid == guid then return r end end
+  end
+  W.executor = obj({
+    DSKickPlayerGuid = function(_, guid) rec("Kick", tostring(guid)) W.remove_pc(tostring(guid)) end,
+    DSSetPlayerCategoryGuid = function(_, guid, cat)
+      rec("SetCategory", tostring(guid), cat)
+      local r = entry(tostring(guid))
+      if r then r.category = game.CATEGORY[cat] end
+    end,
+    DSSaveGame = function(_, name) rec("Save", name) end,
+    DSServerShutdown = function() rec("Shutdown") end,
+    DSSetDenyUnlisted = function(_, v) rec("DenyUnlisted", v) W.settings.DenyUnlistedPlayers = v == "true" end,
+  })
+  W.gm = obj({})
+  W.gps = obj({
+    BeginDeferredActorSpawnFromClass = function(_, ctx, cls, xf)
+      local a = obj({ cls = cls, at = xf.Translation })
+      return a
+    end,
+    FinishSpawningActor = function(_, a) W.spawned[#W.spawned + 1] = a return a end,
+  })
+  W.ktl = obj({ Conv_StringToText = function(_, s) return { text = s } end })
+  W.ksl = obj({ GetEngineVersion = function() return "4.27.2" end })
+  W.projectSettings = obj({ ProjectVersion = "1.45.1.0" })
+  W.itemBase = obj({})
+  function W.add_player(guid, name, opts)
+    opts = opts or {}
+    W.registry[#W.registry + 1] = { guid = guid, name = name, category = opts.category or 1 }
+    local pawn = obj({ Dying = false, at = { X = 10, Y = 20, Z = 30 } })
+    pawn.K2_GetActorLocation = function() return pawn.at end
+    pawn.K2_GetActorRotation = function() return { Pitch = 0, Yaw = 0, Roll = 0 } end
+    pawn.K2_TeleportTo = function(_, loc) rec("Teleport", guid, loc.X, loc.Y, loc.Z) pawn.at = loc return true end
+    pawn.GetActorForwardVector = function() return { X = 1, Y = 0, Z = 0 } end
+    pawn.GetActorUpVector = function() return { X = 0, Y = 0, Z = 1 } end
+    local pc = obj({
+      guid = guid,
+      PlayerState = obj({ Ping = 10, Platform = opts.platform or 1, GetPlayerName = function() return txt(name) end }),
+      Pawn = pawn,
+      GetPlayerNetworkAddress = function() return txt(opts.addr or "10.0.0.5:51234") end,
+      ClientEnqueueNotification = function(_, data) rec("Notify", guid, data.TagText.text) end,
+    })
+    W.pcs[#W.pcs + 1] = pc
+    return pc, pawn
+  end
+  function W.remove_pc(guid)
+    local keep = {}
+    for _, pc in ipairs(W.pcs) do if pc.guid ~= guid then keep[#keep + 1] = pc end end
+    W.pcs = keep
+  end
+  function W.add_item(path, name, opts)
+    opts = opts or {}
+    local pickup = opts.noPickup and obj({ IsValid = function() return false end }) or obj({ name = "Pickup_" .. name })
+    local cdo = { Name = txt(name), Description = txt(opts.desc or ""), PickupActor = pickup }
+    local cls = obj({
+      IsClass = function() return true end,
+      IsChildOf = function(_, base) return base == W.itemBase end,
+      GetCDO = function() return cdo end,
+      GetFullName = function() return "BlueprintGeneratedClass " .. path end,
+    })
+    W.classes[#W.classes + 1] = cls
+    return cls
+  end
+  W.env = {
+    FindFirstOf = function(name)
+      if name == "AstroGameMode" then return W.gm end
+      if name == "AstroServerCommExecutor" then return W.executor end
+    end,
+    FindAllOf = function(name) if name == "AstroPlayerController" then return W.pcs end end,
+    StaticFindObject = function(path)
+      if path == "/Script/Astro.Default__AstroServerSettings" then return W.settings end
+      if path == "/Script/Astro.ItemType" then return W.itemBase end
+      if path == "/Script/Engine.Default__GameplayStatics" then return W.gps end
+      if path == "/Script/Engine.Default__KismetTextLibrary" then return W.ktl end
+      if path == "/Script/Engine.Default__KismetSystemLibrary" then return W.ksl end
+      if path == "/Script/EngineSettings.Default__GeneralProjectSettings" then return W.projectSettings end
+    end,
+    ForEachUObject = function(fn)
+      fn(obj({ IsClass = function() return false end }))
+      for _, c in ipairs(W.classes) do fn(c) end
+    end,
+    now_ms = function() return W.now end,
+    now_us = function() return W.now * 1000 end,
+  }
+  W.fs = {
+    read = function(p) return W.files[p] end,
+    write = function(p, s) W.files[p] = s return true end,
+  }
+  return W
+end
+
+local function events_sink()
+  local E = { list = {} }
+  for _, name in ipairs({ "player_connected", "player_disconnected", "player_death" }) do
+    E[name] = function(_, data) E.list[#E.list + 1] = { type = name, data = data } return true end
+  end
+  return E
+end
+
+local function new(W)
+  local logs = {}
+  local log = { info = function(_, ...) logs[#logs + 1] = string.format(...) end }
+  log.warn, log.error, log.debug = log.info, log.info, log.info
+  return game.new(W.env, log, { mod_dir = "/mod", fs = W.fs }), logs
+end
+
+local function calls(W, name)
+  local out = {}
+  for _, c in ipairs(W.calls) do if c.name == name then out[#out + 1] = c.args end end
+  return out
+end
+
+t.test("testReachability is the real in-process state (world loaded or not)", function()
+  local W = world()
+  local g = new(W)
+  t.deep(g:reachability(), { ok = true, value = { connectable = true } })
+  local W2 = world()
+  W2.env.FindFirstOf = function() return nil end
+  local g2 = new(W2)
+  local r = g2:reachability()
+  t.eq(r.value.connectable, false)
+  t.ok(r.value.reason:find("not loaded", 1, true))
+end)
+
+t.test("getPlayers: the registry guid is the gameId, name, platform, IP and ping from the connection", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  W.add_player(G2, "Bob", { platform = 2, addr = "[::ffff:10.0.0.6]:7777" })
+  W.pcs[#W.pcs + 1] = obj({ PlayerState = obj({ GetPlayerName = function() return txt("NoEntry") end }) })
+  local g = new(W)
+  local r = g:list_players()
+  t.eq(#r.value, 2, "a controller without a registry entry is not listed yet")
+  t.deep(r.value[1], { gameId = G1, name = "Alice", platform = "steam", ip = "10.0.0.5", ping = 40 })
+  t.eq(r.value[2].platform, "xbox")
+  t.eq(r.value[2].ip, "::ffff:10.0.0.6")
+  t.eq(r.value[1].steamId, nil, "the guid is never passed off as a SteamID64")
+end)
+
+t.test("getPlayer: offline answers a failure, online the same record", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  local g = new(W)
+  t.eq(g:get_player({ gameId = G1 }).value.name, "Alice")
+  t.eq(g:get_player({ gameId = G2 }).ok, false)
+end)
+
+t.test("location and teleport go through the pawn; offline answers the last position", function()
+  local W = world()
+  local _, pawn = W.add_player(G1, "Alice")
+  local g = new(W)
+  t.deep(g:get_player_location({ gameId = G1 }).value, { x = 10, y = 20, z = 30 })
+  local r = g:teleport_player({ gameId = G1, x = 100, y = 200, z = 300 })
+  t.eq(r.ok, true)
+  t.deep(calls(W, "Teleport")[1], { G1, 100, 200, 300 })
+  t.deep(pawn.at, { X = 100, Y = 200, Z = 300 })
+  W.remove_pc(G1)
+  t.deep(g:get_player_location({ gameId = G1 }).value, { x = 100, y = 200, z = 300 })
+  t.eq(g:teleport_player({ gameId = G1, x = 1, y = 2, z = 3 }).ok, false)
+end)
+
+t.test("sendMessage: a notification to everyone or to the recipient only, with the sender prefix", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  W.add_player(G2, "Bob")
+  local g = new(W)
+  t.eq(g:send_message({ message = "hello all", senderName = "Takaro" }).ok, true)
+  t.deep(calls(W, "Notify"), { { G1, "Takaro: hello all" }, { G2, "Takaro: hello all" } })
+  W.calls = {}
+  t.eq(g:send_message({ message = "just you", recipientGameId = G2 }).ok, true)
+  t.deep(calls(W, "Notify"), { { G2, "just you" } })
+  t.eq(g:send_message({ message = "x", recipientGameId = "1048576000000009" }).ok, false)
+end)
+
+t.test("kick: the reason is shown first, DSKickPlayerGuid follows 2 s later, then Takaro gets the answer", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  local g = new(W)
+  local answer
+  t.eq(g:kick_player({ gameId = G1, reason = "afk" }, function(r) answer = r end), nil, "answer comes later")
+  t.deep(calls(W, "Notify")[1], { G1, "You are kicked: afk" })
+  W.now = 1000
+  g:process_delayed_kicks(W.now)
+  t.eq(#calls(W, "Kick"), 0)
+  W.now = 2100
+  g:process_delayed_kicks(W.now)
+  t.deep(calls(W, "Kick"), { { G1 } })
+  t.deep(answer, { ok = true })
+  t.eq(g:kick_player({ gameId = G1 }).ok, false, "offline")
+end)
+
+t.test("ban: Blacklisted in the server registry, then kicked; listBans has reason and expiry; unban works offline", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  local g = new(W)
+  local answer
+  g:ban_player({ gameId = G1, reason = "grief", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) answer = r end)
+  t.deep(calls(W, "SetCategory")[1], { G1, "Blacklisted" })
+  W.now = 2500
+  g:process_delayed_kicks(W.now)
+  t.deep(calls(W, "Kick"), { { G1 } })
+  t.deep(answer, { ok = true })
+  t.deep(g:list_bans().value, { { player = { gameId = G1, name = "Alice" }, reason = "grief",
+    expiresAt = "2099-01-01T00:00:00.000Z" } })
+  t.ok(W.files["/mod/takaro-bans.json"]:find("grief", 1, true), "reason kept on disk")
+  t.eq(g:unban_player({ gameId = G1 }).ok, true)
+  t.deep(calls(W, "SetCategory")[2], { G1, "Unlisted" })
+  t.deep(g:list_bans().value, {})
+end)
+
+t.test("ban of an offline player only changes the category; a guid that is not a number is refused", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  local g = new(W)
+  t.deep(g:ban_player({ gameId = G2, reason = "x" }), { ok = true })
+  t.eq(W.registry[1].category, game.CATEGORY.Blacklisted)
+  t.eq(g:ban_player({ gameId = "steam:7656" }).ok, false)
+end)
+
+t.test("listBans includes bans set outside Takaro (the game's own blacklist)", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "Bob", category = 2 }
+  local g = new(W)
+  t.deep(g:list_bans().value, { { player = { gameId = G2, name = "Bob" } } })
+end)
+
+t.test("a timed ban is lifted by the connector when expiresAt passes", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  local g = new(W)
+  g:ban_player({ gameId = G2, reason = "x", expiresAt = "2026-01-01T00:00:00Z" })
+  g:expire_bans(game.iso_to_epoch("2025-12-31T23:59:00Z"))
+  t.eq(W.registry[1].category, game.CATEGORY.Blacklisted)
+  g:expire_bans(game.iso_to_epoch("2026-01-01T00:00:01Z"))
+  t.eq(W.registry[1].category, game.CATEGORY.Unlisted)
+end)
+
+t.test("events: connect/disconnect from the controller poll, a banned join is kicked not announced", function()
+  local W = world()
+  local g = new(W)
+  local E = events_sink()
+  g:start_events(E)
+  W.add_player(G1, "Alice")
+  W.now = 1000
+  g:tick(W.now)
+  t.eq(#E.list, 1)
+  t.eq(E.list[1].type, "player_connected")
+  t.eq(E.list[1].data.gameId, G1)
+  W.now = 2000
+  g:tick(W.now)
+  t.eq(#E.list, 1, "no duplicate connect")
+  W.remove_pc(G1)
+  W.now = 3000
+  g:tick(W.now)
+  t.eq(E.list[2].type, "player_disconnected")
+  W.add_player(G2, "Bob", { category = 2 })
+  W.now = 4000
+  g:tick(W.now)
+  t.eq(#E.list, 2, "banned player not announced")
+  t.deep(calls(W, "Kick"), { { G2 } })
+end)
+
+t.test("events: players online at start are not re-announced", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  local g = new(W)
+  local E = events_sink()
+  g:start_events(E)
+  W.now = 1000
+  g:tick(W.now)
+  t.eq(#E.list, 0)
+end)
+
+t.test("events: a death is reported once with the position, again after a respawn", function()
+  local W = world()
+  local _, pawn = W.add_player(G1, "Alice")
+  local g = new(W)
+  local E = events_sink()
+  g:start_events(E)
+  W.now = 1000
+  g:tick(W.now)
+  pawn.Dying = true
+  W.now = 2000
+  g:tick(W.now)
+  W.now = 3000
+  g:tick(W.now)
+  local deaths = {}
+  for _, e in ipairs(E.list) do if e.type == "player_death" then deaths[#deaths + 1] = e end end
+  t.eq(#deaths, 1)
+  t.deep(deaths[1].data.position, { x = 10, y = 20, z = 30 })
+  pawn.Dying = false
+  W.now = 4000
+  g:tick(W.now)
+  pawn.Dying = true
+  W.now = 5000
+  g:tick(W.now)
+  deaths = 0
+  for _, e in ipairs(E.list) do if e.type == "player_death" then deaths = deaths + 1 end end
+  t.eq(deaths, 2)
+end)
+
+t.test("catalogue: item types with a display name and a pickup actor, glitch names and duplicates left out", function()
+  local W = world()
+  W.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin", { desc = "Organic resource" })
+  W.add_item("/Game/Items/ItemTypes/Components/Battery.Battery_C", "Small Battery")
+  W.add_item("/Game/U36/Missions/IT_GoldenBattery.IT_GoldenBattery_C", "Small Battery")
+  W.add_item("/Game/U36/Planets/IT_MiniPlanet_Resin.IT_MiniPlanet_Resin_C", "Resin", { noPickup = true })
+  W.add_item("/Game/Secret/Glitch.Glitch_C", "{(}]]~]]&/-%")
+  W.add_item("/Game/Secret/Empty.Empty_C", "")
+  local g = new(W)
+  t.eq(g:list_items().ok, false, "not ready before the build")
+  g:tick(0)
+  t.ok(g:catalogs_done())
+  local items = g:list_items().value
+  t.deep(items, {
+    { code = "Battery", name = "Small Battery" },
+    { code = "IT_GoldenBattery", name = "Small Battery" },
+    { code = "Resin", name = "Resin", description = "Organic resource" },
+  })
+  for _, it in ipairs(items) do t.ok(not it.name:find("_C$"), "no class names") end
+end)
+
+t.test("giveItem spawns the pickup actor next to the player, by code or by display name, capped at 50", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  W.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
+  local g = new(W)
+  g:tick(0)
+  local r = g:give_item({ gameId = G1, item = "Resin", amount = 3 })
+  t.eq(r.ok, true)
+  t.eq(#W.spawned, 3)
+  t.eq(W.spawned[1].cls.name, "Pickup_Resin")
+  t.ok(W.spawned[1].at.X > 10 and W.spawned[1].at.Z > 30, "in front of and above the player")
+  t.eq(g:give_item({ gameId = G1, item = "resin", amount = 1 }).ok, true, "display name, any case")
+  t.eq(g:give_item({ gameId = G1, item = "Nope", amount = 1 }).ok, false)
+  t.eq(g:give_item({ gameId = G1, item = "Resin", amount = 51 }).ok, false)
+  t.eq(g:give_item({ gameId = G2, item = "Resin", amount = 1 }).ok, false, "offline")
+end)
+
+t.test("executeConsoleCommand: real output from the server's command executor; unknown verbs refused", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  local g = new(W)
+  t.eq(g:execute_command({ command = "listplayers" }).value, "Alice (" .. G1 .. ") steam Unlisted")
+  t.eq(g:execute_command({ command = "save" }).value, "game saved")
+  t.deep(calls(W, "Save")[1], { "" })
+  t.eq(g:execute_command({ command = "setcategory " .. G1 .. " Whitelisted" }).ok, true)
+  t.eq(W.registry[1].category, game.CATEGORY.Whitelisted)
+  t.eq(g:execute_command({ command = "setcategory x" }).ok, false)
+  t.eq(g:execute_command({ command = "denyunlisted true" }).value, "DenyUnlistedPlayers = true")
+  local r = g:execute_command({ command = "rm -rf" })
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("unknown command", 1, true))
+end)
+
+t.test("shutdown saves and shuts down through the executor", function()
+  local W = world()
+  local g = new(W)
+  t.deep(g:shutdown(), { ok = true })
+  t.deep({ calls(W, "Save")[1], #calls(W, "Shutdown") }, { { "" }, 1 })
+end)
+
+t.test("game version from GeneralProjectSettings", function()
+  local W = world()
+  local g = new(W)
+  t.deep(g:game_version(), { ok = true, value = "1.45.1.0" })
+end)
+
+t.test("every action function the router calls exists", function()
+  for _, fn in ipairs(game.ACTION_FUNCTIONS) do t.eq(type(game.Game[fn]), "function", fn) end
+  t.eq(json.encode({}) ~= nil, true)
+end)
+
+t.run("game")

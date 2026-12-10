@@ -1,0 +1,749 @@
+-- Game adapter for the Astroneer dedicated server (AstroServer-Win64-Shipping.exe), through UE4SS reflection.
+-- The only module that touches the game. Everything runs on the game thread (app tick, ~10 Hz).
+--
+-- Astroneer facts this file relies on (dedicated server 1.45.1.0):
+--  * players: one AstroPlayerController per connection; AAstroPlayerState carries the name and the platform.
+--  * the server's own player registry is UAstroServerSettings.PlayerProperties (PlayerGuid, names, category); a
+--    ban is the category Blacklisted, which the game itself refuses at join, and Unlisted lifts it.
+--  * UAstroServerCommExecutor (one per game instance) runs the server's admin commands in process: kick by guid,
+--    set category, save, shutdown.
+--  * items are UItemType classes with a display name (Name) and a PickupActor class that is spawned in the world.
+--  * Astroneer has no text chat: messages from Takaro are shown as a notification on the player's screen.
+local json = require("takaro.json")
+local util = require("takaro.util")
+local chatname = require("takaro.chatname")
+
+local M = {}
+
+M.UE = {
+  PlayerController = "AstroPlayerController",
+  GameMode = "AstroGameMode",
+  Executor = "AstroServerCommExecutor",
+  Settings = "/Script/Astro.Default__AstroServerSettings",
+  ItemType = "/Script/Astro.ItemType",
+  GameplayStatics = "/Script/Engine.Default__GameplayStatics",
+  KismetSystem = "/Script/Engine.Default__KismetSystemLibrary",
+  KismetText = "/Script/Engine.Default__KismetTextLibrary",
+}
+
+M.PLATFORMS = { [1] = "steam", [2] = "xbox", [3] = "psn", [4] = "switch" }
+M.CATEGORY = { Pending = 0, Unlisted = 1, Blacklisted = 2, DeadListed = 3, Whitelisted = 4, Admin = 5, Owner = 6 }
+M.CATEGORY_NAME = {}
+for k, v in pairs(M.CATEGORY) do M.CATEGORY_NAME[v] = k end
+
+M.MAX_GIVE = 50
+M.POLL_MS = 1000              -- controller poll: connect/disconnect and deaths
+M.BAN_CHECK_EVERY_MS = 10000
+M.CATALOG_BUDGET_US = 4000
+M.KICK_DELAY_MS = 2000        -- the reason is shown on the player's screen first
+M.GIVE_SPREAD = 60            -- cm between spawned items, so a stack does not explode out of one spot
+
+local function str(v)
+  if v == nil then return nil end
+  if type(v) == "string" then return v end
+  local ok, s = pcall(function() return v:ToString() end)
+  if ok and type(s) == "string" then return s end
+  return tostring(v)
+end
+M.str = str
+
+local function valid(o)
+  if o == nil then return false end
+  local ok, v = pcall(function() return o:IsValid() end)
+  return ok and v == true
+end
+M.valid = valid
+
+local Game = {}
+Game.__index = Game
+
+function M.new(env, log, opts)
+  opts = opts or {}
+  local g = setmetatable({ env = env or {}, log = log, cache = {}, online = {}, alive = {}, lastPos = {},
+    names = {}, bans = {}, catalogs = {}, delayedKicks = {}, kickQueue = {}, lastPoll = 0, lastBanCheck = 0,
+    perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0 } }, Game)
+  g.modDir = opts.mod_dir or "."
+  g.fs = opts.fs or M.default_fs()
+  return g
+end
+
+function M.default_fs()
+  return {
+    read = function(p)
+      local f = io.open(p, "rb")
+      if not f then return nil end
+      local s = f:read("a")
+      f:close()
+      return s
+    end,
+    write = function(p, text)
+      local f = io.open(p, "wb")
+      if not f then return false end
+      f:write(text)
+      f:close()
+      return true
+    end,
+  }
+end
+
+function Game:now_ms()
+  if self.env.now_ms then return self.env.now_ms() end
+  return math.floor(os.clock() * 1000)
+end
+
+function Game:now_us()
+  if self.env.now_us then return self.env.now_us() end
+  return math.floor(os.clock() * 1000000)
+end
+
+-- A cached UObject, looked up again once it is gone (world reload, GC).
+function Game:obj(key, finder)
+  local o = self.cache[key]
+  if valid(o) then return o end
+  local ok, found = pcall(finder)
+  o = ok and valid(found) and found or nil
+  self.cache[key] = o
+  return o
+end
+
+function Game:static(key, path)
+  return self:obj(key, function() return self.env.StaticFindObject and self.env.StaticFindObject(path) end)
+end
+
+function Game:game_mode()
+  return self:obj("_gm", function() return self.env.FindFirstOf and self.env.FindFirstOf(M.UE.GameMode) end)
+end
+
+function Game:executor()
+  return self:obj("_ex", function() return self.env.FindFirstOf and self.env.FindFirstOf(M.UE.Executor) end)
+end
+
+function Game:settings()
+  return self:static("_settings", M.UE.Settings)
+end
+
+-- Identity -------------------------------------------------------------------------------------------------------
+
+-- The server's player registry: PlayerGuid -> { guid, firstName, recentName, category }.
+function Game:registry()
+  local s = self:settings()
+  local out, byName = {}, {}
+  if not s then return out, byName end
+  s.PlayerProperties:ForEach(function(_, e)
+    local p = e:get()
+    local r = { guid = str(p.PlayerGuid), firstName = str(p.PlayerFirstJoinName), recentName = str(p.PlayerRecentJoinName),
+      category = p.PlayerCategory }
+    if r.guid and r.guid ~= "" then
+      out[r.guid] = r
+      if r.recentName and r.recentName ~= "" then byName[r.recentName] = r end
+    end
+  end)
+  return out, byName
+end
+
+-- One online player: { pc, id, name, platform, steamId?, xboxId? } or nil while the connection has no identity yet.
+function Game:identity_of(pc, byName)
+  local okS, ps = pcall(function() return pc.PlayerState end)
+  if not okS or not valid(ps) then return nil end
+  local name = str(ps:GetPlayerName())
+  if not name or name == "" then return nil end
+  local okP, platform = pcall(function() return ps.Platform end)
+  local entry = byName and byName[name]
+  local id = entry and entry.guid
+  if not id or id == "" then return nil end
+  return { pc = pc, id = id, name = name, platform = okP and M.PLATFORMS[platform] or nil }
+end
+
+-- Online players with an identity.
+function Game:controllers()
+  local list = self.env.FindAllOf and self.env.FindAllOf(M.UE.PlayerController) or nil
+  local out = {}
+  if not list or #list == 0 then return out end
+  local _, byName = self:registry()
+  for _, pc in ipairs(list) do
+    if valid(pc) then
+      local who = self:identity_of(pc, byName)
+      if who then out[#out + 1] = who end
+    end
+  end
+  return out
+end
+
+function Game:find(id)
+  for _, c in ipairs(self:controllers()) do
+    if c.id == tostring(id) then return c end
+  end
+  return nil
+end
+
+function Game:pawn(pc)
+  local ok, p = pcall(function() return pc.Pawn end)
+  if ok and valid(p) then return p end
+  return nil
+end
+
+function Game:player_of(c)
+  local ping
+  local ok, ps = pcall(function() return c.pc.PlayerState end)
+  if ok and valid(ps) then
+    local okp, p = pcall(function() return ps.Ping end)
+    if okp and type(p) == "number" and p > 0 then ping = math.floor(p * 4) end
+  end
+  local ip
+  local okA, addr = pcall(function() return str(c.pc:GetPlayerNetworkAddress()) end)
+  if okA and addr and addr ~= "" then ip = addr:match("^%[?([%x%.:]+)%]?:%d+$") or addr end
+  self.names[c.id] = c.name
+  return { gameId = c.id, name = c.name, platform = c.platform, steamId = c.steamId, ip = ip, ping = ping }
+end
+
+-- Readiness -------------------------------------------------------------------------------------------------
+
+function Game:world_loaded()
+  return self:game_mode() ~= nil and self:executor() ~= nil
+end
+
+function Game:reachability()
+  if not self:game_mode() then
+    return { ok = true, value = { connectable = false, reason = "Astroneer world is not loaded (no AstroGameMode)" } }
+  end
+  if not self:executor() then
+    return { ok = true, value = { connectable = false, reason = "AstroServerCommExecutor not found" } }
+  end
+  return { ok = true, value = { connectable = true } }
+end
+
+function Game:game_version()
+  local ksl = self:static("_ksl", M.UE.KismetSystem)
+  if not ksl then return { ok = false, reason = "KismetSystemLibrary not found" } end
+  local ok, v = pcall(function() return str(ksl:GetEngineVersion()) end)
+  local gs = self:static("_gps", "/Script/EngineSettings.Default__GeneralProjectSettings")
+  local okP, pv = pcall(function() return str(gs.ProjectVersion) end)
+  if okP and pv and pv ~= "" and pv ~= "1.0.0.0" then return { ok = true, value = pv } end
+  if ok and v then return { ok = false, reason = "no project version (engine " .. v .. ")" } end
+  return { ok = false, reason = "version not available" }
+end
+
+-- Players ---------------------------------------------------------------------------------------------------
+
+function Game:list_players()
+  local out = {}
+  for _, c in ipairs(self:controllers()) do out[#out + 1] = self:player_of(c) end
+  return { ok = true, value = out }
+end
+
+function Game:get_player(params)
+  local c = self:find(params.gameId)
+  if not c then return { ok = false, reason = "player is offline" } end
+  return { ok = true, value = self:player_of(c) }
+end
+
+function Game:get_player_location(params)
+  local c = self:find(params.gameId)
+  local pawn = c and self:pawn(c.pc)
+  if pawn then
+    local v = pawn:K2_GetActorLocation()
+    local pos = { x = v.X, y = v.Y, z = v.Z }
+    self.lastPos[c.id] = pos
+    return { ok = true, value = pos }
+  end
+  local last = self.lastPos[tostring(params.gameId)]
+  if last then return { ok = true, value = last } end
+  return { ok = false, reason = c and "player has no character" or "player is offline" }
+end
+
+function Game:teleport_player(params)
+  local c = self:find(params.gameId)
+  if not c then return { ok = false, reason = "player is offline" } end
+  local pawn = self:pawn(c.pc)
+  if not pawn then return { ok = false, reason = "player has no character" } end
+  local target = { X = params.x, Y = params.y, Z = params.z }
+  local ok, moved = pcall(function() return pawn:K2_TeleportTo(target, pawn:K2_GetActorRotation()) end)
+  if ok and moved ~= false then
+    local v = pawn:K2_GetActorLocation()
+    self.lastPos[c.id] = { x = v.X, y = v.Y, z = v.Z }
+    return { ok = true, value = string.format("teleported to %.0f %.0f %.0f", v.X, v.Y, v.Z) }
+  end
+  return { ok = false, reason = "teleport failed: " .. tostring(ok and "blocked" or moved) }
+end
+
+-- Messages: a notification on the player's screen (Astroneer has no chat).
+function Game:text(s)
+  local ktl = self:static("_ktl", M.UE.KismetText)
+  if ktl then
+    local ok, t = pcall(function() return ktl:Conv_StringToText(s) end)
+    if ok and t then return t end
+  end
+  if self.env.FText then return self.env.FText(s) end
+  return s
+end
+
+function Game:notify(pc, text)
+  pc:ClientEnqueueNotification({ UseCustomBadgeColor = false, TagText = self:text(text), SoundEvent = "",
+    PresentationDirection = 0 })
+end
+
+function Game:send_message(params)
+  local text = chatname.render(params.senderName, params.message)
+  if params.recipientGameId then
+    local c = self:find(params.recipientGameId)
+    if not c then return { ok = false, reason = "recipient is offline" } end
+    self:notify(c.pc, text)
+  else
+    local list = self.env.FindAllOf and self.env.FindAllOf(M.UE.PlayerController) or {}
+    for _, pc in ipairs(list) do
+      if valid(pc) then pcall(self.notify, self, pc, text) end
+    end
+  end
+  self.log:info("sendMessage %s: %s", params.recipientGameId and ("to " .. params.recipientGameId) or "global", text)
+  return { ok = true }
+end
+
+-- Kick / ban ------------------------------------------------------------------------------------------------
+
+function Game:schedule_kick(id, reason, prefix, done)
+  local c = self:find(id)
+  if not c then return { ok = false, reason = "player is offline" } end
+  pcall(self.notify, self, c.pc, prefix .. reason)
+  self.delayedKicks[#self.delayedKicks + 1] = { id = c.id, due = self:now_ms() + M.KICK_DELAY_MS, done = done }
+  return nil
+end
+
+function Game:kick_now(id)
+  local ex = self:executor()
+  if not ex then return false, "AstroServerCommExecutor not found" end
+  local ok, err = pcall(function() ex:DSKickPlayerGuid(math.tointeger(tonumber(id)) or id) end)
+  if ok then return true end
+  return false, tostring(err)
+end
+
+function Game:process_delayed_kicks(nowMs)
+  local keep = {}
+  for _, k in ipairs(self.delayedKicks) do
+    if nowMs < k.due then
+      keep[#keep + 1] = k
+    else
+      local res
+      if self:find(k.id) then
+        local ok, why = self:kick_now(k.id)
+        res = ok and { ok = true } or { ok = false, reason = "kick failed: " .. tostring(why) }
+      else
+        res = { ok = true, value = "player left before the kick" }
+      end
+      if k.done then k.done(res) end
+    end
+  end
+  self.delayedKicks = keep
+end
+
+function Game:kick_player(params, done)
+  return self:schedule_kick(params.gameId, params.reason or "Kicked by Takaro", "You are kicked: ", done)
+end
+
+function Game:bans_path() return self.modDir .. "/takaro-bans.json" end
+
+function Game:load_bans()
+  if self.bansLoaded then return end
+  self.bansLoaded = true
+  local text = self.fs.read(self:bans_path())
+  if text then
+    local ok, data = pcall(json.decode, text)
+    if ok and type(data) == "table" and type(data.bans) == "table" then self.bans = data.bans end
+  end
+end
+
+function Game:save_bans()
+  self.fs.write(self:bans_path(), json.encode({ bans = self.bans }))
+end
+
+function Game:set_category(id, category)
+  local ex = self:executor()
+  if not ex then return false, "AstroServerCommExecutor not found" end
+  local guid = math.tointeger(tonumber(id))
+  if not guid then return false, "not an Astroneer player guid: " .. tostring(id) end
+  local ok, err = pcall(function() ex:DSSetPlayerCategoryGuid(guid, category) end)
+  if not ok then return false, tostring(err) end
+  local reg = self:registry()
+  local r = reg[tostring(id)]
+  if r and M.CATEGORY_NAME[r.category] ~= category then
+    return false, string.format("category is %s, not %s", tostring(M.CATEGORY_NAME[r.category]), category)
+  end
+  return true
+end
+
+function Game:ban_player(params, done)
+  self:load_bans()
+  local id = tostring(params.gameId)
+  local ok, why = self:set_category(id, "Blacklisted")
+  if not ok then return { ok = false, reason = "ban failed: " .. tostring(why) } end
+  self.bans[id] = { reason = params.reason, expiresAt = params.expiresAt, at = os.time(), name = params.name or self.names[id] }
+  self:save_bans()
+  if self:find(id) then return self:schedule_kick(id, params.reason or "Banned", "You are banned: ", done) end
+  return { ok = true }
+end
+
+function Game:unban_player(params)
+  self:load_bans()
+  local id = tostring(params.gameId)
+  local reg = self:registry()
+  local r = reg[id]
+  if r and r.category == M.CATEGORY.Blacklisted then
+    local ok, why = self:set_category(id, "Unlisted")
+    if not ok then return { ok = false, reason = "unban failed: " .. tostring(why) } end
+  end
+  self.bans[id] = nil
+  self:save_bans()
+  return { ok = true }
+end
+
+-- Every Blacklisted player in the server's registry, with the reason and expiry the connector kept for it.
+function Game:list_bans()
+  self:load_bans()
+  local out = {}
+  for guid, r in pairs(self:registry()) do
+    if r.category == M.CATEGORY.Blacklisted then
+      local b = self.bans[guid] or {}
+      out[#out + 1] = { player = { gameId = guid, name = r.recentName or r.firstName or b.name }, reason = b.reason,
+        expiresAt = b.expiresAt }
+    end
+  end
+  table.sort(out, function(a, b) return a.player.gameId < b.player.gameId end)
+  return { ok = true, value = out }
+end
+
+-- "2026-10-14T01:02:03.000Z" -> epoch seconds (UTC)
+function M.iso_to_epoch(s)
+  local y, mo, d, h, mi, se = tostring(s):match("^(%d+)%-(%d+)%-(%d+)T?(%d*):?(%d*):?(%d*)")
+  if not y then return nil end
+  local t = { year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h) or 0,
+    min = tonumber(mi) or 0, sec = tonumber(se) or 0, isdst = false }
+  local localT = os.time(t)
+  local utcOffset = os.time(os.date("*t", localT)) - os.time(os.date("!*t", localT))
+  return localT + utcOffset
+end
+
+function Game:expire_bans(nowEpoch)
+  self:load_bans()
+  for id, b in pairs(self.bans) do
+    local exp = b.expiresAt and M.iso_to_epoch(b.expiresAt)
+    if exp and exp <= nowEpoch then
+      self.log:info("timed ban of %s expired (%s); lifting it", id, b.expiresAt)
+      self:unban_player({ gameId = id })
+    end
+  end
+end
+
+-- Items -----------------------------------------------------------------------------------------------------
+
+-- The item catalogue: every UItemType class with a display name and a pickup actor. Built under a game-thread
+-- budget; the code is the class name without "_C".
+function Game:catalog_start()
+  local c = self.catalogs.items
+  if c and c.started then return end
+  c = { started = true, done = false, classes = {}, i = 0, entries = {}, byCode = {} }
+  self.catalogs.items = c
+  local base = self:static("_itemType", M.UE.ItemType)
+  if not base or not self.env.ForEachUObject then
+    c.done = true
+    self.log:warn("item catalogue: ItemType or ForEachUObject not available")
+    return
+  end
+  local t0 = self:now_us()
+  self.env.ForEachUObject(function(o)
+    local okC, isClass = pcall(function() return o:IsClass() end)
+    if okC and isClass then
+      local okB, child = pcall(function() return o:IsChildOf(base) end)
+      if okB and child then c.classes[#c.classes + 1] = o end
+    end
+  end)
+  self.perf.catalogUs = self.perf.catalogUs + (self:now_us() - t0)
+end
+
+function M.code_of(className)
+  local n = tostring(className):match("([^%.]+)$") or tostring(className)
+  return (n:gsub("_C$", ""))
+end
+
+-- Names Astroneer uses for hidden or placeholder entries (glitch text, empty, "-").
+function M.usable_name(n)
+  if type(n) ~= "string" then return false end
+  n = util.trim(n)
+  if n == "" or n == "-" or #n > 80 then return false end
+  if n:find("[%{%}%[%]%^~#&%%]") then return false end
+  return n:find("%a") ~= nil
+end
+
+function Game:catalog_step(budgetUs)
+  local c = self.catalogs.items
+  local t0 = self:now_us()
+  while c.i < #c.classes do
+    c.i = c.i + 1
+    local cls = c.classes[c.i]
+    pcall(function()
+      if not valid(cls) then return end
+      local full = str(cls:GetFullName()) or ""
+      local path = full:match("%s(/[^%s]+)$") or full
+      local cdo = cls:GetCDO()
+      local name = str(cdo.Name)
+      local pickup = cdo.PickupActor
+      if not (M.usable_name(name) and valid(pickup)) then return end
+      local code = M.code_of(path)
+      if c.byCode[code] then return end
+      local desc = str(cdo.Description)
+      local e = { code = code, name = util.trim(name), description = (desc and desc ~= "") and desc or nil,
+        path = path, pickup = pickup, itemType = cls }
+      c.byCode[code] = e
+      c.entries[#c.entries + 1] = e
+    end)
+    if self:now_us() - t0 >= budgetUs then break end
+  end
+  if c.i >= #c.classes then
+    c.done = true
+    table.sort(c.entries, function(a, b) return a.code < b.code end)
+    self.log:info("item catalogue: %d items from %d item types", #c.entries, #c.classes)
+  end
+  self.perf.catalogUs = self.perf.catalogUs + (self:now_us() - t0)
+end
+
+function Game:catalogs_done()
+  local c = self.catalogs.items
+  return c ~= nil and c.done == true
+end
+
+function Game:list_items()
+  local c = self.catalogs.items
+  if not (c and c.done) then return { ok = false, reason = "item catalogue is still being built" } end
+  if #c.entries == 0 then return { ok = false, reason = "item catalogue is empty (no ItemType classes found)" } end
+  local out = {}
+  for _, e in ipairs(c.entries) do out[#out + 1] = { code = e.code, name = e.name, description = e.description } end
+  return { ok = true, value = out }
+end
+
+function Game:item(code)
+  local c = self.catalogs.items
+  if not (c and c.done) then return nil, "item catalogue is still being built" end
+  local e = c.byCode[tostring(code)]
+  if e then return e end
+  local lower = tostring(code):lower()
+  for _, x in ipairs(c.entries) do
+    if x.name:lower() == lower or x.code:lower() == lower then return x end
+  end
+  return nil, "unknown item code '" .. tostring(code) .. "'"
+end
+
+function Game:give_item(params)
+  local c = self:find(params.gameId)
+  if not c then return { ok = false, reason = "player is offline" } end
+  local pawn = self:pawn(c.pc)
+  if not pawn then return { ok = false, reason = "player has no character" } end
+  local n = params.amount or 1
+  if n > M.MAX_GIVE then
+    return { ok = false, reason = string.format("amount %d is above the limit of %d per give", n, M.MAX_GIVE) }
+  end
+  local e, why = self:item(params.item)
+  if not e then return { ok = false, reason = why } end
+  local gps = self:static("_gps_s", M.UE.GameplayStatics)
+  if not gps then return { ok = false, reason = "GameplayStatics not found" } end
+  local at = pawn:K2_GetActorLocation()
+  local fwd = pawn:GetActorForwardVector()
+  local up = pawn:GetActorUpVector()
+  local spawned = 0
+  for i = 1, n do
+    local d = 150 + (i - 1) % 5 * M.GIVE_SPREAD
+    local h = 60 + math.floor((i - 1) / 5) * M.GIVE_SPREAD
+    local xf = { Rotation = { X = 0, Y = 0, Z = 0, W = 1 },
+      Translation = { X = at.X + fwd.X * d + up.X * h, Y = at.Y + fwd.Y * d + up.Y * h, Z = at.Z + fwd.Z * d + up.Z * h },
+      Scale3D = { X = 1, Y = 1, Z = 1 } }
+    local a = gps:BeginDeferredActorSpawnFromClass(pawn, e.pickup, xf, 1, nil)
+    local item = valid(a) and gps:FinishSpawningActor(a, xf) or nil
+    if not valid(item) then
+      return { ok = false, reason = string.format("spawning %s failed after %d", e.code, spawned) }
+    end
+    spawned = spawned + 1
+  end
+  local msg = string.format("gave %d x %s (%s) to %s next to the player", spawned, e.name, e.code, c.id)
+  self.log:info("giveItem: %s", msg)
+  return { ok = true, value = msg }
+end
+
+function Game:get_player_inventory(params)
+  local c = self:find(params.gameId)
+  if not c then return { ok = false, reason = "player is offline" } end
+  return { ok = false, reason = "not_implemented" }
+end
+
+function Game:list_entities() return { ok = true, value = {} } end
+function Game:list_locations() return { ok = true, value = {} } end
+
+-- Console -------------------------------------------------------------------------------------------------------
+
+-- Commands Takaro may run (first word, after the allowlist in actions.lua). Each answers with real output.
+M.COMMANDS = {
+  listplayers = "listplayers",
+  save = "save [name]",
+  setcategory = "setcategory <guid> <Unlisted|Whitelisted|Blacklisted|Admin>",
+  denyunlisted = "denyunlisted <true|false>",
+  help = "help",
+}
+
+function Game:execute_command(params)
+  local cmd = util.trim(params.command)
+  local verb = (cmd:match("^(%S+)") or ""):lower()
+  local rest = util.trim(cmd:sub(#verb + 1))
+  local ex = self:executor()
+  if verb == "help" then
+    local lines = {}
+    for _, u in pairs(M.COMMANDS) do lines[#lines + 1] = u end
+    table.sort(lines)
+    return { ok = true, value = table.concat(lines, "\n") }
+  elseif verb == "listplayers" then
+    local reg = self:registry()
+    local lines = {}
+    for _, c in ipairs(self:controllers()) do
+      local r = reg[c.id]
+      lines[#lines + 1] = string.format("%s (%s) %s %s", c.name, c.id, tostring(c.platform or "?"),
+        r and tostring(M.CATEGORY_NAME[r.category]) or "?")
+    end
+    return { ok = true, value = #lines > 0 and table.concat(lines, "\n") or "no players online" }
+  end
+  if not ex then return { ok = false, reason = "AstroServerCommExecutor not found" } end
+  if verb == "save" then
+    ex:DSSaveGame(rest)
+    return { ok = true, value = "game saved" .. (rest ~= "" and (" as " .. rest) or "") }
+  elseif verb == "setcategory" then
+    local guid, cat = rest:match("^(%d+)%s+(%a+)$")
+    if not guid or not M.CATEGORY[cat] then return { ok = false, reason = "usage: " .. M.COMMANDS.setcategory } end
+    local ok, why = self:set_category(guid, cat)
+    if not ok then return { ok = false, reason = why } end
+    return { ok = true, value = guid .. " is now " .. cat }
+  elseif verb == "denyunlisted" then
+    local v = rest:lower()
+    if v ~= "true" and v ~= "false" then return { ok = false, reason = "usage: " .. M.COMMANDS.denyunlisted } end
+    ex:DSSetDenyUnlisted(v)
+    local s = self:settings()
+    return { ok = true, value = "DenyUnlistedPlayers = " .. tostring(s and s.DenyUnlistedPlayers) }
+  end
+  return { ok = false, reason = "unknown command '" .. verb .. "'; known: " .. table.concat((function()
+    local k = {}
+    for name in pairs(M.COMMANDS) do k[#k + 1] = name end
+    table.sort(k)
+    return k
+  end)(), ", ") }
+end
+
+function Game:shutdown()
+  local ex = self:executor()
+  if not ex then return { ok = false, reason = "AstroServerCommExecutor not found" } end
+  ex:DSSaveGame("")
+  ex:DSServerShutdown()
+  return { ok = true }
+end
+
+-- Events ----------------------------------------------------------------------------------------------------
+
+function Game:start_events(events)
+  if self.eventsStarted then return { ok = true } end
+  self.eventsStarted = true
+  self.events = events
+  -- A Lua reload with players online: mark them online silently instead of re-announcing them.
+  local ok, list = pcall(self.controllers, self)
+  if ok then
+    for _, c in ipairs(list) do self.online[c.id] = self:player_of(c) end
+    if #list > 0 then self.log:info("start: %d player(s) already online; not re-announcing them", #list) end
+  end
+  self.log:info("events: connect/disconnect and deaths from a %d ms controller poll", M.POLL_MS)
+  return { ok = true }
+end
+
+-- Connect/disconnect by diffing the online controllers; deaths by the character's Dying flag.
+function Game:poll(nowMs)
+  local seen = {}
+  for _, c in ipairs(self:controllers()) do
+    seen[c.id] = true
+    local p = self:player_of(c)
+    if not self.online[c.id] then
+      self.online[c.id] = p
+      if self:is_banned(c.id) then
+        self.kickQueue[#self.kickQueue + 1] = { id = c.id, tries = 0 }
+      else
+        self.events:player_connected(p)
+      end
+    else
+      self.online[c.id] = p
+    end
+    local pawn = self:pawn(c.pc)
+    if pawn then
+      local v = pawn:K2_GetActorLocation()
+      self.lastPos[c.id] = { x = v.X, y = v.Y, z = v.Z }
+      local okD, dying = pcall(function() return pawn.Dying end)
+      dying = okD and dying == true
+      local was = self.alive[c.id]
+      if dying and was ~= false then
+        self.events:player_death({ player = p, position = self.lastPos[c.id] }, "death|" .. c.id .. "|" .. nowMs)
+      end
+      self.alive[c.id] = not dying
+    end
+  end
+  for id, p in pairs(self.online) do
+    if not seen[id] then
+      self.online[id] = nil
+      self.alive[id] = nil
+      self.events:player_disconnected(p)
+    end
+  end
+end
+
+function Game:is_banned(id)
+  local r = self:registry()[tostring(id)]
+  return r ~= nil and r.category == M.CATEGORY.Blacklisted
+end
+
+function Game:tick(nowMs)
+  local t0 = self:now_us()
+  if not self.catalogKicked and self:world_loaded() then
+    self.catalogKicked = true
+    pcall(self.catalog_start, self)
+  end
+  local c = self.catalogs.items
+  if c and c.started and not c.done then self:catalog_step(M.CATALOG_BUDGET_US) end
+  if #self.delayedKicks > 0 then self:process_delayed_kicks(nowMs) end
+  if self.events and nowMs - self.lastPoll >= M.POLL_MS then
+    self.lastPoll = nowMs
+    local ok, err = pcall(self.poll, self, nowMs)
+    if not ok then self.log:warn("poll: %s", tostring(err)) end
+    if #self.kickQueue > 0 then
+      local keep = {}
+      for _, k in ipairs(self.kickQueue) do
+        if not self:kick_now(k.id) and k.tries < 30 then
+          k.tries = k.tries + 1
+          keep[#keep + 1] = k
+        end
+      end
+      self.kickQueue = keep
+    end
+  end
+  if nowMs - self.lastBanCheck >= M.BAN_CHECK_EVERY_MS then
+    self.lastBanCheck = nowMs
+    pcall(self.expire_bans, self, os.time())
+  end
+  local dt = self:now_us() - t0
+  self.perf.ticks = self.perf.ticks + 1
+  self.perf.totalUs = self.perf.totalUs + dt
+  if dt > self.perf.maxUs then self.perf.maxUs = dt end
+end
+
+function Game:perf_summary()
+  local p = self.perf
+  local avg = p.ticks > 0 and math.floor(p.totalUs / p.ticks) or 0
+  return string.format("gameThread ticks=%d avgUs=%d maxUs=%d catalogMs=%d", p.ticks, avg, p.maxUs,
+    math.floor(p.catalogUs / 1000))
+end
+
+M.ACTION_FUNCTIONS = {
+  "reachability", "list_players", "get_player", "get_player_location", "get_player_inventory", "list_items",
+  "list_entities", "list_locations", "list_bans", "execute_command", "send_message", "give_item",
+  "teleport_player", "kick_player", "ban_player", "unban_player", "shutdown",
+}
+
+M.Game = Game
+
+return M

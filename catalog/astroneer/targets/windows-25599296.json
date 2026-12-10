@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-25599296",
+  "game": "astroneer",
+  "platform": "windows",
+  "revision": "25599296",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-10",
+    "evidence": [
+      "games/astroneer/README.md (What works, what doesn't)",
+      "games/astroneer/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)"
+    ],
+    "notes": "Steam pin of the public branch observed 2026-12-10: build 25599296 (game 1.45.1.0)."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 728470,
+      "branch": "public",
+      "buildid": 25599296,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136
+        },
+        "728471": {
+          "manifest": "3066479106783366992",
+          "size": 2597920217
+        }
+      },
+      "files": {
+        "Astro/Binaries/Win64/AstroServer-Win64-Shipping.exe": {
+          "sha256": "ca68566598e5bedb9caeea4a9a9a35a8f0102e3b41297a0395b279612b6cc979",
+          "size": 106553856
+        },
+        "AstroServer.exe": {
+          "sha256": "0159848370c4a669ca8b4e014ea1c3dcda207b389e28bd65820a4260684982fc",
+          "size": 414208
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/astroneer/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "xwin": {
+        "coordinate": "Jake-Shadle:xwin:0.10.0",
+        "sha256": "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
+        "resolvedCoordinate": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+      },
+      "msvc-sysroot": {
+        "coordinate": "microsoft:msvc-crt-14.44.17.14+winsdk:10.0.26100",
+        "sha256": "694def6174b9f54faaf6a656cedb8a424b2b3fecfc2fb4e9e19d4a1bd1e47a1e"
+      },
+      "ue4ss": {
+        "coordinate": "UE4SS-RE:RE-UE4SS:v3.0.1-1181-g83330635",
+        "sha256": "b9a166a756605b21058a64cde93bcaab1a855dba3553e5c7e6ce0fa8fdfad7b9",
+        "resolvedCoordinate": "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/experimental/UE4SS_v3.0.1-1181-g83330635.zip"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-astroneer-windows-25599296-{version}.zip",
+      "installDir": "Astro/Binaries/Win64"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "Astro/Saved/",
+    "Astro/Binaries/Win64/ue4ss/Mods/TakaroAstroneer/TakaroConfig.txt",
+    "Astro/Binaries/Win64/ue4ss/Mods/TakaroAstroneer/TakaroIdentity.txt",
+    "Astro/Binaries/Win64/ue4ss/Mods/TakaroAstroneer/known-players.json",
+    "Astro/Binaries/Win64/ue4ss/Mods/TakaroAstroneer/takaro-bans.json"
+  ],
+  "notes": "The Windows server is not run in a container anywhere in this repository: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. main.dll is cross-compiled on Linux (clang-cl and lld-link 1:19.1.7-3+b1 from the pinned Debian 13.7 image, installed at that exact version by the build script; MSVC CRT 14.44.17.14 and Windows SDK 10.0.26100 fetched by the pinned xwin and checked against a tree digest). UE4SS is bundled because its experimental-latest release moves; the zip is pinned by sha256. Depot 1004 is Valve's redistributable depot, pinned because the proven install carried it."
+}
