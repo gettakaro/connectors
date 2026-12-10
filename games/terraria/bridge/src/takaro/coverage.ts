@@ -180,7 +180,7 @@ export const EVENT_COVERAGE: Record<GameEventType, EventCoverage> = {
   'player-positions': {
     status: 'live-supported',
     payloadShape: '{ timestamp: ISO8601, positions: [{ gameId, position: { x, y, z } }] }',
-    liveVerification: 'plugin snapshot command and bridge tests; live Takaro proof pending',
+    liveVerification: 'verified live: positions pushed every 3 s, Takaro stops getPlayerLocation polling during sync',
     reason: 'The TShock plugin reads all active players through one snapshot command.',
   },
   log: {

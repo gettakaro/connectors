@@ -11,5 +11,8 @@
   v1 event buffer and use a new stream on each connection, so stale positions cannot replay.
 - The bridge can forward a chat event's `position` when present. Current TShock
   text-log chat events do not carry a position at the instant of chat.
-- The plugin build, bridge build and bridge tests pass. Live Takaro polling
-  suppression and `/settp` freshness remain unverified.
+- Verified live on TShock 6.2.1 (Terraria 1.4.5.8) with a real client: Takaro stops
+  calling `getPlayerLocation` during player sync, the stored position follows a walking
+  player within one interval, a teleports `settp` saves the current spot, and pushes
+  resume with fresh positions after a reconnect.
+- The snapshot command runs on TShock's REST worker thread, not the game loop.
