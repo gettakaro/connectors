@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.10.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.9.1...conan-exiles-v3.10.0) (2026-12-10)
+
+
+### Features
+
+* **conan-exiles:** support Steam build 27042000 ([#1048](https://github.com/gettakaro/connectors/issues/1048)) ([bf1b827](https://github.com/gettakaro/connectors/commit/bf1b827b7f1a148f050e3f8214a376b0ab187ba6))
+
+
+### Continuous Integration
+
+* **conan-exiles:** boot each Linux target with the native library in CI ([#610](https://github.com/gettakaro/connectors/issues/610)) ([f096d84](https://github.com/gettakaro/connectors/commit/f096d84bfbd51f05b9d45f1186aafce24e99eb17))
+
 ## [3.9.1](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.9.0...conan-exiles-v3.9.1) (2026-11-26)
 
 
