@@ -96,7 +96,8 @@ Game.__index = Game
 function M.new(env, log, opts)
   opts = opts or {}
   local g = setmetatable({ env = env or {}, log = log, hooks = {}, online = {}, ips = {}, bans = {},
-    recentChat = {}, perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0, loads = 0, progressionUs = 0 },
+    recentChat = {}, perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0, loads = 0, progressionUs = 0,
+      positions = 0, positionsUs = 0, positionsMaxUs = 0 },
     progression = {}, lastProgressionScan = 0,
     catalogs = {}, lastTail = 0, lastBanCheck = 0, kickQueue = {}, handQueue = {}, alive = {}, lastPos = {},
     pendingDeaths = {}, recentKills = {}, lastDeathPoll = 0, banned = {}, gameLoadedBans = {}, pendingUnbans = {},
@@ -351,25 +352,29 @@ function Game:get_player_location(params)
   return { ok = false, reason = pc and "player has no character (dead or in the spawn menu)" or "player is offline" }
 end
 
--- Read only current prisoners on the game thread. The action above deliberately keeps a last-known
--- location for old Takaro polling; a position stream must never publish that cached value.
+-- The 1 Hz death poll already walks every online prisoner and reads its location on the game thread, so a position
+-- batch reuses that poll's readings and costs no extra engine calls. Only prisoners that poll saw alive are listed; the
+-- last-known location the getPlayerLocation action keeps for offline players is never published here. nil = the last
+-- poll did not finish, so no batch is sent for this interval.
 function Game:current_positions()
-  local out, seen = {}, {}
-  for _, c in ipairs(self:controllers()) do
-    if not seen[c.id] then
-      seen[c.id] = true
-      local pawn = self:pawn(c.pc)
-      if pawn then
-        local ok, v = pcall(function() return pawn:K2_GetActorLocation() end)
-        if ok and v and type(v.X) == "number" and type(v.Y) == "number" and type(v.Z) == "number"
-          and v.X == v.X and v.Y == v.Y and v.Z == v.Z then
-          out[#out + 1] = { gameId = c.id,
-            position = { x = v.X, y = v.Y, z = v.Z, dimension = map.DIMENSION_ID } }
-        end
-      end
+  local t0 = self:now_us()
+  local live = self.livePositions
+  local out
+  if live then
+    out = {}
+    for i, e in ipairs(live) do
+      out[i] = { gameId = e.id, position = { x = e.x, y = e.y, z = e.z, dimension = map.DIMENSION_ID } }
     end
   end
+  self:note_positions_cost(self:now_us() - t0)
   return out
+end
+
+function Game:note_positions_cost(dt)
+  local p = self.perf
+  p.positions = p.positions + 1
+  p.positionsUs = p.positionsUs + dt
+  if dt > p.positionsMaxUs then p.positionsMaxUs = dt end
 end
 
 function Game:teleport_player(params)
@@ -1201,11 +1206,8 @@ function Game:on_chat(id, name, msg, channel, now)
   if msg:sub(1, 1) == "#" then return end -- SCUM admin command, not chat
   if self:chat_seen(id, msg, now) then return end
   local position
-  local pc = self:find_pc(id)
-  local pawn = pc and self:pawn(pc)
-  if pawn then
-    local ok, v = pcall(function() return pawn:K2_GetActorLocation() end)
-    if ok and v then position = { x = v.X, y = v.Y, z = v.Z } end
+  for _, e in ipairs(self.livePositions or {}) do
+    if e.id == id then position = { x = e.x, y = e.y, z = e.z } break end
   end
   self.events:chat_message({ player = { steamId = id, name = name, ip = self.ips[id] }, msg = msg,
     channel = channel, position = position })
@@ -1214,7 +1216,8 @@ end
 -- Deaths without a kill-log line (falls, zombies, animals, bleeding): AConZCharacter:IsAlive() polled at 1 Hz per
 -- online prisoner (SCUM has no reflected death event; the kill log only records PvP kills).
 function Game:poll_deaths(nowMs)
-  local seen = {}
+  local seen, live = {}, {}
+  self.livePositions = nil
   for _, c in ipairs(self:controllers()) do
     seen[c.id] = true
     self:enforce_ban(c.id, c.pc, nowMs)
@@ -1223,7 +1226,14 @@ function Game:poll_deaths(nowMs)
     if prisoner then okA, alive = pcall(function() return prisoner:IsAlive() end) end
     if okA and alive == true then
       local okL, v = pcall(function() return prisoner:K2_GetActorLocation() end)
-      if okL and v then self.lastPos[c.id] = { x = v.X, y = v.Y, z = v.Z } end
+      if okL and v then
+        self.lastPos[c.id] = { x = v.X, y = v.Y, z = v.Z }
+        if not live[c.id] and type(v.X) == "number" and type(v.Y) == "number" and type(v.Z) == "number"
+          and v.X == v.X and v.Y == v.Y and v.Z == v.Z then
+          live[c.id] = true
+          live[#live + 1] = { id = c.id, x = v.X, y = v.Y, z = v.Z }
+        end
+      end
       self.alive[c.id] = true
     elseif not prisoner then
       -- No prisoner: kicked, logging out or between characters. A dead prisoner stays as a corpse with
@@ -1236,6 +1246,8 @@ function Game:poll_deaths(nowMs)
     end
   end
   for id in pairs(self.alive) do if not seen[id] then self.alive[id] = nil end end
+  for _, e in ipairs(live) do live[e.id] = nil end
+  self.livePositions = live
   for id, d in pairs(self.pendingDeaths) do
     if self.recentKills[id] and nowMs - self.recentKills[id] < 15000 then
       self.pendingDeaths[id] = nil
@@ -1536,8 +1548,10 @@ end
 function Game:perf_summary()
   local p = self.perf
   local avg = p.ticks > 0 and math.floor(p.totalUs / p.ticks) or 0
-  return string.format("gameThread ticks=%d avgUs=%d maxUs=%d catalogMs=%d classLoads=%d progressionMs=%d", p.ticks, avg,
-    p.maxUs, math.floor(p.catalogUs / 1000), p.loads, math.floor(p.progressionUs / 1000))
+  return string.format("gameThread ticks=%d avgUs=%d maxUs=%d catalogMs=%d classLoads=%d progressionMs=%d"
+    .. " positions=%d positionsAvgUs=%d positionsMaxUs=%d", p.ticks, avg, p.maxUs, math.floor(p.catalogUs / 1000), p.loads,
+    math.floor(p.progressionUs / 1000), p.positions, p.positions > 0 and math.floor(p.positionsUs / p.positions) or 0,
+    p.positionsMaxUs)
 end
 
 M.ACTION_FUNCTIONS = {
