@@ -234,6 +234,38 @@ bool ParseItemRarity(const std::string& text, int& rarity) {
     return false;
 }
 
+bool ParseItemQuality(const std::string& text, uint8_t& level, int& rarity) {
+    level = 0;
+    rarity = -1;
+    bool haveLevel = false, haveRarity = false;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t b = text.find_first_not_of(" \t\r\n,", i);
+        if (b == std::string::npos) break;
+        size_t e = text.find_first_of(" \t\r\n,", b);
+        if (e == std::string::npos) e = text.size();
+        std::string tok = text.substr(b, e - b);
+        i = e;
+        uint8_t l;
+        int q;
+        if (!haveLevel && ParseItemLevel(tok, l) && l != 0) {
+            level = l, haveLevel = true;
+        } else if (!haveRarity && ParseItemRarity(tok, q)) {
+            rarity = q, haveRarity = true;
+        } else {
+            level = 0, rarity = -1;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ParseItemQuality(const JsonValue* v, uint8_t& level, int& rarity) {
+    rarity = -1;
+    if (v && v->type == JsonValue::String) return ParseItemQuality(v->str, level, rarity);
+    return ParseItemLevel(v, level);
+}
+
 bool ParseItemLevel(const JsonValue* v, uint8_t& level) {
     level = 0;
     if (!v || v->type == JsonValue::Null) return true;

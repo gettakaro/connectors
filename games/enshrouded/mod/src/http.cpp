@@ -801,13 +801,15 @@ Response Route(const Request& r) {
         if (p0 == "give" && parts.size() == 1) {
             if (!Body(r, v, {"gameId", "code"}, {"amount"}, e)) return e;
             uint8_t level = 0;
+            int rarity = -1;
             const JsonValue* q = v.get("quality");
-            if (!ParseItemLevel(q, level)) {
+            if (!ParseItemQuality(q, level, rarity)) {
                 std::string got = q->isStr() ? "'" + q->str + "'" : q->isNum() ? q->str
                                   : q->type == JsonValue::Bool ? (q->b ? "true" : "false") : "a JSON object or array";
-                return Err(400, "quality must be an item level 1-255 (got " + got + ")");
+                return Err(400, "quality must be an item level 1-255, a rarity (common, uncommon, rare, epic, legendary) "
+                                "or both, like '5 legendary' (got " + got + ")");
             }
-            return DoGive(v.get("gameId")->str, v.get("code")->str, v.get("amount")->num, level);
+            return DoGive(v.get("gameId")->str, v.get("code")->str, v.get("amount")->num, level, rarity);
         }
         if ((p0 == "kick" || p0 == "ban" || p0 == "unban") && parts.size() == 1) {
             if (!Body(r, v, {"gameId"}, {}, e)) return e;

@@ -72,3 +72,8 @@ bool ParseItemLevel(const JsonValue* v, uint8_t& level);
 // Item rarity for give (console `give ... [level] [rarity]`): common, uncommon, rare, epic or legendary, any case, as
 // AdminInventoryCreateAction.rarity 0-4. Returns false on anything else.
 bool ParseItemRarity(const std::string& text, int& rarity);
+// Takaro giveItem `quality` (also sent by shop orders and modules): an item level 1-255, a rarity word, or both in any
+// order separated by spaces or a comma ("5 legendary"). Absent, null or blank = level 0 and rarity -1 (the item's
+// defaults). Returns false (level 0, rarity -1) on anything else, including a repeated level or rarity.
+bool ParseItemQuality(const std::string& text, uint8_t& level, int& rarity);
+bool ParseItemQuality(const JsonValue* v, uint8_t& level, int& rarity);
