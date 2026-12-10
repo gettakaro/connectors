@@ -1,0 +1,19 @@
+{
+  "name": "Soulmask",
+  "tagline": "Native connector for Soulmask dedicated servers: one UE4SS mod inside the server that connects to Takaro itself, no sidecar.",
+  "assetMode": "all",
+  "requirements": [
+    "Soulmask Windows dedicated server (Steam app 3017310) build named in the release",
+    "File access to the server's WS\\Binaries\\Win64 folder",
+    "Takaro registration token"
+  ],
+  "assets": [
+    {
+      "pattern": "takaro-soulmask-*.zip",
+      "label": "Server mod (UE4SS included)",
+      "requires": "Soulmask Windows dedicated server",
+      "hint": "Stop the server, unzip into WS\\Binaries\\Win64 (next to WSServer-Win64-Shipping.exe), copy ue4ss\\Mods\\TakaroSoulmask\\TakaroConfig.txt.example to TakaroConfig.txt, paste the registration token and start the server.",
+      "required": true
+    }
+  ]
+}

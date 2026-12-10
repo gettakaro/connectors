@@ -323,6 +323,21 @@
           "path": "mod/src/Takaro.Cs2.Plugin/TakaroCs2Plugin.cs"
         }
       ]
+    },
+    "games/soulmask": {
+      "release-type": "simple",
+      "component": "soulmask",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "native/src/version.h"
+        },
+        {
+          "type": "generic",
+          "path": "mod/TakaroSoulmask/Scripts/takaro/app.lua"
+        }
+      ]
     }
   }
 }

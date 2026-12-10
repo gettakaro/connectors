@@ -1,0 +1,45 @@
+{
+  "actions": {
+    "banPlayer": {"liveVerification":"not live-tested yet","reason":"The game's blocked-account list (console Update_ServerPermissionList 1 1 <account>, list switched on), which the game enforces on join; an online player is kicked. Reason and expiry are kept in takaro-bans.json; the connector lifts timed bans itself.","responseShape":"{ success }","status":"live-supported"},
+    "executeConsoleCommand": {"liveVerification":"not live-tested yet","reason":"Allowlisted connector commands only: say/broadcast <text> (system channel), players, save (console SaveWorld 1). The game's console functions print to a console connection only, so they cannot return output here.","responseShape":"{ success, rawResult, errorMessage? }","status":"live-supported"},
+    "getMapInfo": {"liveVerification":"not live-tested yet","reason":"No map tiles are rendered for Soulmask.","responseShape":"MapInfoDTO with enabled=false","status":"schema-fallback"},
+    "getMapTile": {"liveVerification":"not live-tested yet","reason":"The server ships no map art.","responseShape":"{ success: false, errorMessage }","status":"unsupported"},
+    "getPlayer": {"liveVerification":"not live-tested yet","reason":"An online player from the engine (HPlayerState with a controller); offline players answer the last-known record.","responseShape":"IGamePlayer { gameId, name, steamId, platformId, ping? }","status":"live-supported"},
+    "getPlayerInventory": {"liveVerification":"not live-tested yet","reason":"Every HBaoGuoComponent container of the character (GetAllDaoJu): item class and Amount, summed per class.","responseShape":"IItemDTO[] { code, name, amount } (bare array)","status":"live-supported"},
+    "getPlayerLocation": {"liveVerification":"not live-tested yet","reason":"The character's K2_GetActorLocation; right after a join or leave the last position seen.","responseShape":"{ x, y, z } (UE world cm)","status":"live-supported"},
+    "getPlayerProgression": {"liveVerification":"not live-tested yet","reason":"HPlayerState.Level, reported once the character has been in the world 10 s.","responseShape":"null | ProgressionTrack[] { key = character, name = Level, level }","status":"live-supported"},
+    "getPlayers": {"liveVerification":"not live-tested yet","reason":"Every HPlayerState that has a player controller. gameId is the account from HBlueprintUtils:GetAccountFromPlayerState (the SteamID64 on Steam), the name PlayerState.PlayerName, the ping PlayerState.Ping x 4.","responseShape":"IGamePlayer[] (bare array)","status":"live-supported"},
+    "giveItem": {"liveVerification":"not live-tested yet","reason":"The server console's CreateItemForPlayer(account, item class path, amount, quality) on the game mode's ServerRCON object, called in-process. The result is checked in the inventory: nothing added is a failure. Quality 1..6, default 1.","responseShape":"{ success, rawResult }","status":"live-supported"},
+    "kickPlayer": {"liveVerification":"not live-tested yet","reason":"HCheatManager:KickPlayer(account) on a cheat manager the connector creates under the player's controller; the answer waits until the player is gone (5 s).","responseShape":"{ success }","status":"live-supported"},
+    "listBans": {"liveVerification":"not live-tested yet","reason":"The bans this connector placed. The game's console prints its own list only to a console connection, so bans made in the game console are not listed.","responseShape":"IBanDTO[] { player, reason, expiresAt? } (bare array)","status":"live-supported"},
+    "listEntities": {"liveVerification":"not live-tested yet","reason":"Every Blueprint character class (derived from HCharacterBase) whose default object has a name (MoRenMingZi).","responseShape":"IEntityDTO[] { code, name, type } (bare array)","status":"live-supported"},
+    "listItems": {"liveVerification":"not live-tested yet","reason":"Every Blueprint item class (derived from HDaoJuBase) whose default object has a player-facing Name; test items (IsSpecialTestDaoJu) are left out. code = the class name without _C. Names shared by several classes get the code after them.","responseShape":"IItemDTO[] { code, name, description } (bare array)","status":"live-supported"},
+    "listLocations": {"liveVerification":"not live-tested yet","reason":"Soulmask has no named location list on the server.","responseShape":"ILocationDTO[] (bare array, always [])","status":"schema-fallback"},
+    "sendMessage": {"liveVerification":"not live-tested yet","reason":"HBlueprintUtils:SendChatToXiTong (everyone) or SendChatToXiTongToPlayer (opts.recipient), system channel, with the sender name as the line's name.","responseShape":"{ success }","status":"live-supported"},
+    "shutdown": {"liveVerification":"not live-tested yet","reason":"Off unless ENABLE_DESTRUCTIVE_COMMANDS=true. Answers first, then the console SaveAndExit(5).","responseShape":"{ success }","status":"live-supported"},
+    "teleportPlayer": {"liveVerification":"not live-tested yet","reason":"The server console's GotoPostion(account, x, y, z), in-process.","responseShape":"{ success }","status":"live-supported"},
+    "testReachability": {"liveVerification":"not live-tested yet","reason":"World loaded (HGameModeBase) and the game mode's server console object found.","responseShape":"{ connectable, reason }","status":"live-supported"},
+    "unbanPlayer": {"liveVerification":"not live-tested yet","reason":"Update_ServerPermissionList 1 0 <account>, also for offline players (the account is the SteamID64).","responseShape":"{ success }","status":"live-supported"}
+  },
+  "architecture": "in-process UE4SS mod inside the Soulmask dedicated server: Lua protocol + game adapter (Scripts/), C++ WinHTTP WebSocket transport (dlls/main.dll); outbound WSS only, no sidecar, no inbound port",
+  "connector": "Takaro Soulmask native connector (UE4SS mod TakaroSoulmask)",
+  "events": {
+    "chat-message": {"liveVerification":"not live-tested yet","payloadShape":"{ player: IGamePlayer, channel: global|team, msg: string }","reason":"RegisterHook on the HPlayerController chat server RPCs: SendWorldChatMessage and SendFuJinChatMessage (nearby) are global, SendGongHuiChatMessage (guild) and SendZuRenChatMessage are team. Takaro's messages are system lines, never player chat: no echo. Lines that carry a password or a gm command are never forwarded.","status":"live-supported"},
+    "entity-killed": {"liveVerification":"not live-tested yet","payloadShape":"{ player: IGamePlayer, entity: string, weapon: string }","reason":"OnSiWangChanged on a creature or NPC whose killer is a player's character. entity = the character's name, weapon = the main-hand weapon item (Fists when empty).","status":"live-supported"},
+    "log": {"liveVerification":"not live-tested yet","payloadShape":"{ msg: string }","reason":"No server log lines are forwarded.","status":"unsupported"},
+    "player-connected": {"liveVerification":"not live-tested yet","payloadShape":"{ player: IGamePlayer }","reason":"A new account among the HPlayerStates (checked every second), announced once the character exists or after 30 s.","status":"live-supported"},
+    "player-death": {"liveVerification":"not live-tested yet","payloadShape":"{ player: IGamePlayer, attacker?: IGamePlayer, position?: { x, y, z } }","reason":"RegisterHook on HCharacterBase:OnSiWangChanged(NewIsSiWang, Killer) for a player's character; the attacker is set when the killer is another player's character.","status":"live-supported"},
+    "player-disconnected": {"liveVerification":"not live-tested yet","payloadShape":"{ player: IGamePlayer }","reason":"An account gone from the HPlayerStates (checked every second).","status":"live-supported"}
+  },
+  "game": "Soulmask",
+  "gameProfile": {"actions":["getGameIcon"],"connector":"takaro-soulmask","game":"soulmask","icon":"icon-256.png in the mod folder (256x256 PNG); revision = first 12 hex of its sha256","name":"Soulmask","version":"the running build from the game state (BuildVersion_Source.BuildVersion_Content), declared once read"},
+  "map": [{"axes":{"horizontal":{"direction":"right","field":"x"},"vertical":{"direction":"down","field":"y"}},"bounds":{"horizontal":{"max":408050,"min":-408050},"vertical":{"max":408050,"min":-408050}},"id":"cloudmist","name":"Cloud Mist Forest","source":{"type":"none"}}],
+  "protocolVersions": [0,1],
+  "runtime": "WSServer-Win64-Shipping.exe (Steam app 3017310) with UE4SS v4.0.0",
+  "statusDefinitions": {
+    "live-supported": "proven end to end through Takaro on a real server",
+    "schema-fallback": "answers a valid empty or placeholder DTO; the game data is not wired yet or not available",
+    "unsupported": "answers a structured failure"
+  },
+  "takaroConnection": "outbound_websocket"
+}

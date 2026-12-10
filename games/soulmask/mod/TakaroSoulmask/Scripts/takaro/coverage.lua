@@ -1,0 +1,180 @@
+-- Coverage registry: one record per Takaro action and event. capabilities.json is generated from this
+-- file (scripts/gen-capabilities.lua) and tests/test_coverage.lua fails when the two drift.
+-- Statuses: live-supported | schema-fallback | unsupported. Only a live run may promote to live-supported.
+local M = {}
+
+M.ACTIONS = {
+  "getPlayer", "getPlayers", "getPlayerLocation", "getPlayerInventory", "getPlayerProgression", "giveItem", "listItems", "listEntities",
+  "listLocations", "executeConsoleCommand", "sendMessage", "teleportPlayer", "kickPlayer", "banPlayer",
+  "unbanPlayer", "listBans", "testReachability", "shutdown", "getMapInfo", "getMapTile",
+}
+
+M.EVENTS = { "player-connected", "player-disconnected", "chat-message", "player-death", "entity-killed", "log" }
+
+M.STATUSES = { ["live-supported"] = true, ["schema-fallback"] = true, ["unsupported"] = true }
+
+M.PENDING = "not live-tested yet"
+
+M.actions = {
+  getPlayer = {
+    status = "live-supported",
+    responseShape = "IGamePlayer { gameId, name, steamId, platformId, ping? }",
+    liveVerification = M.PENDING,
+    reason = "An online player from the engine (HPlayerState with a controller); offline players answer the last-known record.",
+  },
+  getPlayers = {
+    status = "live-supported",
+    responseShape = "IGamePlayer[] (bare array)",
+    liveVerification = M.PENDING,
+    reason = "Every HPlayerState that has a player controller. gameId is the account from HBlueprintUtils:GetAccountFromPlayerState (the SteamID64 on Steam), the name PlayerState.PlayerName, the ping PlayerState.Ping x 4.",
+  },
+  getPlayerLocation = {
+    status = "live-supported",
+    responseShape = "{ x, y, z } (UE world cm)",
+    liveVerification = M.PENDING,
+    reason = "The character's K2_GetActorLocation; right after a join or leave the last position seen.",
+  },
+  getPlayerInventory = {
+    status = "live-supported",
+    responseShape = "IItemDTO[] { code, name, amount } (bare array)",
+    liveVerification = M.PENDING,
+    reason = "Every HBaoGuoComponent container of the character (GetAllDaoJu): item class and Amount, summed per class.",
+  },
+  getPlayerProgression = {
+    status = "live-supported",
+    responseShape = "null | ProgressionTrack[] { key = character, name = Level, level }",
+    liveVerification = M.PENDING,
+    reason = "HPlayerState.Level, reported once the character has been in the world 10 s.",
+  },
+  giveItem = {
+    status = "live-supported",
+    responseShape = "{ success, rawResult }",
+    liveVerification = M.PENDING,
+    reason = "The server console's CreateItemForPlayer(account, item class path, amount, quality) on the game mode's ServerRCON object, called in-process. The result is checked in the inventory: nothing added is a failure. Quality 1..6, default 1.",
+  },
+  listItems = {
+    status = "live-supported",
+    responseShape = "IItemDTO[] { code, name, description } (bare array)",
+    liveVerification = M.PENDING,
+    reason = "Every Blueprint item class (derived from HDaoJuBase) whose default object has a player-facing Name; test items (IsSpecialTestDaoJu) are left out. code = the class name without _C. Names shared by several classes get the code after them.",
+  },
+  listEntities = {
+    status = "live-supported",
+    responseShape = "IEntityDTO[] { code, name, type } (bare array)",
+    liveVerification = M.PENDING,
+    reason = "Every Blueprint character class (derived from HCharacterBase) whose default object has a name (MoRenMingZi).",
+  },
+  listLocations = {
+    status = "schema-fallback",
+    responseShape = "ILocationDTO[] (bare array, always [])",
+    liveVerification = M.PENDING,
+    reason = "Soulmask has no named location list on the server.",
+  },
+  executeConsoleCommand = {
+    status = "live-supported",
+    responseShape = "{ success, rawResult, errorMessage? }",
+    liveVerification = M.PENDING,
+    reason = "Allowlisted connector commands only: say/broadcast <text> (system channel), players, save (console SaveWorld 1). The game's console functions print to a console connection only, so they cannot return output here.",
+  },
+  sendMessage = {
+    status = "live-supported",
+    responseShape = "{ success }",
+    liveVerification = M.PENDING,
+    reason = "HBlueprintUtils:SendChatToXiTong (everyone) or SendChatToXiTongToPlayer (opts.recipient), system channel, with the sender name as the line's name.",
+  },
+  teleportPlayer = {
+    status = "live-supported",
+    responseShape = "{ success }",
+    liveVerification = M.PENDING,
+    reason = "The server console's GotoPostion(account, x, y, z), in-process.",
+  },
+  kickPlayer = {
+    status = "live-supported",
+    responseShape = "{ success }",
+    liveVerification = M.PENDING,
+    reason = "HCheatManager:KickPlayer(account) on a cheat manager the connector creates under the player's controller; the answer waits until the player is gone (5 s).",
+  },
+  banPlayer = {
+    status = "live-supported",
+    responseShape = "{ success }",
+    liveVerification = M.PENDING,
+    reason = "The game's blocked-account list (console Update_ServerPermissionList 1 1 <account>, list switched on), which the game enforces on join; an online player is kicked. Reason and expiry are kept in takaro-bans.json; the connector lifts timed bans itself.",
+  },
+  unbanPlayer = {
+    status = "live-supported",
+    responseShape = "{ success }",
+    liveVerification = M.PENDING,
+    reason = "Update_ServerPermissionList 1 0 <account>, also for offline players (the account is the SteamID64).",
+  },
+  listBans = {
+    status = "live-supported",
+    responseShape = "IBanDTO[] { player, reason, expiresAt? } (bare array)",
+    liveVerification = M.PENDING,
+    reason = "The bans this connector placed. The game's console prints its own list only to a console connection, so bans made in the game console are not listed.",
+  },
+  testReachability = {
+    status = "live-supported",
+    responseShape = "{ connectable, reason }",
+    liveVerification = M.PENDING,
+    reason = "World loaded (HGameModeBase) and the game mode's server console object found.",
+  },
+  shutdown = {
+    status = "live-supported",
+    responseShape = "{ success }",
+    liveVerification = M.PENDING,
+    reason = "Off unless ENABLE_DESTRUCTIVE_COMMANDS=true. Answers first, then the console SaveAndExit(5).",
+  },
+  getMapInfo = {
+    status = "schema-fallback",
+    responseShape = "MapInfoDTO with enabled=false",
+    liveVerification = M.PENDING,
+    reason = "No map tiles are rendered for Soulmask.",
+  },
+  getMapTile = {
+    status = "unsupported",
+    responseShape = "{ success: false, errorMessage }",
+    liveVerification = M.PENDING,
+    reason = "The server ships no map art.",
+  },
+}
+
+M.events = {
+  ["player-connected"] = {
+    status = "live-supported",
+    payloadShape = "{ player: IGamePlayer }",
+    liveVerification = M.PENDING,
+    reason = "A new account among the HPlayerStates (checked every second), announced once the character exists or after 30 s.",
+  },
+  ["player-disconnected"] = {
+    status = "live-supported",
+    payloadShape = "{ player: IGamePlayer }",
+    liveVerification = M.PENDING,
+    reason = "An account gone from the HPlayerStates (checked every second).",
+  },
+  ["chat-message"] = {
+    status = "live-supported",
+    payloadShape = "{ player: IGamePlayer, channel: global|team, msg: string }",
+    liveVerification = M.PENDING,
+    reason = "RegisterHook on the HPlayerController chat server RPCs: SendWorldChatMessage and SendFuJinChatMessage (nearby) are global, SendGongHuiChatMessage (guild) and SendZuRenChatMessage are team. Takaro's messages are system lines, never player chat: no echo. Lines that carry a password or a gm command are never forwarded.",
+  },
+  ["player-death"] = {
+    status = "live-supported",
+    payloadShape = "{ player: IGamePlayer, attacker?: IGamePlayer, position?: { x, y, z } }",
+    liveVerification = M.PENDING,
+    reason = "RegisterHook on HCharacterBase:OnSiWangChanged(NewIsSiWang, Killer) for a player's character; the attacker is set when the killer is another player's character.",
+  },
+  ["entity-killed"] = {
+    status = "live-supported",
+    payloadShape = "{ player: IGamePlayer, entity: string, weapon: string }",
+    liveVerification = M.PENDING,
+    reason = "OnSiWangChanged on a creature or NPC whose killer is a player's character. entity = the character's name, weapon = the main-hand weapon item (Fists when empty).",
+  },
+  log = {
+    status = "unsupported",
+    payloadShape = "{ msg: string }",
+    liveVerification = M.PENDING,
+    reason = "No server log lines are forwarded.",
+  },
+}
+
+return M

@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "soulmask",
+  "name": "Soulmask",
+  "connector": "soulmask",
+  "platforms": [
+    "windows"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "soulmask",
+        "app": 3017310,
+        "os": "windows",
+        "depots": [
+          "3017311"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": [],
+        "readinessNote": "The connector is a UE4SS mod (Lua reflection and a small C++ WebSocket DLL) inside the Soulmask Windows dedicated server, proven on Steam build 27280507 with UE4SS v4.0.0. It names game classes and functions, not code addresses, so a new build usually keeps working, but every new build needs a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/soulmask"
+  },
+  "componentRoles": {
+    "mod": {
+      "description": "The release zip unpacked into WS/Binaries/Win64: the pinned UE4SS loader (dwmapi.dll + ue4ss/) with the hook settings the connector needs and the TakaroSoulmask mod (Lua scripts + dlls/main.dll), which holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-soulmask-{target}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}

@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-27280507",
+  "game": "soulmask",
+  "platform": "windows",
+  "revision": "27280507",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-10",
+    "evidence": [
+      "games/soulmask/README.md (What works, what doesn't)",
+      "games/soulmask/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)"
+    ],
+    "notes": "Steam pin of the public branch head observed 2026-12-10: build 27280507."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 3017310,
+      "branch": "public",
+      "buildid": 27280507,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136,
+          "files": 8
+        },
+        "3017311": {
+          "manifest": "3402885905318894780",
+          "size": 5644407553,
+          "files": 313
+        }
+      },
+      "files": {
+        "WS/Binaries/Win64/WSServer-Win64-Shipping.exe": {
+          "sha256": "6779dd01701671342f44e7c94f6e8656829b5965d6baa32c184b4a1b92f36353",
+          "size": 53015392
+        },
+        "WSServer.exe": {
+          "sha256": "8d49d0db1dcd5ed9d65bdfff106c3896340fad81772cd409f9326e36a1169aa2",
+          "size": 258560
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/soulmask/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "xwin": {
+        "coordinate": "Jake-Shadle:xwin:0.10.0",
+        "sha256": "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
+        "resolvedCoordinate": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+      },
+      "msvc-sysroot": {
+        "coordinate": "microsoft:msvc-crt-14.44.17.14+winsdk:10.0.26100",
+        "sha256": "694def6174b9f54faaf6a656cedb8a424b2b3fecfc2fb4e9e19d4a1bd1e47a1e"
+      },
+      "ue4ss": {
+        "coordinate": "UE4SS-RE:RE-UE4SS:v4.0.0",
+        "sha256": "251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45",
+        "resolvedCoordinate": "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-soulmask-windows-27280507-{version}.zip",
+      "installDir": "WS/Binaries/Win64"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "WS/Saved/",
+    "WS/Binaries/Win64/ue4ss/Mods/TakaroSoulmask/TakaroConfig.txt",
+    "WS/Binaries/Win64/ue4ss/Mods/TakaroSoulmask/TakaroIdentity.txt",
+    "WS/Binaries/Win64/ue4ss/Mods/TakaroSoulmask/known-players.json",
+    "WS/Binaries/Win64/ue4ss/Mods/TakaroSoulmask/takaro-bans.json"
+  ],
+  "notes": "The Windows server is not run in a container anywhere in this repository: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. main.dll is cross-compiled on Linux (clang-cl and lld-link 1:19.1.7-3+b1 from the pinned Debian 13.7 image, installed at that exact version by the build script; MSVC CRT 14.44.17.14 and Windows SDK 10.0.26100 fetched by the pinned xwin and checked against a tree digest). UE4SS v4.0.0 is bundled and pinned by sha256; it is the first UE4SS release that reads a MemberVariableLayout.ini override for FUObjectItem, which Soulmask needs. Depot 1004 is Valve's redistributable depot, pinned because the proven install carried it."
+}
