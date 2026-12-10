@@ -113,7 +113,7 @@ Checked on V 3.5.0 b16 (Steam build 27247313), 2026-12-10. ✅ works, ⚠️ wor
 |---|---|---|
 | Connection | ✅ | Reconnects within about a second when a connection drops, within a minute after a longer outage, also when Takaro accepts the connection but never answers; missed events are sent afterwards. |
 | Player list | ✅ | Steam or Xbox id, IP and ping. The Epic id is sent only for players who join through the Epic store. |
-| Player location | ✅ | Updated about every 30 seconds. |
+| Player location | ✅ | Pushed to Takaro every 3 to 6 seconds. Chat commands such as setting a teleport use the spot the player is standing on. |
 | Teleport | ⚠️ | Lands on the ground, not at the exact height. |
 | Player inventory | ✅ | |
 | Item list | ✅ | |
