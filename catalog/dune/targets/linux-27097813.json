@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-27097813",
+  "game": "dune",
+  "platform": "linux",
+  "revision": "27097813",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-04",
+    "evidence": [
+      "games/dune/sidecar/src/__tests__/ (contract level, every build: 369 tests over a mock battlegroup)",
+      "games/dune/mod/tests/unit_test.cpp (plugin unit level: 331 checks)",
+      "connector-runner e2e 2026-12-04 on this pin (gettakaro/connectors#1057; dev rig artifacts from `takaro-maint build --target linux-27097813 --version 0.7.1-rc.1057`, plugin resolver on map ELF 3a90b73e3d04738dbb92ee4ccd4b3f889aa5e52d: 3/3 required symbols, ProcessEvent slot 86): real PC client 27097626 (in-game v1.6.0.1.2196818) through Takaro MCP - player-connected 746d6702-7bb8-404a-bcdd-30ccd53e0947, chat-message db64c7fe-ba2b-49d2-96fd-04a91b298099, command-executed 6b69421e-1836-4945-aaae-2bdf996f2e82 (@balance, reply rendered in game), player-death 6e73bb3b-bf58-4e33-b134-0a3d98d5304a (dehydration, zero entity-killed), kickPlayer -> player-disconnected 6f733a3a-9413-4b42-860f-da950cf620cc, banned rejoin kicked on sight -> 1291020e-e8b7-4684-bace-4cd8cad6c44b / cd39bd1c-a5da-4dca-9d75-635629b3dc91, rejoin after unban 206d3e0a-40e2-45f0-85cf-814339cd068c, shutdown -> player-disconnected 9b18cda6-cecc-4df7-98c5-c9d557bc67dd, rejoin after the automatic restart ec03e0d0-7199-4d87-aaf8-3a59235e52a1, voluntary leave -> player-disconnected 87435247-3493-4223-8e34-22ac738bac7d; testReachability, getPlayers, sendMessage (global and whisper) and executeConsoleCommand (broadcast) rendered in game; giveItem read back from Postgres (2 to 4, kept across the restart), teleportPlayer read back from the plugin's live position, shutdown with a 60 s notice and a restart with the world intact; game-to-Discord chat and presence posts 200 OK, a synthetic discord-message rendered in game, no echo. entity-killed was not attempted on this pin."
+    ],
+    "notes": "Exact Steam pin of the self-hosted server package head observed 2026-12-04 (depot 4754532 manifest 2045957909520148068, build updated 2026-12-02): image bundle 2196818-0-shipping (operators v1.7.0), code branch sb-1.6.0.0, game 1.6.0.1. The code branch and therefore the database name (dune_sb_1_6_0_0) are unchanged from linux-27044536, so an upgrade from that target needs no rename; db-init had no new patch to apply. All eleven pinned files hashed identically over two independent downloads (takaro-maint steam pin and a separate DepotDownloader fetch); igw-postgres.tar, the operators version and both scripts are byte-identical to linux-27044536, the six battlegroup images changed. The plugin's resolver re-validated on the new map binary (ELF build id 3a90b73e3d04738dbb92ee4ccd4b3f889aa5e52d): 3/3 required symbols, ProcessEvent slot 86. Everything said about install and verification in the linux-25689360 record applies here unchanged: no anonymous boot (an operator Funcom self-hosting token is required), no `takaro-maint install` seam for the image bundle, and `verification.required` stays `contract` with runtime proof recorded on the dev rig."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 4754530,
+      "branch": "public",
+      "buildid": 27097813,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "4754532": {
+          "manifest": "2045957909520148068",
+          "size": 5548034403,
+          "files": 75
+        }
+      },
+      "files": {
+        "images/battlegroup/server-bg-director.tar": {
+          "sha256": "091292c826712749d25569b719f9a6bf9a19a019678bc274d35cbf4b8cc7383f",
+          "size": 104379392
+        },
+        "images/battlegroup/server-db-utils.tar": {
+          "sha256": "1f055ce0a83cd6296c9fd30b9412c74276016e139672c6d7a653f990a6fbffaf",
+          "size": 40321024
+        },
+        "images/battlegroup/server-gateway.tar": {
+          "sha256": "f399a47ef9800801a87859b3665258b4e5fce67b93c5fb0a1e7a74ce378f3004",
+          "size": 27441664
+        },
+        "images/battlegroup/server-rabbitmq.tar": {
+          "sha256": "eb4f05707a59abef17da9b82434f1643c8b62ccd70d0f7b0f06b13296183fedf",
+          "size": 86023168
+        },
+        "images/battlegroup/server-text-router.tar": {
+          "sha256": "12add83b342dc09e648df18edf4ece2637e14e4d2d8be04a2e5414aeacb65b09",
+          "size": 100499968
+        },
+        "images/battlegroup/server.tar": {
+          "sha256": "227e6a453c156b12bd9489aa843ba2996b581539d866ea073657d555084c60d1",
+          "size": 4775818240
+        },
+        "images/battlegroup/version.txt": {
+          "sha256": "6be17e0d945e25e907d4779a094e56d4ae253815aaf161452a1b99910d325cec",
+          "size": 18
+        },
+        "images/operators/version.txt": {
+          "sha256": "754a821d671b2f29d4723900e691dcdc04936bb43446b7208d17cf76be46376f",
+          "size": 6
+        },
+        "images/prerequisites/igw-postgres.tar": {
+          "sha256": "740113dca15e96808abf02ee09e51e36c3422acd64a5b9692c2df686d5e0b48b",
+          "size": 147850240
+        },
+        "scripts/battlegroup.sh": {
+          "sha256": "4e4b94aec678e4ce7f25f5d53aaa0af20697f97b886ba1dacfbf64426d8c6171",
+          "size": 31689
+        },
+        "scripts/setup/world.sh": {
+          "sha256": "e3da2963a018a8654bd6b247ac1b3d2967e5ba8541b5d7072040f2548630eee4",
+          "size": 5670
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22.23.2-bookworm",
+      "digest": "sha256:dd5847a04b0deee391fa145f1f4c6d214196668b6bcc7988ebed67249f226844",
+      "env": {
+        "HOME": "/tmp"
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/dune/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22.23.2-bookworm",
+      "digest": "sha256:dd5847a04b0deee391fa145f1f4c6d214196668b6bcc7988ebed67249f226844"
+    },
+    "references": [
+      "images/battlegroup/server.tar"
+    ],
+    "deps": {
+      "amqplib": {
+        "coordinate": "npm:amqplib:0.10.9",
+        "sha256": "f3102ba19abf66322e179f236756ecd8c7c835c2f7d56ab3236c7fc7572b7357",
+        "resolvedCoordinate": "https://registry.npmjs.org/amqplib/-/amqplib-0.10.9.tgz"
+      },
+      "pg": {
+        "coordinate": "npm:pg:8.23.0",
+        "sha256": "d9db7902694dbe59fd5ca21d6521b054cf030aa9360eba7a2f301ad1af10f4ac",
+        "resolvedCoordinate": "https://registry.npmjs.org/pg/-/pg-8.23.0.tgz"
+      },
+      "ws": {
+        "coordinate": "npm:ws:8.21.3",
+        "sha256": "df3454ef205791ce50b5b9241762dcf9bfe1aa9f7f01d3057229be7dac0c2dc3",
+        "resolvedCoordinate": "https://registry.npmjs.org/ws/-/ws-8.21.3.tgz"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "sidecar",
+      "artifact": "takaro-dune-sidecar-linux-27097813-{version}.tar.gz",
+      "installDir": "TakaroDuneSidecar"
+    },
+    {
+      "role": "plugin",
+      "artifact": "takaro-dune-plugin-linux-27097813-{version}.tar.gz",
+      "installDir": "TakaroDunePlugin"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": [
+      "startup",
+      "connector-load",
+      "identify",
+      "heartbeat",
+      "players",
+      "catalog-items",
+      "catalog-entities",
+      "console",
+      "shutdown"
+    ]
+  },
+  "preserve": [
+    "saved/",
+    "postgres/",
+    "rmq-admin/",
+    "rmq-game/",
+    "tls/",
+    "TakaroDuneSidecar/",
+    "TakaroDunePlugin/"
+  ],
+  "notes": "One pinned Node image serves both halves of the build: the sidecar is TypeScript, and node:*-bookworm (not slim) carries the g++ the LD_PRELOAD plugin needs, on the same glibc 2.36 as the Funcom server image \u2014 a plugin built on anything newer would fail to preload. The server itself is not run from this image: it is Funcom's own seabass-server image, loaded out of the depot above and tagged 2196818-0-shipping. The game client is a different Steam app (1172710) and is not pinned here; the public client of 2026-12-02 (build 27097626) joins this build."
+}
