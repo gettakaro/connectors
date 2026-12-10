@@ -35,7 +35,10 @@ CHECK_IDS = ("handshake", "action", "reconnect", "stop") + tuple(
     check_id for family in FAMILIES for check_id in family.CHECK_IDS
 )
 
-READY_LINE = re.compile(r"INF StartGame done")
+# The mod dials Takaro only after the world is up, about 20 s after "INF StartGame done",
+# and the base heartbeat, players and console checks need that connection. So the server
+# counts as ready once the mod has logged Takaro's acceptance of its identify frame.
+READY_LINE = re.compile(r"\[Takaro\] \*INFO\* WebSocket connection confirmed")
 
 #: Base checks this connector cannot satisfy, and the check that stands in for each.
 #: A run that names no ``--checks`` excludes these rather than failing them.
@@ -144,13 +147,11 @@ async def _check_handshake(run: Any, fake: Any, alive: Any) -> checks.CheckResul
         )
         if not confirmed:
             problems.append("the server log never confirmed the inbound identifyResponse frame")
+        # Only informational: LinuxGSM starts tailing the game log late, so this early line
+        # can miss the capture. The identify frame already proves the mod loaded.
         loaded = await asyncio.to_thread(checks.find_line, run.server_log, LOADED_LINE)
-        version = None
-        if loaded is None:
-            problems.append("the server never logged 'Loaded Mod: Takaro'")
-        else:
-            found = LOADED_LINE.search(loaded[1])
-            version = found.group("version") if found else None
+        found = LOADED_LINE.search(loaded[1]) if loaded else None
+        version = found.group("version") if found else None
     return checks.CheckResult(
         "handshake",
         "pass" if not problems else "fail",
