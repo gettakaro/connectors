@@ -27,18 +27,18 @@
       "depots": {
         "3809401": {
           "manifest": "1398610634256085202",
-          "size": 22255014606,
-          "files": 0
+          "size": 22280796249,
+          "files": 128
         }
       },
       "files": {
         "StarRupture/Binaries/Win64/StarRuptureServerEOS-Win64-Shipping.exe": {
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "size": 0
+          "sha256": "b5ac14fadb2f03e26731885dbd9e9a83e7e887b44ad914f32c1a1c4f060345bb",
+          "size": 235013632
         },
         "StarRuptureServerEOS.exe": {
-          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-          "size": 0
+          "sha256": "d6dc7bc4e77aa1ea7d4a59789934110eb12a13f46a6408df65134b75d1a42abd",
+          "size": 273920
         }
       },
       "credentials": null
