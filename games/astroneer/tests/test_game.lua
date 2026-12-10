@@ -46,11 +46,14 @@ local function world()
       local r = entry(tostring(guid))
       if r then r.category = game.CATEGORY[cat] end
     end,
-    DSSaveGame = function(_, name) rec("Save", name) end,
+    DSSaveGame = function(_, name) rec("DSSave", name) end,
     DSServerShutdown = function() rec("Shutdown") end,
     DSSetDenyUnlisted = function(_, v) rec("DenyUnlisted", v) W.settings.DenyUnlistedPlayers = v == "true" end,
   })
-  W.gm = obj({})
+  W.gm = obj({
+    ServerSaveGame = function() rec("Save", "") end,
+    ServerSaveGameName = function(_, name) rec("Save", name) end,
+  })
   W.gps = obj({
     BeginDeferredActorSpawnFromClass = function(_, ctx, cls, xf)
       local a = obj({ cls = cls, at = xf.Translation })
@@ -402,7 +405,8 @@ t.test("executeConsoleCommand: real output from the server's command executor; u
   W.add_player(G1, "Alice")
   local g = new(W)
   t.eq(g:execute_command({ command = "listplayers" }).value, "Alice (" .. G1 .. ") steam Unlisted")
-  t.eq(g:execute_command({ command = "save" }).value, "game saved")
+  t.eq(g:execute_command({ command = "save" }).value, "save requested; the server writes the save file in a few seconds")
+  t.eq(#calls(W, "DSSave"), 0, "DSSaveGame writes nothing on 1.45.1.0; the game mode's save does")
   t.deep(calls(W, "Save")[1], { "" })
   t.eq(g:execute_command({ command = "setcategory " .. G1 .. " Whitelisted" }).ok, true)
   t.eq(W.registry[1].category, game.CATEGORY.Whitelisted)

@@ -658,11 +658,19 @@ function Game:execute_command(params)
     end
     return { ok = true, value = #lines > 0 and table.concat(lines, "\n") or "no players online" }
   end
-  if not ex then return { ok = false, reason = "AstroServerCommExecutor not found" } end
   if verb == "save" then
-    ex:DSSaveGame(rest)
-    return { ok = true, value = "game saved" .. (rest ~= "" and (" as " .. rest) or "") }
-  elseif verb == "setcategory" then
+    -- AstroGameMode's own save writes the save file; the executor's DSSaveGame wrote nothing on 1.45.1.0.
+    local gm = self:game_mode()
+    if not gm then return { ok = false, reason = "game mode not found" } end
+    local ok = pcall(function()
+      if rest ~= "" then gm:ServerSaveGameName(rest) else gm:ServerSaveGame() end
+    end)
+    if not ok then return { ok = false, reason = "the game refused the save" } end
+    return { ok = true, value = "save requested" .. (rest ~= "" and (" as " .. rest) or "")
+      .. "; the server writes the save file in a few seconds" }
+  end
+  if not ex then return { ok = false, reason = "AstroServerCommExecutor not found" } end
+  if verb == "setcategory" then
     local guid, cat = rest:match("^(%d+)%s+(%a+)$")
     if not guid or not M.CATEGORY[cat] then return { ok = false, reason = "usage: " .. M.COMMANDS.setcategory } end
     local ok, why = self:set_category(guid, cat)
@@ -686,7 +694,8 @@ end
 function Game:shutdown()
   local ex = self:executor()
   if not ex then return { ok = false, reason = "AstroServerCommExecutor not found" } end
-  ex:DSSaveGame("")
+  local gm = self:game_mode()
+  if gm then pcall(function() gm:ServerSaveGame() end) end
   ex:DSServerShutdown()
   return { ok = true }
 end
