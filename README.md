@@ -28,6 +28,7 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | Garry's Mod | [`games/gmod/`](games/gmod/) | Lua (server addon + GWSockets and enginespew modules) | None (packaging only) |
 | V Rising | [`games/vrising/`](games/vrising/) | C# (BepInEx 6 IL2CPP plugin) | .NET SDK (`dotnet/sdk:8.0.425-bookworm-slim`) |
 | Arma 3 | [`games/arma3/`](games/arma3/) | SQF (`-serverMod=` PBO) + Rust (server extension) | Cargo (`rust:1.90-bullseye`) |
+| Counter-Strike 2 | [`games/counter-strike2/`](games/counter-strike2/) | C# / .NET 10 (CounterStrikeSharp server plugin) | .NET SDK (`dotnet/sdk:10.0`) |
 
 Each connector is self-contained with its own Docker dev environment, build system, and scripts. See each connector's README for details.
 
@@ -128,6 +129,7 @@ just build-release-arma3 0.1.0
 - [`games/gmod/`](games/gmod/README.md) is a Lua addon inside the Garry's Mod dedicated server (Linux or Windows), with the GWSockets module holding the Takaro connection and enginespew reading the server console. No sidecar, players install nothing.
 - [`games/vrising/`](games/vrising/README.md) is a BepInEx 6 IL2CPP plugin in the V Rising dedicated server (tested on the Windows server under Wine on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 - [`games/arma3/`](games/arma3/README.md) is a server mod (`@takaro`, loaded with `-serverMod=`): a small SQF addon plus a native extension for Linux and Windows that holds the Takaro WebSocket inside the server process. No sidecar, no BattlEye RCon, players install nothing.
+- [`games/counter-strike2/`](games/counter-strike2/README.md) is a CounterStrikeSharp plugin inside the CS2 dedicated server (tested on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 
 ## Documentation
 

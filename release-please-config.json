@@ -304,6 +304,17 @@
       "release-type": "simple",
       "component": "arma3",
       "changelog-path": "CHANGELOG.md"
+    },
+    "games/counter-strike2": {
+      "release-type": "simple",
+      "component": "counter-strike2",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/Takaro.Cs2.Plugin/TakaroCs2Plugin.cs"
+        }
+      ]
     }
   }
 }

@@ -34,6 +34,7 @@ TARGETED_BASELINE = (
     "ark-ascended",
     "arma3",
     "conan-exiles",
+    "counter-strike2",
     "dayz",
     "dragonwilds",
     "dune",
@@ -582,11 +583,13 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # server covers live tests meanwhile, and the same holds for Garry's Mod, whose 32-bit srcds needs
     # i386 libraries like TF2's. Steam ships the V Rising server for Windows only, so its rig is a local Wine
     # server. The Arma 3 server depots need a Steam account that owns the game, which no unattended rig
-    # has. Keep those gaps visible
+    # has. CS2's Linux server runs from a local SteamCMD install with Metamod and CounterStrikeSharp,
+    # which no catalog input pins as a rig image yet. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
         "arma3",
+        "counter-strike2",
         "enshrouded",
         "gmod",
         "hytale",

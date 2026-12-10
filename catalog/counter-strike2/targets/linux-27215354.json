@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-27215354",
+  "game": "counter-strike2",
+  "platform": "linux",
+  "revision": "27215354",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-10",
+    "evidence": [
+      "Steam app info on 2026-12-10 recorded public build 27215354 (built 2026-12-07) and the listed depot manifests",
+      "CounterStrikeSharp v1.0.381 and Metamod:Source 2.0.0.1494 were the current upstream releases on 2026-12-10",
+      "SteamCMD validation on 2026-12-10 completed with StateFlags 4 and installed buildid 27215354"
+    ],
+    "notes": "Candidate until build 27215354 gameplay, map and integration checks pass."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 730,
+      "branch": "public",
+      "buildid": 27215354,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "731": {
+          "manifest": "479587851880684681",
+          "size": 8
+        },
+        "2347770": {
+          "manifest": "5999080774450858427",
+          "size": 67976726297
+        },
+        "2347773": {
+          "manifest": "3928186611856118819",
+          "size": 1952944166
+        },
+        "2347774": {
+          "manifest": "6845003340509320862",
+          "size": 1142065743
+        }
+      },
+      "files": {
+        "game/csgo/gameinfo.gi": {
+          "sha256": "02e72922d01d0af34eed62a32c98c4e1ab9a7af5fe1a59f4d2d562fbbe449485",
+          "size": 26580
+        }
+      },
+      "credentials": null
+    },
+    "metamod": {
+      "kind": "http-file",
+      "source": "metamod",
+      "hashOrigin": "upstream",
+      "path": "/alliedmodders/metamod-source/releases/download/2.0.0.1494/mmsource-2.0.0-git1494-linux.tar.gz",
+      "sha256": "5f9bd83abd8a3188e048c1c6ff6c4e8fee50ec2e982f6dd277262c3e8c5b7881",
+      "size": 20532187,
+      "installPath": "deps/mmsource-2.0.0-git1494-linux.tar.gz"
+    },
+    "counterstrikesharp": {
+      "kind": "http-file",
+      "source": "counterstrikesharp",
+      "hashOrigin": "upstream",
+      "path": "/roflmuffin/CounterStrikeSharp/releases/download/v1.0.381/counterstrikesharp-with-runtime-linux-1.0.381.zip",
+      "sha256": "3de07c58ebc152dc4121e45c6cd58622566df2146ae6ccf134f6b44aa339782a",
+      "size": 52637880,
+      "installPath": "deps/counterstrikesharp-with-runtime-linux-1.0.381.zip"
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mcr.microsoft.com/dotnet/sdk",
+      "tag": "10.0",
+      "digest": "sha256:0d99ebf1ccad15037b5c98c9fe8979d6b8dbac23812feae2277a0b277b5c5ffa"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/counter-strike2/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "mcr.microsoft.com/dotnet/sdk",
+      "tag": "10.0",
+      "digest": "sha256:0d99ebf1ccad15037b5c98c9fe8979d6b8dbac23812feae2277a0b277b5c5ffa"
+    },
+    "deps": {
+      "CounterStrikeSharp.API": {
+        "coordinate": "nuget:CounterStrikeSharp.API:1.0.381",
+        "sha256": "f8105840f6307601ba949229212f67d5d8fa1beedc764ef7720cb28d6a6f90f7",
+        "resolvedCoordinate": "https://api.nuget.org/v3-flatcontainer/counterstrikesharp.api/1.0.381/counterstrikesharp.api.1.0.381.nupkg"
+      },
+      "StbImageSharp": {
+        "coordinate": "nuget:StbImageSharp:2.30.16",
+        "sha256": "7bc69c8fe8a2c764d07de320aa2009bb15603928ae004cde45686c0106ca849b",
+        "resolvedCoordinate": "https://api.nuget.org/v3-flatcontainer/stbimagesharp/2.30.16/stbimagesharp.2.30.16.nupkg"
+      },
+      "StbImageWriteSharp": {
+        "coordinate": "nuget:StbImageWriteSharp:1.16.7",
+        "sha256": "13d0103bab5c5e7783a38af0712696fdc361a850eff3cd68ef8c2a0767d31b46",
+        "resolvedCoordinate": "https://api.nuget.org/v3-flatcontainer/stbimagewritesharp/1.16.7/stbimagewritesharp.1.16.7.nupkg"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "plugin",
+      "artifact": "takaro-counter-strike2-linux-27215354-{version}.zip",
+      "installDir": "game/csgo/addons/counterstrikesharp/plugins"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "game/csgo/addons/counterstrikesharp/configs/plugins/TakaroCs2/TakaroCs2.json",
+    "game/csgo/addons/counterstrikesharp/data/TakaroCs2/bans.json",
+    "game/csgo/addons/counterstrikesharp/data/TakaroCs2/players.json",
+    "game/csgo/cfg/",
+    "game/csgo/addons/counterstrikesharp/data/TakaroCs2/maps/"
+  ],
+  "notes": "Map support reads game-owned raster and entity assets prepared locally; never bundle Valve assets. The release claims contract verification (unit tests and the reproducible package); gameplay is proven with a real server and client."
+}
