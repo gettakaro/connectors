@@ -32,6 +32,14 @@ class SourceRegressionTests(unittest.TestCase):
         self.assertIn("blocked,", capture)
         self.assertNotIn('Replace("EOS_", "")', capture)
 
+    def test_position_batches_are_serialised_on_the_sender_thread(self):
+        transport = self.source("src/WebSocket/WebSocketTransport.cs")
+        send = transport.split("public void SendPosition(", 1)[1].split("public int ProtocolVersion", 1)[0]
+        self.assertIn("Message = message,", send)
+        self.assertNotIn("SerializeObject", send)
+        buffer = transport.split("private void Buffer(", 1)[1].split("_ledger.Enqueue(", 1)[0]
+        self.assertIn("JsonConvert.SerializeObject(entry.Message)", buffer)
+
     def test_transport_drives_the_session_state_machine(self):
         transport = self.source("src/WebSocket/WebSocketTransport.cs")
         poll = transport.split("private void DrainOutbound()", 1)[1].split("private void Buffer(", 1)[0]

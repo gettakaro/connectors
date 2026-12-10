@@ -53,6 +53,9 @@ namespace Takaro.Services
             public long Generation;
             public long CreatedAtTicks;
 
+            /// <summary>A position batch not yet serialised; the sender thread turns it into Json so the game thread never pays for it.</summary>
+            public object Message;
+
             /// <summary>Position in the event stream; 0 for frames that are not events and for events not yet picked to be written.</summary>
             public long Seq;
         }

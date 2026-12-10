@@ -234,7 +234,7 @@ namespace Takaro.WebSocket
             _outbound.Add(
                 new OutboundLedger.Entry
                 {
-                    Json = Newtonsoft.Json.JsonConvert.SerializeObject(message),
+                    Message = message,
                     Replayable = true,
                     IsPosition = true,
                     Generation = _session.Generation,
@@ -315,6 +315,12 @@ namespace Takaro.WebSocket
                 )
             )
                 return;
+
+            if (entry.Json == null && entry.Message != null)
+            {
+                entry.Json = Newtonsoft.Json.JsonConvert.SerializeObject(entry.Message);
+                entry.Message = null;
+            }
 
             if (
                 _ledger.Enqueue(
