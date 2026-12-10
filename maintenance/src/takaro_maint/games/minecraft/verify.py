@@ -408,4 +408,5 @@ HOOKS = GameHooks(
     negative=negative,
     run_hosted=run_hosted,
     scan_runtime_identity=scan_runtime_identity,
+    manual_coverage=gameplay.MANUAL_COVERAGE,
 )

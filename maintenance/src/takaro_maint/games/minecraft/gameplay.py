@@ -55,7 +55,9 @@ MANUAL_COVERAGE = (
 GAME_PORT = 25565
 PROXY_PORT = 25568
 SPAWN_BUDGET = 120.0
-PROXY_BUDGET = 90.0
+# ViaProxy loads every protocol mapping before it binds: about 10 s on an idle runner,
+# minutes on a loaded host. A proxy that is ready ends the wait at once.
+PROXY_BUDGET = 240.0
 EVENT_BUDGET = 30.0
 QUIT_BUDGET = 30.0
 GIVE_ITEM = ("minecraft:diamond", "diamond", 3)
