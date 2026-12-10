@@ -28,6 +28,13 @@
       "required": true
     },
     {
+      "pattern": "takaro-minecraft-mod-fabric-26.4-*.jar",
+      "label": "Fabric 26.4",
+      "requires": "Minecraft 26.4 · Java 25 · Fabric API · Fabric Loader 0.20.1+",
+      "hint": "Copy into <server>/mods/, alongside the Fabric API jar.",
+      "required": true
+    },
+    {
       "pattern": "takaro-minecraft-mod-paper-1.21.11-*.jar",
       "label": "Paper",
       "requires": "Minecraft 1.21.11 · Java 21",

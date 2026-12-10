@@ -445,6 +445,18 @@ class ActionRoutingTest {
                 .getAsJsonObject("payload").get("gameId").getAsString());
     }
 
+    @Test
+    void requestIsAnsweredWhenTheServerRefusesTheTask() {
+        adapter.schedulerFailure = new IllegalStateException("Plugin attempted to register task while disabled");
+        sendRequest("getPlayers", "stopping", "{}");
+        waitForResponse();
+
+        assertEquals(1, sentMessages.size());
+        JsonObject response = parseResponse(sentMessages.get(0));
+        assertEquals("stopping", response.get("requestId").getAsString());
+        assertTrue(response.get("error").getAsString().contains("while disabled"));
+    }
+
     private void waitForResponse() {
         // runOnMainThread executes synchronously in tests, but whenCompleteAsync
         // runs on ForkJoinPool. Give it a moment.
@@ -459,6 +471,7 @@ class ActionRoutingTest {
 
     private static class RecordingAdapter implements GameAdapter {
         PlayerInfo knownPlayer = null;
+        RuntimeException schedulerFailure = null;
         String lastCommand = null;
         String lastMessage = null;
         ChatLine lastLine = null;
@@ -478,7 +491,11 @@ class ActionRoutingTest {
         @Override public void logInfo(String msg) {}
         @Override public void logWarning(String msg) {}
         @Override public void logDebug(String msg) {}
-        @Override public void runOnMainThread(Runnable task) { task.run(); }
+        @Override
+        public void runOnMainThread(Runnable task) {
+            if (schedulerFailure != null) throw schedulerFailure;
+            task.run();
+        }
         @Override public void setEventEmitter(EventEmitter emitter) {}
 
         @Override
