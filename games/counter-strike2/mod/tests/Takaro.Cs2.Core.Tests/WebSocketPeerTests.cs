@@ -151,6 +151,41 @@ public sealed class WebSocketPeerTests
     }
 
     [TestMethod]
+    public async Task ASilentConnectionIsPingedAndThenReplaced()
+    {
+        var (listener, port) = Listen();
+        using var _ = listener;
+        using var runner = new TakaroWebSocketRunner(new ConnectorConfig { TakaroWsUrl = $"ws://127.0.0.1:{port}/", IdentityToken = "test-identity" }, new PeerAdapter(), idleTimeout: TimeSpan.FromMilliseconds(800));
+        await runner.StartAsync();
+        using var first = await Accept(listener);
+        await Receive(first);
+        await Send(first, Identified);
+        // The peer stays silent: the connector asks for a pong first, then gives the link up and reconnects.
+        Assert.AreEqual("ping", Type(await Receive(first)));
+        using var second = await Accept(listener);
+        Assert.AreEqual("identify", Type(await Receive(second)));
+    }
+
+    [TestMethod]
+    public async Task AnsweredPingsKeepAQuietConnection()
+    {
+        var (listener, port) = Listen();
+        using var _ = listener;
+        using var runner = new TakaroWebSocketRunner(new ConnectorConfig { TakaroWsUrl = $"ws://127.0.0.1:{port}/", IdentityToken = "test-identity" }, new PeerAdapter(), idleTimeout: TimeSpan.FromMilliseconds(800));
+        await runner.StartAsync();
+        using var first = await Accept(listener);
+        await Receive(first);
+        await Send(first, Identified);
+        var nextConnection = listener.GetContextAsync();
+        for (var round = 0; round < 6; round++)
+        {
+            Assert.AreEqual("ping", Type(await Receive(first)));
+            await Send(first, """{"type":"pong"}""");
+        }
+        Assert.IsFalse(nextConnection.IsCompleted, "a link that answers pings must not be replaced");
+    }
+
+    [TestMethod]
     public async Task AStalledRequestIsAnsweredWithAnError()
     {
         var (listener, port) = Listen();

@@ -25,6 +25,8 @@ public sealed class TakaroWebSocketRunner : IDisposable
     private DateTimeOffset? unackedSince;
     private readonly TimeSpan ackTimeout;
     private readonly TimeSpan requestTimeout;
+    private readonly TimeSpan idleTimeout;
+    private long lastInboundTicks;
     private readonly SemaphoreSlim manifestLock = new(1, 1);
     private string identifiedManifest = "[]";
     private volatile bool identified;
@@ -32,9 +34,12 @@ public sealed class TakaroWebSocketRunner : IDisposable
     private Task? runLoop;
 
     public TakaroWebSocketRunner(ConnectorConfig config, ICs2TakaroAdapter adapter, Action<string>? log = null,
-        TimeSpan? ackTimeout = null, TimeSpan? requestTimeout = null)
+        TimeSpan? ackTimeout = null, TimeSpan? requestTimeout = null, TimeSpan? idleTimeout = null)
     {
         this.ackTimeout = ackTimeout ?? TimeSpan.FromSeconds(30);
+        // Takaro polls getPlayers about every 30 seconds and answers our ping with a pong, so a
+        // connection with no frame for this long is dead even when the socket still says Open.
+        this.idleTimeout = idleTimeout ?? TimeSpan.FromSeconds(90);
         // Below Takaro's 10 second request timeout, so a stalled game thread cannot block pings for long.
         this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(9);
         this.config = config;
@@ -104,6 +109,7 @@ public sealed class TakaroWebSocketRunner : IDisposable
                 identified = false;
                 lock (eventGate) unackedSince = null;
                 await client.ConnectAsync(new Uri(config.TakaroWsUrl), cancellationToken);
+                Interlocked.Exchange(ref lastInboundTicks, Environment.TickCount64);
                 var capabilities = adapter.GetCapabilities();
                 identifiedManifest = JsonSerializer.Serialize(capabilities, TakaroProtocol.JsonOptions);
                 await SendAsync(client, TakaroProtocol.CreateIdentify(config, capabilities), cancellationToken);
@@ -150,6 +156,7 @@ public sealed class TakaroWebSocketRunner : IDisposable
             {
                 return wasIdentified;
             }
+            Interlocked.Exchange(ref lastInboundTicks, Environment.TickCount64);
 
             string? type;
             try
@@ -357,12 +364,30 @@ public sealed class TakaroWebSocketRunner : IDisposable
     // Replay only happens after identify, so an open socket that stopped acknowledging must be dropped.
     private async Task WatchAcknowledgementsAsync(ClientWebSocket activeSocket, CancellationToken cancellationToken)
     {
-        var interval = ackTimeout / 4;
+        var interval = TimeSpan.FromTicks(Math.Min(ackTimeout.Ticks, idleTimeout.Ticks) / 4);
         try
         {
             while (!cancellationToken.IsCancellationRequested)
             {
                 await Task.Delay(interval, cancellationToken);
+                var idleMs = Environment.TickCount64 - Interlocked.Read(ref lastInboundTicks);
+                if (idleMs >= idleTimeout.TotalMilliseconds)
+                {
+                    log("Takaro CS2 received nothing from Takaro in time; reconnecting.");
+                    activeSocket.Abort();
+                    return;
+                }
+                // Half the idle window without a frame: ask Takaro for a pong so a quiet but live link is not dropped.
+                if (idleMs >= idleTimeout.TotalMilliseconds / 2)
+                {
+                    try { await SendAsync(activeSocket, """{"type":"ping"}""", cancellationToken); }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        log($"Takaro CS2 ping failed; reconnecting: {ex.Message}");
+                        activeSocket.Abort();
+                        return;
+                    }
+                }
                 DateTimeOffset? since;
                 lock (eventGate) since = unackedSince;
                 if (since is null || DateTimeOffset.UtcNow - since < ackTimeout) continue;
