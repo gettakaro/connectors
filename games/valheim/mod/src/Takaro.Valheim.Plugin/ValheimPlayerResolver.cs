@@ -18,9 +18,12 @@ public sealed class ValheimPlayerResolver
 
     public bool TryGetKnownName(string gameId, out string name) => knownNames.TryGet(gameId, out name);
 
+    public static string GameIdOf(ZNet.PlayerInfo player) =>
+        FirstNonEmpty(player.m_userInfo.m_id.ToString(), player.m_characterID.ToString());
+
     public TakaroPlayer ToTakaroPlayer(ZNet.PlayerInfo player)
     {
-        var playerId = FirstNonEmpty(player.m_userInfo.m_id.ToString(), player.m_characterID.ToString());
+        var playerId = GameIdOf(player);
         var takaroPlayer = PlayerMapper.ToTakaroPlayer(new ValheimPlayer(
             FirstNonEmpty(player.m_name, player.m_userInfo.m_serverAssignedDisplayName, player.m_userInfo.m_displayName, playerId),
             playerId,
