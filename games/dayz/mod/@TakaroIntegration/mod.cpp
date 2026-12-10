@@ -1,12 +1,12 @@
 name = "Takaro Integration (Server)";
 picture = "TakaroIntegration\\gui\\icon.paa";
-actionName = "GitHub";
-action = "https://github.com/mad-001/DayZ-Takaro-Integration";
+actionName = "Takaro";
+action = "https://github.com/gettakaro/connectors/tree/main/games/dayz";
 description = "Server-side bridge that connects a DayZ server to the Takaro game-server-management platform. Loaded with -serverMod=, so clients do not need to download it to join.";
 hideName = 0;
 hidePicture = 0;
 overview = "Server-side Takaro bridge for DayZ. Emits player connect/disconnect, chat, and death events to Takaro, and accepts inbound commands (kick, ban, message, teleport, give item) over Takaro's HTTP API. Compatible with Community Framework, VPPAdminTools, and DayZ Expansion.";
-author = "mad-001";
+author = "Takaro";
 authorID = "0";
 tooltipOwned = "Takaro Integration enabled.";
 type = "mod";

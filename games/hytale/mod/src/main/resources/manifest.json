@@ -5,12 +5,8 @@
   "Description": "Connects a Hytale server to Takaro for game server management",
   "Authors": [
     {
-      "Name": "mad-001",
-      "Url": "https://github.com/mad-001"
-    },
-    {
       "Name": "Takaro",
-      "Url": "https://github.com/gettakaro"
+      "Url": "https://takaro.io"
     }
   ],
   "Website": "https://github.com/gettakaro/connectors/tree/main/games/hytale",

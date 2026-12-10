@@ -109,9 +109,9 @@ ALLOWLIST: tuple[Allow, ...] = (
         "VEIN has discovery only; exact targets and rig migration remain a milestone-2 follow-up (D2)",
     ),
     Allow(
-        "dev-servers/compose/{dayz,dragonwilds,vein,palworld}.yml",
+        "dev-servers/compose/{dayz,dragonwilds,vein}.yml",
         r".",
-        "rig without exact catalog targets (DayZ, Palworld, Dragonwilds, VEIN); not a maintained target",
+        "rig without exact catalog targets (DayZ, Dragonwilds, VEIN); not a maintained target",
     ),
     Allow(
         "dev-servers/images/{dayz,vein}/**",

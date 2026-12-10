@@ -6,10 +6,10 @@ sidecar.
 
 ## Origin and licence
 
-The plugin was written by [mad-001](https://github.com/mad-001) as
-[Hytale-Takaro-Integration](https://github.com/mad-001/Hytale-Takaro-Integration) and is MIT
-licensed ([LICENSE](LICENSE), copyright line kept as published). It was imported unchanged from
-commit `ba872f1` of that repository; every change since is a separate commit here. Not imported:
+The plugin is based on MIT-licensed code by mad-001
+([Hytale-Takaro-Integration](https://github.com/mad-001/Hytale-Takaro-Integration)); the
+copyright and permission notice in [LICENSE](LICENSE) is kept as published and ships in every release.
+It was imported unchanged from commit `ba872f1` of that project; every change since is a separate commit here. Not imported:
 the template example plugin, the separate HytaleCharts plugin, the legacy root plugin and a bundled
 `ue4ss.zip`. The HytaleCharts heartbeat and promo messages were removed from the plugin: it sends
 player data to Takaro only. Bundled libraries and their licences are listed in

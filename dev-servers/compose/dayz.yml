@@ -17,7 +17,7 @@ services:
       - NET_ADMIN
     ports:
       - "2302-2306:2302-2306/udp"
-      # Host 27116, not 27016: palworld already publishes 27016/udp. The container
+      # Host 27116, not 27016, to keep 27016/udp free for other rigs. The container
       # (and therefore serverDZ.cfg steamQueryPort) keeps DayZ's default 27016.
       - "27116:27016/udp"
       # BattlEye RCON: a second, game-side oracle. Loopback-only, never exposed.

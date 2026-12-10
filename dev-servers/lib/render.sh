@@ -33,16 +33,6 @@ ds_render_config() {
         conan-exiles)
             ds_info "conan-exiles has no rendered config: the native connector reads takaro.json (games/conan-exiles/INSTALL.md)"
             ;;
-        palworld)
-            export SERVER_NAME="${PALWORLD_SERVER_NAME:-Takaro Dev Palworld}"
-            export ADMIN_PASSWORD="${ADMIN_PASSWORD:?set ADMIN_PASSWORD in dev-servers/.env}"
-            mkdir -p "${data}/bridge"
-            # This path is a bind-mounted FILE; Docker would silently create a
-            # directory in its place if it did not already exist.
-            ds_render "${DS_TEMPLATES}/palworld/TakaroConfig.txt" \
-                "${data}/bridge/TakaroConfig.txt"
-            ds_ok "${data}/bridge/TakaroConfig.txt"
-            ;;
         terraria)
             ds_render_terraria_rest "$data"
             ;;
