@@ -10,6 +10,7 @@
 #include "starrupture_combat_events.h"
 #include "starrupture_moderation.h"
 #include "starrupture_sdk_bridge.h"
+#include "trampoline_window_guard.h"
 
 static IPluginSelf* g_self = nullptr;
 
@@ -232,6 +233,31 @@ ModLoaderLifecycleHost g_lifecycleHost;
 TakaroPluginLifecycle g_lifecycle;
 }
 
+namespace
+{
+void LogTrampolineWindowGuard()
+{
+    const auto& report = TakaroTrampolineWindow::LastReport();
+    if (!report.ran)
+    {
+        return;
+    }
+    TAKARO_LOG_INFO("Hook trampoline window below the game exe reserved: %u region(s), %llu MiB, %s.",
+        report.reservedRegions, static_cast<unsigned long long>(report.reservedBytes >> 20),
+        report.windowCovered ? "window covered" : "window NOT fully covered");
+    if (report.failedReservations != 0 || !report.windowCovered)
+    {
+        TAKARO_LOG_WARN("%u reservation(s) below the game exe failed; a ModLoader hook placed there may crash the server.",
+            report.failedReservations);
+    }
+    if (report.executableAllocationsInWindow != 0)
+    {
+        TAKARO_LOG_WARN("%u executable allocation(s) were already below the game exe before this plugin loaded; "
+            "an early ModLoader hook trampoline may sit out of range.", report.executableAllocationsInWindow);
+    }
+}
+} // namespace
+
 extern "C" {
 
 __declspec(dllexport) PluginInfo* GetPluginInfo()
@@ -243,6 +269,7 @@ __declspec(dllexport) bool PluginInit(IPluginSelf* self)
 {
     g_self = self;
     TakaroConfig::Initialize(self);
+    LogTrampolineWindowGuard();
     if (!TakaroConfig::IsEnabled())
     {
         TAKARO_LOG_WARN("TakaroStarRupture is disabled in config.");

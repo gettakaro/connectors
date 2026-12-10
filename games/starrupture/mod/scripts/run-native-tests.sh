@@ -110,3 +110,10 @@ mkdir -p "$build_root"
   -o "$build_root/takaro_protocol_test"
 
 "$build_root/takaro_protocol_test"
+
+"${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror \
+  -I"$plugin_root/src" \
+  "$plugin_root/src/trampoline_window_guard.cpp" \
+  "$plugin_root/tests/trampoline_window_guard_test.cpp" \
+  -o "$build_root/trampoline_window_guard_test"
+"$build_root/trampoline_window_guard_test"
