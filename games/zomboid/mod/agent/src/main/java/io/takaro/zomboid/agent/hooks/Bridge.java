@@ -73,8 +73,8 @@ public final class Bridge {
     private static volatile boolean debugCatalog;
 
     private static volatile long lastReconcileMs;
-    private static final PositionPublisher positionPublisher = new PositionPublisher(
-            Pz::getPlayers, Pz::getPlayerLocation, System::nanoTime);
+    // Created on the first tick: binding Pz here would load game classes in premain.
+    private static PositionPublisher positionPublisher;
 
     private Bridge() {
     }
@@ -155,7 +155,11 @@ public final class Bridge {
 
     private static void capturePositions() {
         EventEmitter e = emitter;
-        if (e != null) positionPublisher.tick(e);
+        if (e == null) return;
+        if (positionPublisher == null) {
+            positionPublisher = new PositionPublisher(Pz::getPlayers, Pz::getPlayerLocation, System::nanoTime);
+        }
+        positionPublisher.tick(e);
     }
 
     private static void startConnectorOnce() {
