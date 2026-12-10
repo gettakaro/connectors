@@ -374,6 +374,29 @@ t.test("giveItem spawns the pickup actor next to the player, by code or by displ
   t.eq(g:give_item({ gameId = G2, item = "Resin", amount = 1 }).ok, false, "offline")
 end)
 
+t.test("getPlayerInventory counts the items attached under the backpack, nested contents included", function()
+  local W = world()
+  local _, pawn = W.add_player(G1, "Alice")
+  local resin = W.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
+  local battery = W.add_item("/Game/Items/ItemTypes/Components/Battery.Battery_C", "Small Battery")
+  local function actor(cls, children)
+    return obj({ ItemComponent = cls and obj({ ItemType = cls }) or nil,
+      GetAttachedActors = function(_, arr) for i, c in ipairs(children or {}) do arr[i] = c end end })
+  end
+  local canister = actor(battery, { actor(resin), actor(resin) })
+  local backpack = actor(nil, { actor(resin), canister, actor(nil) })
+  pawn.GetBackpack = function() return backpack end
+  local g = new(W)
+  g:tick(0)
+  t.deep(g:get_player_inventory({ gameId = G1 }).value, {
+    { code = "Battery", name = "Small Battery", amount = 1 },
+    { code = "Resin", name = "Resin", amount = 3 },
+  })
+  pawn.GetBackpack = function() return nil end
+  t.eq(g:get_player_inventory({ gameId = G1 }).ok, false, "no backpack is an error, never []")
+  t.eq(g:get_player_inventory({ gameId = G2 }).ok, false)
+end)
+
 t.test("executeConsoleCommand: real output from the server's command executor; unknown verbs refused", function()
   local W = world()
   W.add_player(G1, "Alice")

@@ -35,13 +35,13 @@ t.test("identify offers protocol versions [0, 1] with the manifest: live capabil
   local id = native.frames("identify")[1].msg.payload
   t.deep(id.protocolVersions, { 0, 1 })
   local caps = names(id.capabilities)
-  for _, name in ipairs({ "players.list", "players.get", "players.location", "players.teleport",
+  for _, name in ipairs({ "players.list", "players.get", "players.location", "players.teleport", "players.inventory",
     "items.list", "items.give", "chat.send", "console.execute", "moderation.kick", "moderation.ban",
     "moderation.unban", "moderation.listBans", "server.shutdown", "events.player-connected",
     "events.player-disconnected", "events.player-death" }) do
     t.ok(caps[name], "declares " .. name)
   end
-  for _, name in ipairs({ "locations.list", "entities.list", "players.inventory", "players.progression",
+  for _, name in ipairs({ "locations.list", "entities.list", "players.progression",
     "players.characters", "map", "events.chat-message", "events.entity-killed", "events.log" }) do
     t.eq(caps[name], nil, "does not declare " .. name)
   end

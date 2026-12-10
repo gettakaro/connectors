@@ -28,8 +28,9 @@ M.actions = {
     "Every AstroPlayerController with a registry entry."),
   getPlayerLocation = rec("live-supported", "{ x, y, z } (Unreal world units, cm)",
     "The pawn's K2_GetActorLocation; an offline player answers the last position seen."),
-  getPlayerInventory = rec("unsupported", "{ error } (Takaro keeps the last inventory)",
-    "Not implemented: Astroneer's backpack is a tree of slot actors, not a list of stacks.", NO_LIVE),
+  getPlayerInventory = rec("live-supported", "IItemDTO[] { code, name, amount } (bare array)",
+    "Every item attached under the character's backpack (slots and nested contents), counted per item type; codes "
+      .. "match listItems. A failed read answers an error, never [] (Takaro would record removals)."),
   getPlayerProgression = rec("unsupported", "null",
     "Astroneer has no character levels or skills.", NO_LIVE),
   giveItem = rec("live-supported", "{ success, errorMessage? }",

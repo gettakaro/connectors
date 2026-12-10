@@ -565,10 +565,63 @@ function Game:give_item(params)
   return { ok = true, value = msg }
 end
 
+-- Everything the player carries: the actors attached (recursively) under the character's backpack, each counted by
+-- its ItemType class. Nested contents (a canister in a slot holding a resource) are included. The code matches
+-- listItems; an item type outside the catalogue still reports its class name and display name.
+M.INVENTORY_MAX_ACTORS = 400
+
+function Game:collect_items(root, out, seen)
+  local ok, attached = pcall(function()
+    local arr = {}
+    root:GetAttachedActors(arr, true)
+    return arr
+  end)
+  if not ok or type(attached) ~= "table" then return end
+  for _, a in ipairs(attached) do
+    if #seen >= M.INVENTORY_MAX_ACTORS then return end
+    local actor = type(a) == "table" and a.get and a:get() or a
+    if valid(actor) then
+      seen[#seen + 1] = actor
+      local okC, comp = pcall(function() return actor.ItemComponent end)
+      if okC and valid(comp) then
+        local okT, cls = pcall(function() return comp.ItemType end)
+        if okT and valid(cls) then out[#out + 1] = { cls = cls, actor = actor } end
+      end
+      self:collect_items(actor, out, seen)
+    end
+  end
+end
+
 function Game:get_player_inventory(params)
   local c = self:find(params.gameId)
   if not c then return { ok = false, reason = "player is offline" } end
-  return { ok = false, reason = "not_implemented" }
+  local pawn = self:pawn(c.pc)
+  if not pawn then return { ok = false, reason = "player has no character" } end
+  local okB, backpack = pcall(function() return pawn:GetBackpack() end)
+  if not okB or not valid(backpack) then return { ok = false, reason = "the character has no backpack yet" } end
+  local found = {}
+  self:collect_items(backpack, found, {})
+  local byCode, order = {}, {}
+  local cat = self.catalogs.items
+  for _, f in ipairs(found) do
+    local full = str(f.cls:GetFullName()) or ""
+    local code = M.code_of(full:match("%s(/[^%s]+)$") or full)
+    local e = byCode[code]
+    if not e then
+      local known = cat and cat.byCode and cat.byCode[code]
+      local name = known and known.name
+      if not name then
+        local okN, n = pcall(function() return str(f.cls:GetCDO().Name) end)
+        name = okN and M.usable_name(n) and util.trim(n) or code
+      end
+      e = { code = code, name = name, amount = 0 }
+      byCode[code] = e
+      order[#order + 1] = e
+    end
+    e.amount = e.amount + 1
+  end
+  table.sort(order, function(a, b) return a.code < b.code end)
+  return { ok = true, value = order }
 end
 
 function Game:list_entities() return { ok = true, value = {} } end
