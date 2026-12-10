@@ -202,7 +202,7 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
 
         var origin = ev.Userid?.PlayerPawn.Value?.AbsOrigin;
         var position = origin is null ? null : new TakaroPosition(origin.X, origin.Y, origin.Z);
-        var weapon = ev.Weapon;
+        var weapon = string.IsNullOrWhiteSpace(ev.Weapon) ? ev.Weapon : Cs2WeaponNames.Display(ev.Weapon);
         var headshot = ev.Headshot;
         // A leaving player's pawn can die just before the disconnect event, so decide one update later.
         CounterStrikeSharp.API.Server.NextWorldUpdate(() =>

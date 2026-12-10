@@ -60,7 +60,7 @@ Stop the server, replace the files in `plugins/TakaroCs2/`, and start it again. 
 
 ## What works, what doesn't
 
-Checked on CS2 build 26445667, 2026-11-06. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on CS2 build 27215354, 2026-12-10. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

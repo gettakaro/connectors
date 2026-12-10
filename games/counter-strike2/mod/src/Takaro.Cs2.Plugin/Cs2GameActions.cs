@@ -208,7 +208,7 @@ internal static class Cs2ItemCatalog
     ];
 
     public static bool Contains(string code) => All.Any(item => item.code == code);
-    public static string Name(string code) => All.FirstOrDefault(item => item.code == code).name ?? code;
+    public static string Name(string code) => Cs2WeaponNames.Display(code);
     public static string? FirearmSlot(string code) => code switch
     {
         "weapon_ak47" or "weapon_m4a1" or "weapon_awp" => "primary",
