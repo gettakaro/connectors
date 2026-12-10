@@ -4,6 +4,18 @@ All notable changes to the Takaro Project Zomboid connector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.8.1](https://github.com/gettakaro/connectors/compare/zomboid-v1.8.0...zomboid-v1.8.1) (2026-12-10)
+
+
+### Documentation
+
+* describe the test client neutrally ([#1081](https://github.com/gettakaro/connectors/issues/1081)) ([fd233c9](https://github.com/gettakaro/connectors/commit/fd233c99ad78e87b3464a3ce02e8edfaf6671e8e))
+
+
+### Continuous Integration
+
+* **zomboid:** boot the pinned server with the built agent in the release workflow's verify leg ([#603](https://github.com/gettakaro/connectors/issues/603)) ([7d0ff29](https://github.com/gettakaro/connectors/commit/7d0ff298b43be398ece1290d8396aaaa4c4499c4))
+
 ## [1.8.0](https://github.com/gettakaro/connectors/compare/zomboid-v1.7.1...zomboid-v1.8.0) (2026-11-23)
 
 
