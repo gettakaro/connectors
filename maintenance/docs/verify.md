@@ -195,7 +195,7 @@ from the start rather than being scrubbed later.
 | `checks[]` | `{id, status, durationMs, detail, log}` per row, in run order. |
 | `level`, `outcome` | As above. |
 | `logs[]` | Every retained log file with its sha256. |
-| `coverage.gameplay` | `covered - join, chat, give-item, inventory, teleport, leave by a headless mineflayer@… player (native … protocol \| logged in as … through ViaProxy …); manual: …` when every gameplay row passed, `not covered - <rows> did not pass; manual: …` when one did not, and a fixed `not covered` line for a game whose harness drives no player. |
+| `coverage.gameplay` | `covered - join, chat, give-item, inventory, teleport, leave by a headless mineflayer@… player (native … protocol \| logged in as … through ViaProxy …); manual: …` when every gameplay row passed, `not covered - <rows> did not pass; manual: …` when one did not, `not covered - every gameplay row skipped: no pinned client speaks <version>…` for a target no pinned client can join, and a fixed `not covered` line for a game whose harness drives no player. |
 | `coverage.manual` | The behaviours this game's run cannot prove and only a real client does (`GameHooks.manual_coverage`); absent when the game declares none. |
 
 A failure names its target three times over: the report path is `<out>/<target>/report.json`,
@@ -258,7 +258,11 @@ connector reported and emitted:
 | `gameplay-teleport` | After `teleportPlayer` to a point beside and above spawn, the server forces the client to that point (±0.6), and `getPlayerLocation` reports its x and z (±1, the player is falling) and a y no higher than the target. |
 | `gameplay-leave` | The player quits and exits 0; a `player-disconnected` event carries its `gameId`; `getPlayers` no longer lists it. |
 
-A player that never spawns fails `gameplay-join` and skips the rest. `--checks` can select
+A player that never spawns fails `gameplay-join` and skips the rest. A target whose protocol no
+pinned client speaks (neither Mineflayer's `nativeVersions` nor ViaProxy's `targetVersions` in
+`client.json` lists its version) starts no player: every gameplay row is skipped with that reason,
+the leg can still pass at `protocol`, and it never reaches `gameplay`. When a Mineflayer or ViaProxy
+release adds the protocol, re-pin `client.json` and the rows run. `--checks` can select
 single rows; joining runs whenever any gameplay row does.
 
 **The client.** [Mineflayer](https://github.com/PrismarineJS/mineflayer), pinned with its

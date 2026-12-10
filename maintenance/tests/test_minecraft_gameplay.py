@@ -233,13 +233,47 @@ def test_only_targets_mineflayer_cannot_speak_go_through_viaproxy(revision: str,
     assert gameplay.client_version(pinned, revision) == login
 
 
-def test_every_maintained_target_has_a_route_in(repo_root: Path) -> None:
+def test_every_maintained_target_has_a_route_in_or_a_stated_reason(repo_root: Path) -> None:
     pinned = gameplay.pins()
     for path in sorted((repo_root / "catalog/minecraft/targets").glob("*.json")):
         record = json.loads(path.read_text())
         if record["support"]["status"] == "retired":
             continue
+        reason = gameplay.no_route(pinned, record["revision"])
+        assert reason is None or record["revision"] in reason, record["id"]
         assert gameplay.client_version(pinned, record["revision"]), record["id"]
+
+
+@pytest.mark.parametrize(
+    ("revision", "reachable"), [("1.21.11", True), ("26.2", True), ("26.3", True), ("26.4", False)]
+)
+def test_only_a_protocol_no_pinned_client_speaks_has_no_route(revision: str, reachable: bool) -> None:
+    reason = gameplay.no_route(gameplay.pins(), revision)
+    assert (reason is None) is reachable
+    if reason:
+        assert "no pinned client speaks 26.4" in reason
+        assert "ViaProxy 3.4.14 reaches 26.2, 26.3" in reason
+
+
+def test_a_target_no_client_speaks_skips_every_row_with_the_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = GameplayRun(tmp_path, revision="26.4")
+
+    def never(*args: Any) -> None:
+        raise AssertionError("no player may start for a target no client speaks")
+
+    monkeypatch.setattr(gameplay.Gameplay, "start_player", never)
+    asyncio.run(gameplay.run_gameplay(run, SimpleNamespace(events=[], request=None)))
+    assert run.results == []
+    assert [check_id for check_id, _ in run.skips] == list(gameplay.CHECK_IDS)
+    assert all("no pinned client speaks 26.4" in reason for _, reason in run.skips)
+    rows = [{"id": check_id, "status": "skip", "detail": {"reason": reason}} for check_id, reason in run.skips]
+    ladder = [row for row in _rows() if not row["id"].startswith("gameplay-")]
+    assert report.level_for(ladder + rows, "minecraft") == "protocol"
+    assert report.outcome_for(ladder + rows) == "pass"
+    coverage = report.gameplay_coverage(rows, "minecraft")
+    assert coverage.startswith("not covered - every gameplay row skipped: no pinned client speaks 26.4")
 
 
 def test_the_client_pins_agree_with_the_lockfile() -> None:

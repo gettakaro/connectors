@@ -85,6 +85,22 @@ def needs_proxy(pinned: dict[str, Any], revision: str) -> bool:
     return revision not in pinned["mineflayer"]["nativeVersions"]
 
 
+def no_route(pinned: dict[str, Any], revision: str) -> str | None:
+    """Why no pinned client can join ``revision``, or ``None`` when one can.
+
+    A Minecraft release that neither Mineflayer nor the pinned ViaProxy speaks yet (a new
+    protocol id) has no player until upstream ships one; its rows are skipped with this
+    reason rather than failed or passed.
+    """
+    if not needs_proxy(pinned, revision) or revision in pinned["viaproxy"]["targetVersions"]:
+        return None
+    return (
+        f"no pinned client speaks {revision}: mineflayer {pinned['mineflayer']['version']} speaks "
+        f"{', '.join(pinned['mineflayer']['nativeVersions'])} and ViaProxy {pinned['viaproxy']['version']} "
+        f"reaches {', '.join(pinned['viaproxy']['targetVersions'])}; re-pin client.json once a release supports it"
+    )
+
+
 def client_version(pinned: dict[str, Any], revision: str) -> str:
     """The protocol the player logs in with: the target's own, or the proxy's client side."""
     return str(pinned["mineflayer"]["proxyClientVersion"]) if needs_proxy(pinned, revision) else revision
@@ -647,6 +663,11 @@ async def run_gameplay(run: Any, fake: Any) -> None:
         if check_id not in selected:
             run.skip(check_id, run.not_selected_reason(check_id))
     if not selected:
+        return
+    unreachable = no_route(pins(), str(run.target.record["revision"]))
+    if unreachable:
+        for check_id in selected:
+            run.skip(check_id, unreachable)
         return
     session = Gameplay(run, fake)
     try:

@@ -98,6 +98,9 @@ def gameplay_coverage(checks: list[dict[str, Any]], game: str) -> str:
     join = by_id.get("gameplay-join", {}).get("detail", {})
     manual = "; ".join(join.get("manualCoverage") or ()) or "none recorded"
     unproven = [check_id for check_id in rows if by_id.get(check_id, {}).get("status") != "pass"]
+    skipped = {by_id.get(check_id, {}).get("detail", {}).get("reason") for check_id in rows}
+    if unproven and all(by_id.get(check_id, {}).get("status") == "skip" for check_id in rows) and len(skipped) == 1:
+        return f"not covered - every gameplay row skipped: {skipped.pop()}"
     if unproven:
         return f"not covered - {', '.join(unproven)} did not pass; manual: {manual}"
     client = join.get("client") or {}
