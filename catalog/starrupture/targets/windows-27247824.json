@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-27247824",
+  "game": "starrupture",
+  "platform": "windows",
+  "revision": "27247824",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-10",
+    "evidence": [
+      "games/starrupture/README.md (What works, what doesn't)",
+      "games/starrupture/capabilities.json"
+    ],
+    "notes": "Steam pin of the public branch: app 3809400, Windows depot 3809401 manifest 1398610634256085202, build 27247824, game CL-131596 (public since 2026-12-09). ModLoader v1.28.1 supports CL-131596. The plugin declares Plugin SDK interface 75 and game build 131596, so ModLoader's layout check accepts it on this build only. It is cross-compiled with clang-cl against the pinned MSVC CRT and Windows SDK and against the Plugin SDK and the CL-131596 server Game SDK at the commits below."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 3809400,
+      "branch": "public",
+      "buildid": 27247824,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "3809401": {
+          "manifest": "1398610634256085202",
+          "size": 22280796249,
+          "files": 128
+        }
+      },
+      "files": {
+        "StarRupture/Binaries/Win64/StarRuptureServerEOS-Win64-Shipping.exe": {
+          "sha256": "b5ac14fadb2f03e26731885dbd9e9a83e7e887b44ad914f32c1a1c4f060345bb",
+          "size": 235013632
+        },
+        "StarRuptureServerEOS.exe": {
+          "sha256": "d6dc7bc4e77aa1ea7d4a59789934110eb12a13f46a6408df65134b75d1a42abd",
+          "size": 273920
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/starrupture/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "xwin": {
+        "coordinate": "Jake-Shadle:xwin:0.10.0",
+        "sha256": "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
+        "resolvedCoordinate": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+      },
+      "msvc-sysroot": {
+        "coordinate": "microsoft:msvc-crt-14.44.17.14+winsdk:10.0.26100",
+        "sha256": "694def6174b9f54faaf6a656cedb8a424b2b3fecfc2fb4e9e19d4a1bd1e47a1e"
+      },
+      "modloader": {
+        "coordinate": "AlienXAXS:StarRupture-ModLoader:v1.28.1",
+        "sha256": "025a6be2aa7b689237031e1e09d463ad95f117155dd3c02d4ee9989e80515ded",
+        "resolvedCoordinate": "https://github.com/AlienXAXS/StarRupture-ModLoader/releases/download/v1.28.1/StarRupture-ModLoader-Server-v1.28.1.zip"
+      },
+      "plugin-sdk": {
+        "coordinate": "AlienXAXS:StarRupture-Plugin-SDK:a235cf21baac50adfeb20f1f2a0785d55c508a8d",
+        "sha256": "defbe31b9ed2175c7a9dbfb9744b8cbaa2864299ebd5fabe9a2b42bb1ae009b8"
+      },
+      "game-sdk": {
+        "coordinate": "AlienXAXS:StarRupture-Game-SDK:741ab8f1c8953a464db28c7a5334df41787bde24",
+        "sha256": "fe08d2089e7df14d14c3cee81943efc65b6041576adb473dd0901c2ed7ee3202"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-starrupture-windows-27247824-{version}.zip",
+      "installDir": "StarRupture/Binaries/Win64"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "StarRupture/Saved/",
+    "DSSettings.txt",
+    "Password.json",
+    "StarRupture/Binaries/Win64/ModLoader/Plugins/config/TakaroStarRupture.ini",
+    "StarRupture/Binaries/Win64/ModLoader/Plugins/config/TakaroStarRupture.bans"
+  ],
+  "notes": "The Windows server is not run in a container anywhere in this repository: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. The plugin is cross-compiled on Linux (clang-cl and lld-link 1:19.1.7-3+b1 from the pinned Debian 13.7 image; MSVC CRT 14.44.17.14 and Windows SDK 10.0.26100 fetched by the pinned xwin and checked against a tree digest). The Plugin SDK and Game SDK are fetched at the pinned commit, checked against a tree digest of include/ and Server/, and never packaged."
+}

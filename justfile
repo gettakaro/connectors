@@ -97,6 +97,10 @@ build-release-vrising version out-dir='dist' target='windows-25169871':
 build-release-arma3 version out-dir='dist' target='linux-25600558':
     ./games/arma3/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+# Package the StarRupture release zip
+build-release-starrupture version out-dir='dist' target='windows-27247824':
+    ./games/starrupture/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # === Terraria Plugin ===
 
 # Prepare TShock reference assemblies

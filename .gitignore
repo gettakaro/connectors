@@ -83,3 +83,7 @@ games/vrising/_data/
 games/arma3/bin/
 games/arma3/_data/
 games/arma3/extension/target/
+
+# StarRupture: local build output
+games/starrupture/_data/
+games/starrupture/mod/build/
