@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "space-engineers",
+  "name": "Space Engineers",
+  "connector": "space-engineers",
+  "platforms": [
+    "windows"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "space-engineers",
+        "app": 298740,
+        "os": "windows",
+        "depots": [
+          "298741"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": [],
+        "readinessNote": "The connector is a server plugin (Takaro.SpaceEngineers.dll, a VRage.Plugins.IPlugin) loaded by the stock Space Engineers dedicated server from the <Plugins> list in SpaceEngineers-Dedicated.cfg, tested on Linux under Wine with game version 1.211.019 (Steam build 26815074). It compiles against the server's own Sandbox, SpaceEngineers and VRage assemblies, so a new build can change the game types it uses; every new build needs a contract build and a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/space-engineers"
+  },
+  "componentRoles": {
+    "mod": {
+      "description": "The release zip unpacked into a folder of the server: the Takaro plugin folder (Takaro.SpaceEngineers.dll and the config template), loaded by the dedicated server's own plugin loader once its path is listed under <Plugins> in SpaceEngineers-Dedicated.cfg. The plugin holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-space-engineers-{target}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}
