@@ -344,10 +344,9 @@ missing value is 0.
 
 ## Takaro coverage
 
-**22 of 24** capabilities (17 actions + 7 events) have prior live support, verified end to end
+**23 of 24** capabilities (17 actions + 7 events) are live-supported, verified end to end
 through the Takaro API against a real dedicated server with a live client (game build
-42.20.4 b0bbce05d5). The new `events.player-positions` is unit-tested but awaits a live
-check. `listLocations` is `partial`: Build 42 exposes no named-location registry,
+42.20.4 b0bbce05d5; `events.player-positions` on 42.22.2). `listLocations` is `partial`: Build 42 exposes no named-location registry,
 so the connector reads `SafeHouse.safehouseList` reflectively and returns `[]` until players
 claim safehouses. The capability registry records the supported protocol surface.
 

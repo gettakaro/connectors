@@ -71,7 +71,7 @@ Checked on Project Zomboid 42.22.2 (3d39148846), 2026-11-11. ✅ works, ⚠️ w
 | Connection | ✅ | |
 | Player list | ✅ | Steam id, IP and ping. |
 | Player location | ✅ | |
-| Teleport | ⚠️ | Protocol v1 now pushes live positions with a 3-second minimum after the previous receipt ACK; the new timing still needs a live check. |
+| Teleport | ✅ | With protocol v1 Takaro shows the new position within a few seconds. |
 | Player inventory | ✅ | |
 | Player levels and skills | ✅ | Every skill as its own track with level, experience and progress. Project Zomboid has no overall character level. |
 | Characters | ✅ | Each survivor is its own character. A death ends it; the next survivor starts fresh. |
@@ -90,7 +90,7 @@ Checked on Project Zomboid 42.22.2 (3d39148846), 2026-11-11. ✅ works, ⚠️ w
 | Shut down the server | ✅ | Saves and quits; the game can take about two minutes to exit. |
 | Player joined / left | ✅ | |
 | Chat messages | ✅ | |
-| Player positions | ⚠️ | Protocol v1 batches live positions with a 3-second minimum after the previous receipt ACK; pending live verification. |
+| Player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. Tested on Linux. |
 | Player death | ✅ | |
 | Entity killed | ✅ | Zombie kills with the weapon. |
 | Server log lines | ⚠️ | Off by default (`logEvents=true`). |
