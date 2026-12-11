@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/gettakaro/connectors/compare/7d2d-v0.11.1...7d2d-v0.12.0) (2026-12-11)
+
+
+### Features
+
+* **7d2d:** push live player positions ([#933](https://github.com/gettakaro/connectors/issues/933)) ([51361d1](https://github.com/gettakaro/connectors/commit/51361d12a86c63cb9fa10cebe18b2af4a42c2aff))
+* **7d2d:** support V 3.5.0 b16 (Steam build 27247313) ([#1126](https://github.com/gettakaro/connectors/issues/1126)) ([15a2fef](https://github.com/gettakaro/connectors/commit/15a2fefe9dc16619a2ec76433abdc16c35bd81c5))
+
+
+### Continuous Integration
+
+* **7d2d:** boot every target's exact server with the built mod in the release workflow's verify leg ([#606](https://github.com/gettakaro/connectors/issues/606)) ([7a90bde](https://github.com/gettakaro/connectors/commit/7a90bdea43cc6fe8102df300be3e1be1a6334943))
+
 ## [0.11.1](https://github.com/gettakaro/connectors/compare/7d2d-v0.11.0...7d2d-v0.11.1) (2026-11-26)
 
 
