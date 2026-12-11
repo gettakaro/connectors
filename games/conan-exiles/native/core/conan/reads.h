@@ -143,6 +143,7 @@ private:
     std::string lastHealth_;
     std::string lastStatus_;  // warm-up thread only
 
+    uint64_t lastSlowPositionMs_ = 0;
     Check pingCheck_ = Check::Pending, locationCheck_ = Check::Pending, statsCheck_ = Check::Pending,
           textCheck_ = Check::Pending;
     bool textRebuilt_ = false;

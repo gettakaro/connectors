@@ -7,6 +7,8 @@
 namespace takaro {
 
 constexpr int64_t kPositionIntervalMs = 3000;
+// Sampling faster than the send cadence keeps each pushed snapshot at most this old.
+constexpr int64_t kPositionSampleMs = 1000;
 
 // Receipt-based pacing prevents writes delayed by the socket from arriving in a burst.
 class PositionPacer {

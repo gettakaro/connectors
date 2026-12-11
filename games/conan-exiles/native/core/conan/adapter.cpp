@@ -108,7 +108,7 @@ Adapter::Adapter(AdapterOptions o) : o_(std::move(o)) {
         positionWorker_ = std::thread([this] {
             std::unique_lock<std::mutex> lock(positionMu_);
             while (!positionStopping_) {
-                if (positionCv_.wait_for(lock, std::chrono::milliseconds(takaro::kPositionIntervalMs),
+                if (positionCv_.wait_for(lock, std::chrono::milliseconds(takaro::kPositionSampleMs),
                                          [this] { return positionStopping_.load(); }))
                     break;
                 lock.unlock();

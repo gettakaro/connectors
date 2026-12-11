@@ -1,7 +1,7 @@
 # Conan Exiles connector implementation status
 
 The native connector implements protocol v1 `events.player-positions` with a declared
-3-second minimum interval. Its worker samples every 3 seconds and emits a batch only
+3-second minimum interval. Its worker samples every second, off the game thread, and emits a batch only
 when every online player's location can be read. Position batches use a separate,
 connection-scoped stream and never enter the durable gameplay outbox. Only one batch
 can be in flight; the next waits until three seconds after Takaro acknowledges receipt.

@@ -8,6 +8,7 @@
 #include "conan/text.h"
 #include "gamethread.h"
 #include "takaro/json_util.h"
+#include "takaro/position_pacer.h"
 #include "takaro/protocol.h"
 #include "ue/ue.h"
 
@@ -704,6 +705,12 @@ bool ReadService::ResolveCharacter(PlayerRecord& p, uint64_t now) {
 
 bool ReadService::PositionSnapshot(JsonValue& positions) {
     std::lock_guard<std::mutex> g(mu_);
+    if (pingCheck_ == Check::Failed || locationCheck_ == Check::Failed) {
+        // The fallback reads run on the game thread: keep them to the push cadence, not the sample rate.
+        const uint64_t now = NowMs();
+        if (lastSlowPositionMs_ && now - lastSlowPositionMs_ < (uint64_t)takaro::kPositionIntervalMs) return false;
+        lastSlowPositionMs_ = now;
+    }
     std::vector<PlayerRecord> players;
     std::string error;
     if (!Snapshot(players, error) || players.size() > 1000) return false;
