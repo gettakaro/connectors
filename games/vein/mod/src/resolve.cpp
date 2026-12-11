@@ -1204,6 +1204,9 @@ bool Check(const void* addr, size_t len, bool needWrite) {
     if (!addr || !len) return false;
     uintptr_t a = (uintptr_t)addr;
     if (a + len < a) return false;
+    // No x86-64 Linux process can map below mmap_min_addr or at 2^56 and above (even with 5-level
+    // paging), so a garbage pointer there must not cost a /proc/self/maps re-read.
+    if (a < 0x10000 || a + len > (uintptr_t(1) << 56)) return false;
     if (SnapshotHas(a, len, needWrite)) return true;  // lock-free fast path (the overwhelming case)
     Guard g(g_mapsLock);
     for (int attempt = 0; attempt < 2; attempt++) {
