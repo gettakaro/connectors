@@ -565,7 +565,7 @@ t.test("console verbs: say/broadcast, players, save; anything else is refused", 
   t.eq(g:execute_command({ command = "broadcast" }).ok, false)
   t.eq(g:execute_command({ command = "players" }).value, "Bob (steam:" .. STEAM .. ")")
   t.eq(g:execute_command({ command = "save" }).value, "world saved")
-  t.deep(last(w, "save"), { "save", 1 })
+  t.deep(last(w, "save"), { "save", 0 })
   t.ok(g:execute_command({ command = "kill everyone" }).reason:find("unsupported", 1, true))
 end)
 

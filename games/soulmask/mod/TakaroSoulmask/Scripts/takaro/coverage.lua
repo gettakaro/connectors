@@ -74,7 +74,7 @@ M.actions = {
     status = "live-supported",
     responseShape = "{ success, rawResult, errorMessage? }",
     liveVerification = M.PENDING,
-    reason = "Allowlisted connector commands only: say/broadcast <text> (system channel), players, save (console SaveWorld 1). The game's console functions print to a console connection only, so they cannot return output here.",
+    reason = "Allowlisted connector commands only: say/broadcast <text> (system channel), players, save (console SaveWorld 0). The game's console functions print to a console connection only, so they cannot return output here.",
   },
   sendMessage = {
     status = "live-supported",

@@ -855,7 +855,8 @@ function Game:execute_command(params)
   elseif verb == "save" then
     local C = self:console()
     if not C then return { ok = false, reason = "game_error: the server console object was not found" } end
-    local ok, err = pcall(function() C:SaveWorld(1) end)
+    -- SaveWorld(1) crashes this server build (null read in the game's save code, 2026-12-11); SaveWorld(0) saves.
+    local ok, err = pcall(function() C:SaveWorld(0) end)
     if not ok then return { ok = false, reason = "game_error: " .. tostring(err) } end
     return { ok = true, value = "world saved" }
   end
