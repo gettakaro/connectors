@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/gettakaro/connectors/compare/empyrion-v0.4.1...empyrion-v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **empyrion:** push live player positions ([#942](https://github.com/gettakaro/connectors/issues/942)) ([38d9ecf](https://github.com/gettakaro/connectors/commit/38d9ecf527b94ff83f37e37df6eef787c3417758))
+
 ## [0.4.1](https://github.com/gettakaro/connectors/compare/empyrion-v0.4.0...empyrion-v0.4.1) (2026-12-06)
 
 
