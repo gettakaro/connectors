@@ -4,6 +4,14 @@ All notable changes to the Takaro Project Zomboid connector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.9.0](https://github.com/gettakaro/connectors/compare/zomboid-v1.8.1...zomboid-v1.9.0) (2026-12-11)
+
+
+### Features
+
+* **zomboid:** push live player positions ([#939](https://github.com/gettakaro/connectors/issues/939)) ([2a23a9c](https://github.com/gettakaro/connectors/commit/2a23a9c6a224919b834d33f8fd495ce0e0b9b1c7))
+* **zomboid:** supply modded item icons with items.icons ([#849](https://github.com/gettakaro/connectors/issues/849)) ([2f3b534](https://github.com/gettakaro/connectors/commit/2f3b534c58e5235e087a191acfd713264629bcae))
+
 ## [1.8.1](https://github.com/gettakaro/connectors/compare/zomboid-v1.8.0...zomboid-v1.8.1) (2026-12-10)
 
 
