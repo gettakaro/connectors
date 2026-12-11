@@ -30,6 +30,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <unordered_map>
 #include <unordered_set>
 #include <cstring>
 #include <functional>
@@ -360,10 +361,37 @@ struct PlayerInfo {
 //     SteamID64 bit pattern - no virtual call and no FName stringification;
 //  3. AVeinPlayerState::GetPlayerUniqueID(), the game's own getter, last because it is the only
 //     one that runs game code.
+// Offset of the string property that holds the SteamID64, or -1. AVeinPlayerState keeps it in the
+// FString `OnlineID`. Property names match case-insensitively, so "PlayerID" finds the engine's
+// int32 APlayerState::PlayerId; reading that as an FString follows a garbage pointer, and every
+// such miss re-reads /proc/self/maps (about 3 ms) on the game thread. Only string properties count.
+int32_t SteamIdStringOffset(void* ps) {
+    void* cls = Reflect::ObjClass(ps);
+    if (!cls) return -1;
+    static Mutex lock;
+    static std::unordered_map<void*, int32_t> cache;
+    {
+        Guard g(lock);
+        auto it = cache.find(cls);
+        if (it != cache.end()) return it->second;
+    }
+    for (const char* n : {"OnlineID", "PlayerID", "PlayerUniqueID", "UniqueIDString", "SteamID"}) {
+        void* prop = nullptr;
+        for (void* c = cls; c && !prop; c = Reflect::SuperStruct(c)) prop = Reflect::FindProperty(c, n);
+        if (!prop || Reflect::PropertyTypeName(prop) != "StrProperty") continue;
+        int32_t off = Reflect::PropertyOffset(prop);
+        if (off < 0 || off >= 0x100000) continue;
+        Guard g(lock);
+        cache[cls] = off;
+        return off;
+    }
+    return -1;
+}
+
 std::string PlayerStateGameId(void* ps) {
-    // `PlayerID` is the SteamID64 as text (AVeinPlayerState::SetPlayerID(FString) @ 0x92b0e80,
-    // found by lane L2); `OnlineID` is the replicated twin (AVeinPlayerState::OnRep_OnlineID).
-    int32_t strOff = OffAny(ps, {"PlayerID", "OnlineID", "PlayerUniqueID", "UniqueIDString", "SteamID"});
+    // `OnlineID` holds the SteamID64 as text (AVeinPlayerState::OnRep_OnlineID; the setter is named
+    // SetPlayerID, found by lane L2).
+    int32_t strOff = SteamIdStringOffset(ps);
     if (strOff >= 0) {
         std::string s = NormalizeGameId(ReadFStringAt(ps, strOff));
         if (s.size() == 17) return s;
