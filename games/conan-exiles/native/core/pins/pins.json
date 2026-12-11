@@ -162,6 +162,26 @@
         "objObjects": "0xa9d06c0",
         "nameBlocks": "0xa901910"
       }
+    },
+    {
+      "platform": "linux",
+      "buildId": "d8cb326280d0c59effd76cc1f101bf847e6044f4",
+      "build": "27294868",
+      "anchors": {
+        "processEvent": "0x3eae760",
+        "objObjects": "0xc168180",
+        "nameBlocks": "0xc0b3940"
+      }
+    },
+    {
+      "platform": "windows",
+      "buildId": "91460386-b54f000",
+      "build": "27294868",
+      "anchors": {
+        "processEvent": "0x1645dd0",
+        "objObjects": "0xa86aa00",
+        "nameBlocks": "0xa79bd90"
+      }
     }
   ]
 }
