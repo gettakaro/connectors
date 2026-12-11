@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.12.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.11.0...dragonwilds-v0.12.0) (2026-12-11)
+
+
+### Features
+
+* **dragonwilds:** reconnect within 2 s after an established connection drops ([#893](https://github.com/gettakaro/connectors/issues/893)) ([c3a558f](https://github.com/gettakaro/connectors/commit/c3a558f48a7ce659818b12d78af5b59faed8af4d))
+* **dragonwilds:** support Steam build 27267061 ([#1181](https://github.com/gettakaro/connectors/issues/1181)) ([d63464e](https://github.com/gettakaro/connectors/commit/d63464ea3eb4f4e54f8e1feb3ffa448121a9fc7d))
+
+
+### Bug Fixes
+
+* **dragonwilds:** validate reflection once the engine ticks after a slow boot ([#1183](https://github.com/gettakaro/connectors/issues/1183)) ([c5a7563](https://github.com/gettakaro/connectors/commit/c5a75632c8913451a184fabc48b703656265199d))
+
 ## [0.11.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.10.0...dragonwilds-v0.11.0) (2026-12-11)
 
 
