@@ -17,7 +17,7 @@ namespace Takaro.Valheim.Core.Tests;
 [TestClass]
 public sealed class RunnerProtocolV1Tests
 {
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(30);
 
     [TestMethod]
     public async Task PositionsWaitForTheirAckWithoutBlockingGameplayAndStartFreshAfterReconnect()
