@@ -65,18 +65,18 @@ Checked on Soulmask Steam build 27311046, 2026-12-11. ✅ works, ⚠️ works wi
 | Item list | ✅ | |
 | Entity list | ✅ | Creatures and NPCs. |
 | Locations | ❌ | Soulmask has no named places. |
-| World map | ✅ | After the one-time map upload. |
+| World map | ⚠️ | Player positions only; no map picture is sent. Upload one in Takaro if you want a background. |
 | Send a message | ✅ | To everyone or one player, as a system chat line. |
 | Console commands | ⚠️ | Only the connector's commands: say, broadcast, players, save. `save` needs the server started with `-EchoPort=<port>` (the default start script sets it). |
-| Kick | ✅ | |
-| Ban and unban | ✅ | Timed and permanent, also offline. |
+| Kick | ✅ | The player can rejoin right away. |
+| Ban and unban | ✅ | Timed and permanent; a timed ban ends by itself. Unban works while the player is offline. |
 | Ban list | ⚠️ | Bans made through Takaro; bans typed in the game console are not listed. |
 | Give an item | ✅ | Up to 9999 per give; not while the player is dead. |
 | Shop | ✅ | |
 | Shut down the server | ✅ | Needs `ENABLE_DESTRUCTIVE_COMMANDS=true`; saves first. |
 | Player joined / left | ✅ | |
-| Chat messages | ✅ | World and nearby chat are global, guild and tribe chat are team. |
-| Player death | ✅ | |
+| Chat messages | ✅ | World chat. |
+| Player death | ✅ | With the place of death. |
 | Entity killed | ✅ | With the weapon in hand. |
 | Server log lines | ❌ | Not sent. |
 | Discord chat bridge | ✅ | Use `chatBridgeNoEcho`. |
