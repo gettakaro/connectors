@@ -1892,6 +1892,8 @@ namespace Oxide.Plugins
             return BuildManifest(GameProfileCapability(GameBuild(), _gameIcon), _mapCapability);
         }
 
+        // Game thread: only the transform reads the engine forces. Building and serializing the
+        // batch (tens of microseconds per player) runs on the thread pool.
         private void PushPlayerPositions()
         {
             if (!_connected || _protocolVersion < 1) return;
@@ -1908,31 +1910,50 @@ namespace Oxide.Plugins
                 if (!_positions.Ready(now)) return;
             }
 
-            var samples = new List<KeyValuePair<string, JObject>>();
+            var captured = new List<KeyValuePair<string, Vector3>>(BasePlayer.activePlayerList.Count);
             foreach (var player in BasePlayer.activePlayerList)
             {
                 if (!IsRealPlayer(player)) continue;
                 var position = player.transform.position;
                 _lastPosition[player.UserIDString] = position;
-                samples.Add(new KeyValuePair<string, JObject>(player.UserIDString, new JObject
-                {
-                    ["x"] = position.x,
-                    ["y"] = position.y,
-                    ["z"] = position.z
-                }));
+                captured.Add(new KeyValuePair<string, Vector3>(player.UserIDString, position));
             }
-            SendPositionSnapshot(PlayerPositionsData(samples));
-        }
 
-        private void SendPositionSnapshot(JObject data)
-        {
+            ClientWebSocket ws;
+            string streamId;
+            long seq;
             lock (_events.Lock)
             {
-                if (!_connected || _protocolVersion < 1 || _ws?.State != WebSocketState.Open) return;
-                var seq = _positions.Begin(System.Diagnostics.Stopwatch.GetTimestamp());
+                ws = _ws;
+                if (!_connected || _protocolVersion < 1 || ws?.State != WebSocketState.Open) return;
+                seq = _positions.Begin(now);
                 if (seq == 0) return;
-                var frame = PositionEventFrame(data, _positions.StreamId, seq);
-                WsSendOn(_ws, frame.ToString(Formatting.None), replacePosition: true);
+                streamId = _positions.StreamId;
+            }
+            _ = Task.Run(() => SendPositionSnapshot(ws, streamId, seq, captured));
+        }
+
+        // Thread pool. A snapshot from a stream a reconnect has replaced is dropped, never sent.
+        private void SendPositionSnapshot(ClientWebSocket ws, string streamId, long seq, List<KeyValuePair<string, Vector3>> captured)
+        {
+            try
+            {
+                var samples = captured.Select(sample => new KeyValuePair<string, JObject>(sample.Key, new JObject
+                {
+                    ["x"] = sample.Value.x,
+                    ["y"] = sample.Value.y,
+                    ["z"] = sample.Value.z
+                }));
+                var text = PositionEventFrame(PlayerPositionsData(samples), streamId, seq).ToString(Formatting.None);
+                lock (_events.Lock)
+                {
+                    if (_positions.StreamId != streamId) return;
+                    WsSendOn(ws, text, replacePosition: true);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogWarning($"Could not send player positions: {ex.Message}");
             }
         }
 
