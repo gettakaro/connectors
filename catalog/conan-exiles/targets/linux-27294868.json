@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-27294868",
+  "game": "conan-exiles",
+  "platform": "linux",
+  "revision": "27294868",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-10",
+    "evidence": [
+      "games/conan-exiles/README.md (What works, what doesn't: the native connector on Linux build 27294868, live with a real client through hosted Takaro)",
+      "games/conan-exiles/native/tests (contract level, every build: unit, drift, fake-Takaro wire tests incl. a forced outage, and the real library preloaded into a stand-in server)"
+    ],
+    "notes": "Exact Steam pin of the public head observed 2026-12-10 (native Linux dedicated server; depot 443032 manifest 254189238520441395). The shipped connector is the native library libtakaro-conan-native.so (LD_PRELOAD into the server): it holds the Takaro connection itself, needs no RCON and no mod, and hooks this build (GNU build-id d8cb326280d0c59effd76cc1f101bf847e6044f4, games/conan-exiles/native/core/pins/pins.json) and the previous 27042000, 26672347, 26552396, 25792439, 25738716 and 25639945; on any other build it connects, reports the unknown build and refuses every action. The three anchors kept their signatures (ProcessEvent -0xa9d80, the data globals -0x2aa680 vs 27042000). It is built in its own pinned buster toolchain (games/conan-exiles/native/platform/linux/Dockerfile.build), which compiles the two build.deps below from the same SHA-256-checked archives; this record's build toolchain image is not used by the Linux build and is kept because the schema requires one. The release workflow's verify leg boots this exact server on a hosted runner with the built library preloaded (takaro-maint verify, games/conan-exiles/DEVELOPMENT.md#portable-verification); the required level stays contract, and client-only behaviour stays on the live runbook."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 443030,
+      "branch": "public",
+      "buildid": 27294868,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "1006": {
+          "manifest": "4559160656493359681",
+          "size": 111284048,
+          "files": 4
+        },
+        "443032": {
+          "manifest": "254189238520441395",
+          "size": 4436619385,
+          "files": 253
+        }
+      },
+      "files": {
+        "ConanSandbox/Binaries/Linux/ConanSandboxServer-Linux-Shipping": {
+          "sha256": "e80347998a92ff5d9f2e5e8759f78d146d119724fe4e98020a04cfaca962caca",
+          "size": 199440168
+        },
+        "ConanSandbox/Binaries/Linux/libDreamworld.so": {
+          "sha256": "e501d3eb060a60dac10fb5292d6299471c5efc6e95fa3606e57554d86426a9e1",
+          "size": 11218520
+        },
+        "ConanSandbox/Content/Paks/global.utoc": {
+          "sha256": "10d10d7a6bfa2fd823d56dbb231a199919f5551bc7a5edaa2c050e857f7fb636",
+          "size": 974
+        },
+        "ConanSandbox/Content/Paks/pakchunk0-LinuxServer.utoc": {
+          "sha256": "be24dd75e221d3dcfbcf7c1b4b4451b6908495040418f1e83a85937fefae20ea",
+          "size": 687868
+        },
+        "ConanSandboxServer.sh": {
+          "sha256": "0eff1e0969d72ac8e323f52cf85cf265b7c1bdae409a884a7e2251f761a13999",
+          "size": 305
+        },
+        "linux64/steamclient.so": {
+          "sha256": "1a99f39637a505ce2dbfec697dafa118c2d1b8df7dea1412557e2d5ad0a2c7d4",
+          "size": 46728928
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22.23.2-bookworm-slim",
+      "digest": "sha256:48e4b67d85f87bd551df43704e24d252f56cc5f8e9718841aace50f19948f0f9",
+      "env": {
+        "HOME": "/conan/.takaro/home"
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/conan-exiles/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22.23.2-bookworm-slim",
+      "digest": "sha256:48e4b67d85f87bd551df43704e24d252f56cc5f8e9718841aace50f19948f0f9"
+    },
+    "deps": {
+      "openssl": {
+        "coordinate": "openssl:openssl:3.5.8",
+        "sha256": "a8f84a39918ec6415ce765d9b429d313ba97b8143169c172e734b9514464f5b2",
+        "resolvedCoordinate": "https://github.com/openssl/openssl/releases/download/openssl-3.5.8/openssl-3.5.8.tar.gz"
+      },
+      "libwebsockets": {
+        "coordinate": "warmcat:libwebsockets:4.5.8",
+        "sha256": "b6ade658f4af3a823d0dc806ae5ef0623f0f4f5e2aeb895a0f77c4783840c30e",
+        "resolvedCoordinate": "https://github.com/warmcat/libwebsockets/archive/refs/tags/v4.5.8.tar.gz"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "native",
+      "artifact": "takaro-conan-exiles-native-linux-27294868-{version}.zip",
+      "installDir": "TakaroConanNative"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": [
+      "startup"
+    ]
+  },
+  "preserve": [
+    "ConanSandbox/Saved/",
+    "TakaroConanNative/",
+    ".takaro/"
+  ],
+  "devServers": {
+    "gameId": "conan-exiles"
+  },
+  "notes": "The dedicated server is a self-contained UE5 Linux build that needs only glibc/libstdc++, so it runs in the pinned Node image recorded as the runtime; the rig and the verifier start it by command (ConanSandboxServer.sh). The Steamworks redist depot 1006 is pinned because the proven install carried it; it is not watched (Valve's depot)."
+}

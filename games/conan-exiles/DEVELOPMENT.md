@@ -25,9 +25,10 @@ games/conan-exiles/
 
 catalog/conan-exiles/
     game.json                     # the Steam watch: app 443030, depot 443032, branch public
-    targets/linux-27042000.json   # Linux: the current pinned server build, images, deps, file hashes
-    targets/windows-27042000.json # Windows: the same Steam build, depot 443031, zig toolchain
-    targets/*-26672347.json       # the previous builds, still pinned and still built
+    targets/linux-27294868.json   # Linux: the current pinned server build, images, deps, file hashes
+    targets/windows-27294868.json # Windows: the same Steam build, depot 443031, zig toolchain
+    targets/*-27042000.json       # the previous builds, still pinned and still built
+    targets/*-26672347.json
     targets/*-26552396.json
     targets/*-25792439.json
     targets/*-25738716.json
@@ -37,10 +38,10 @@ catalog/conan-exiles/
 ## The pinned server build
 
 The connector is built and verified against exact server builds. The default is declared in
-`catalog/conan-exiles/targets/linux-27042000.json`: Steam app `443030`, branch `public`, build
-`27042000`, depot `443032` manifest `6543710608796465429` plus the Steamworks redistributable depot
+`catalog/conan-exiles/targets/linux-27294868.json`: Steam app `443030`, branch `public`, build
+`27294868`, depot `443032` manifest `254189238520441395` plus the Steamworks redistributable depot
 `1006` manifest `4559160656493359681`, with six declared file hashes. The previous builds
-`26672347`, `26552396`, `25792439`, `25738716` and `25639945` keep their targets: the library pins all six, so each target's zip carries the same code. Nothing here runs the Steam
+`27042000`, `26672347`, `26552396`, `25792439`, `25738716` and `25639945` keep their targets: the library pins all seven, so each target's zip carries the same code. Nothing here runs the Steam
 updater any more — the depot manifests are the bytes:
 
 ```bash
@@ -94,7 +95,7 @@ games/conan-exiles/native/platform/windows/build.sh  # winmm.dll, with the pinne
 A release is built per catalog target, through the shared maintenance command:
 
 ```bash
-maintenance/bin/takaro-maint build --game conan-exiles [--target linux-27042000] \
+maintenance/bin/takaro-maint build --game conan-exiles [--target linux-27294868] \
   --version 1.0.2 --out dist
 ```
 
@@ -169,8 +170,8 @@ native/
   `GUObjectArray.ObjObjects` and the `FNamePool` block table. At load the library scans the
   server's executable mappings for their signatures (`core/pins/pins.cpp`, derived with
   `tools/sigderive.py`, about 140 ms) and accepts the build only when every signature matches
-  exactly once and the GNU build-id is pinned with the same addresses (27042000:
-  `530e7b7c…`; 26672347: `1d6c0ac6…`; 26552396: `613b5964…`; 25792439: `ad0c0103…`; 25738716: `8d5382c1…`; 25639945: `3a05a6ef…`). On any other build it installs no hook, still connects and identifies, sends one
+  exactly once and the GNU build-id is pinned with the same addresses (27294868:
+  `d8cb3262…`; 27042000: `530e7b7c…`; 26672347: `1d6c0ac6…`; 26552396: `613b5964…`; 25792439: `ad0c0103…`; 25738716: `8d5382c1…`; 25639945: `3a05a6ef…`). On any other build it installs no hook, still connects and identifies, sends one
   critical notice (a `log` event) and refuses every action with a structured error.
   `TAKARO_CONAN_ALLOW_UNPINNED_BUILD=1` accepts a clean scan of an unpinned build, for re-pin work.
 - **Everything else is reflection.** At first use the library walks the object array in
@@ -270,9 +271,9 @@ workflow's `verify` leg runs this for every Linux target, and a maintainer runs 
 locally:
 
 ```bash
-maintenance/bin/takaro-maint build --game conan-exiles --target linux-27042000 \
+maintenance/bin/takaro-maint build --game conan-exiles --target linux-27294868 \
   --version 0.0.0-local --out dist
-maintenance/bin/takaro-maint verify --game conan-exiles --target linux-27042000 \
+maintenance/bin/takaro-maint verify --game conan-exiles --target linux-27294868 \
   --artifacts dist --out reports --startup-timeout 900 --cleanup-orphans
 ```
 
