@@ -3,7 +3,7 @@
   "tagline": "Native connector for V Rising dedicated servers: one BepInEx plugin that connects the server to Takaro by itself, no sidecar.",
   "assetMode": "all",
   "requirements": [
-    "V Rising dedicated server (Steam app 1829350) build named in the release; tested on the Windows server running under Wine on Linux",
+    "V Rising dedicated server (Steam app 1829350) build named in the release; the game has no Linux server build, so it is tested on the Windows server under Wine on Linux",
     "BepInExPack V Rising installed on the server",
     "Takaro registration token"
   ],

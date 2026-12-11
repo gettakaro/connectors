@@ -3,6 +3,7 @@
   "tagline": "BepInEx plugin that connects a Valheim dedicated server to Takaro.",
   "assetMode": "all",
   "requirements": [
+    "Valheim dedicated server on Windows or Linux (tested on Linux)",
     "BepInExPack Valheim 5.4.2351 (Thunderstore denikson/BepInExPack_Valheim)",
     "Takaro registration token"
   ],
