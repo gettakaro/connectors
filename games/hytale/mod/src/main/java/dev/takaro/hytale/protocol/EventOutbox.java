@@ -119,6 +119,27 @@ public final class EventOutbox {
     }
 
     /**
+     * The payload to send on a connection that holds map Dimension {@code dimension} (null: none).
+     * A position naming another dimension, left from before a reconnect, loses that field.
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> withDimension(Map<String, Object> payload, String dimension) {
+        Object data = payload.get("data");
+        if (!(data instanceof Map<?, ?> map && map.get("position") instanceof Map<?, ?> position)
+                || !position.containsKey("dimension")
+                || (dimension != null && dimension.equals(position.get("dimension")))) {
+            return payload;
+        }
+        Map<String, Object> positionCopy = new LinkedHashMap<>((Map<String, Object>) position);
+        positionCopy.remove("dimension");
+        Map<String, Object> dataCopy = new LinkedHashMap<>((Map<String, Object>) map);
+        dataCopy.put("position", positionCopy);
+        Map<String, Object> copy = new LinkedHashMap<>(payload);
+        copy.put("data", dataCopy);
+        return copy;
+    }
+
+    /**
      * The protocol 0 {@code gameEvent} payload for a buffered event: only {@code type} and
      * {@code data}, and no {@code dimension} in a position, since a v0 Takaro knows no map
      * dimensions.

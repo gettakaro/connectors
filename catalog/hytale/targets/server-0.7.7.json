@@ -4,15 +4,12 @@
   "game": "hytale",
   "platform": "server",
   "revision": "0.7.7",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
-    "since": "2026-11-26",
-    "evidence": [
-      "games/hytale/README.md (What works, what doesn't: Hytale server 0.7.7, with a real Hytale client through hosted Takaro)",
-      "games/hytale/scripts/test.sh (contract level, every build: the plugin's unit tests over argument handling, bans, catalogues, map tiles and reconnect)"
-    ],
-    "notes": "The connector is one Java plugin jar in the server's mods/ folder; it holds the Takaro connection itself, no sidecar. It compiles against com.hypixel.hytale:Server 0.7.7 from Hypixel's Maven repository and is never shipped with it. The Hytale server needs its Assets.zip and a Hytale account login, neither of which a hosted runner can have, so release verification is contract level and every server version needs a live retest before it is declared."
+    "status": "retired",
+    "since": "2026-12-11",
+    "evidence": [],
+    "notes": "Hytale server 0.7.7. Retired 2026-12-11: release 0.8.1 replaced it, Hytale clients update themselves through the launcher and only join a server on the same version, and Hypixel republished the 0.7.7 server jar with a new build revision, so the pinned file can no longer be fetched."
   },
   "inputs": {
     "server": {

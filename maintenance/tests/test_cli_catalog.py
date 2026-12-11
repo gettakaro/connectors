@@ -398,6 +398,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-27215354": "no repinner for platform 'linux'",
         "windows-25169871": "no repinner for platform 'windows'",
         "server-0.7.7": "no repinner for platform 'server'",
+        "server-0.8.1": "no repinner for platform 'server'",
         "linux-26220720": "no repinner for platform 'linux'",
     }
     remaining = sorted(

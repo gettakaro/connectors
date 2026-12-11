@@ -51,7 +51,9 @@ public class TakaroWebSocket extends WebSocketClient {
     private long lastDroppedLogged = 0L;
     /** The protocol Takaro chose in the last identifyResponse; 0 until then and after a drop. */
     private volatile int protocol = 0;
-    // The map declared in the pending identify, and the one Takaro holds on this connection.
+    // The map declared in the pending identify, and the one Takaro last accepted. The dimension
+    // and its world outlive a dropped socket, so events raised during an outage still name it;
+    // pumpEvents strips it again if the next connection no longer holds that dimension.
     private String offeredMapJson;
     private String offeredDimension;
     private String offeredMapWorld;
@@ -147,8 +149,6 @@ public class TakaroWebSocket extends WebSocketClient {
         synchronized (outbox) {
             isIdentified = false;
             protocol = 0;
-            declaredDimension = null;
-            declaredMapWorld = null;
             declaredMapJson = null;
         }
         if (shuttingDown) {
@@ -236,6 +236,9 @@ public class TakaroWebSocket extends WebSocketClient {
                 declaredMapJson = offeredMapJson;
                 declaredDimension = offeredDimension;
                 declaredMapWorld = offeredMapWorld;
+            } else {
+                declaredDimension = null;
+                declaredMapWorld = null;
             }
             plugin.getLogger().at(java.util.logging.Level.INFO).log(getLogPrefix()
                 + "Successfully identified (protocol v" + protocol + ")");
@@ -422,7 +425,7 @@ public class TakaroWebSocket extends WebSocketClient {
             }
             EventOutbox.Pending event = next.get(0);
             if (isV1()) {
-                sendEventFrame(event.payload());
+                sendEventFrame(EventOutbox.withDimension(event.payload(), declaredDimension));
             } else {
                 // Protocol 0 has no acks: send it once, in the old shape.
                 outbox.acknowledge(outbox.streamId(), event.seq());
@@ -517,13 +520,14 @@ public class TakaroWebSocket extends WebSocketClient {
     }
 
     /**
-     * The declared map Dimension id for a position in {@code worldName}, or null: on protocol 0,
-     * before the map is declared, and for any other world than the one the map draws.
+     * The map Dimension id Takaro last accepted for a position in {@code worldName}, or null:
+     * on protocol 0, before a map is accepted, and for any other world than the one the map
+     * draws. Kept while the socket is down, so events queued in an outage keep their dimension.
      */
     public String dimensionFor(String worldName) {
         String world = declaredMapWorld;
         String dimension = declaredDimension;
-        if (!isV1() || world == null || dimension == null || worldName == null) {
+        if (world == null || dimension == null || worldName == null) {
             return null;
         }
         return world.equals(worldName) ? dimension : null;
