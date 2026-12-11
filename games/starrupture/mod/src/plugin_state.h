@@ -194,6 +194,8 @@ public:
     TakaroWorldPhase WorldPhase() const;
     // Marks the world reconciled. Ready is only honoured in the gameplay phase.
     void SetReady(bool ready);
+    // True once the gameplay world is reconciled: the state Takaro's reachability check reports.
+    bool Ready() const;
     void BeginShutdown();
     void Reset();
     std::string HealthJson() const;
