@@ -49,6 +49,17 @@ bool PluginIdle() {
     return v == "1" || v == "true";
 }
 
+uint64_t MonotonicMs() {
+    return (uint64_t)std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool RunBootValidation() {
+    if (GameThread::Run([] { Reflect::Validate(); }, 20000)) return true;
+    PluginState::Get().SetCapability("reflection", "degraded", "boot validation job timed out");
+    return false;
+}
+
 void* InitThread(void*) {
     // Create takaro.cfg, or give it an identity, before anything reads it; then populate the
     // immutable configuration before hooks can run on the game thread.
@@ -100,11 +111,10 @@ void* InitThread(void*) {
         Sleep(500);
     }
     if (GameThread::TickCount() == 0) {
-        PluginState::Get().SetCapability("reflection", "degraded", "no engine tick observed; boot validation skipped");
-        PluginLog("gamethread: no tick after 5 minutes - reflection validations skipped");
+        PluginState::Get().SetCapability("reflection", "degraded", "no engine tick observed yet; boot validation pending");
+        PluginLog("gamethread: no tick after 5 minutes - boot validation retried once the engine ticks");
     } else {
-        if (!GameThread::Run([] { Reflect::Validate(); }, 20000))
-            PluginState::Get().SetCapability("reflection", "degraded", "boot validation job timed out");
+        RunBootValidation();
         unsigned attempts = 0;
         bool snapshotReady = false;
         while (!g_stop && GameThread::Alive() && std::chrono::steady_clock::now() < readyBy) {
@@ -126,9 +136,17 @@ void* InitThread(void*) {
         if (!g_stop) NativeBridge::Start();
     }
 
+    uint64_t lastValidationTry = 0;
     while (!g_stop) {
         Sleep(2000);
         try {
+            // A slow host can boot the engine past the 5-minute wait above, or time the validation
+            // job out. Events and actions stay off until the layout is validated, so keep trying.
+            const uint64_t now = MonotonicMs();
+            if (!Reflect::Validated() && GameThread::Alive() && now - lastValidationTry >= 30000) {
+                lastValidationTry = now;
+                if (RunBootValidation()) PluginLog("reflect: boot validation completed late");
+            }
             Events::Housekeep();
             Actions::Housekeep();
             FlushPluginLogs();
