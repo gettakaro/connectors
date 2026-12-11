@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/gettakaro/connectors/compare/vrising-v0.1.0...vrising-v0.1.1) (2026-12-11)
+
+
+### Documentation
+
+* say which server OS was tested, check platform wording in CI ([#1171](https://github.com/gettakaro/connectors/issues/1171)) ([b745e37](https://github.com/gettakaro/connectors/commit/b745e37a5f2df1e74e2a359cb6565c658438cb84))
+
 ## 0.1.0 (2026-12-08)
 
 

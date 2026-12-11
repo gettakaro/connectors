@@ -19,7 +19,7 @@ namespace TakaroVRising
     [BepInPlugin("io.takaro.vrising", "Takaro V Rising connector", Version)]
     public sealed class Plugin : BasePlugin
     {
-        public const string Version = "0.1.0"; // x-release-please-version
+        public const string Version = "0.1.1"; // x-release-please-version
         internal static Plugin Instance;
         internal Core.FileLog Log2;
         internal Core.Config Cfg;
