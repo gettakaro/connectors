@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.11.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.10.0...conan-exiles-v3.11.0) (2026-12-11)
+
+
+### Features
+
+* **conan-exiles:** push live player positions ([#937](https://github.com/gettakaro/connectors/issues/937)) ([35e3ba6](https://github.com/gettakaro/connectors/commit/35e3ba606197489d5a47ef84d9c6962513375652))
+
 ## [3.10.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.9.1...conan-exiles-v3.10.0) (2026-12-10)
 
 
