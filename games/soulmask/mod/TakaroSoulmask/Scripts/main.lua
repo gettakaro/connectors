@@ -28,6 +28,7 @@ local app = App.new({
     StaticConstructObject = StaticConstructObject,
     list_dir = takaro_list_dir, now_us = takaro_now_us, now_ms = takaro_now_ms,
     process_event = takaro_process_event,
+    console_start = takaro_console_start, console_result = takaro_console_result,
   },
   native = {
     connect = takaro_connect, disconnect = takaro_disconnect, send = takaro_send, poll = takaro_poll,

@@ -206,6 +206,17 @@ local function world(opts)
         end,
       })
     end,
+    -- the echo console: w.consoleOut (nil = no answer yet), w.noEchoPort = server started without -EchoPort
+    console_start = function(cmd)
+      if w.noEchoPort then return nil, "the server was started without -EchoPort" end
+      w.calls[#w.calls + 1] = { "console", cmd }
+      w.consoleNext = (w.consoleNext or 0) + 1
+      return w.consoleNext
+    end,
+    console_result = function(id)
+      if w.consoleOut == nil then return w.consoleSent and "sent" or "pending" end
+      return w.consoleState or "done", w.consoleOut
+    end,
     RegisterHook = function(path, fn)
       if w.failHook == path then error("no such function") end
       w.hooks[path] = fn
@@ -564,9 +575,56 @@ t.test("console verbs: say/broadcast, players, save; anything else is refused", 
   t.deep(last(w, "chat-all")[4], { text = "hi all" })
   t.eq(g:execute_command({ command = "broadcast" }).ok, false)
   t.eq(g:execute_command({ command = "players" }).value, "Bob (steam:" .. STEAM .. ")")
-  t.eq(g:execute_command({ command = "save" }).value, "world saved")
-  t.deep(last(w, "save"), { "save", 0 })
   t.ok(g:execute_command({ command = "kill everyone" }).reason:find("unsupported", 1, true))
+end)
+
+t.test("save runs SaveWorld 1 on the echo console and answers with its output; never SaveWorld on the object", function()
+  local w, g = ready()
+  local res
+  t.eq(g:execute_command({ command = "save" }, function(r) res = r end), nil)
+  t.deep(last(w, "console"), { "console", "SaveWorld 1" })
+  tick(w, g, 100)
+  t.eq(res, nil, "pending until the console answers")
+  w.consoleOut = "[WORLD IS SAVED TO:] ../../../WS/Saved/Worlds/Dedicated/Level01_Main/world.db succeed"
+  tick(w, g, 100)
+  t.eq(res.ok, true)
+  t.ok(res.value:find("succeed", 1, true))
+  t.eq(last(w, "save"), nil, "SaveWorld is never called on the console object")
+
+  res = nil
+  w.consoleOut = "save Not Found!"
+  g:execute_command({ command = "save" }, function(r) res = r end)
+  tick(w, g, 100)
+  t.eq(res.ok, false)
+  t.ok(res.reason:find("did not confirm", 1, true))
+
+  res = nil
+  w.consoleOut, w.consoleState = "the server console on 127.0.0.1:1 did not accept a connection", "failed"
+  g:execute_command({ command = "save" }, function(r) res = r end)
+  tick(w, g, 100)
+  t.eq(res.ok, false)
+  t.ok(res.reason:find("did not accept", 1, true))
+
+  res = nil
+  w.consoleOut, w.consoleState = nil, nil
+  g:execute_command({ command = "save" }, function(r) res = r end)
+  tick(w, g, 7600)
+  t.eq(res.ok, false, "never delivered: a failure")
+  t.ok(res.reason:find("in time", 1, true))
+
+  res = nil
+  w.consoleSent = true
+  g:execute_command({ command = "save" }, function(r) res = r end)
+  tick(w, g, 100)
+  t.eq(res, nil)
+  tick(w, g, 7500)
+  t.eq(res.ok, true, "delivered but slow: reported as started before Takaro gives up")
+  t.ok(res.value:find("save started", 1, true))
+
+  w.noEchoPort = true
+  local r = g:execute_command({ command = "save" }, function() end)
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("EchoPort", 1, true))
 end)
 
 t.test("shutdown answers first, reports the online players as gone, then SaveAndExit", function()

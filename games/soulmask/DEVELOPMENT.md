@@ -7,13 +7,13 @@ The connector is the UE4SS mod `TakaroSoulmask`, running inside the Windows dedi
 mod/TakaroSoulmask/Scripts/    Lua: Takaro protocol, action router, events, and the game adapter
   takaro/game.lua              the only module that touches the game (UE4SS reflection)
   takaro/coverage.lua          one record per Takaro action and event; capabilities.json is generated from it
-native/src/                    main.dll, a UE4SS C++ mod: the Takaro WebSocket (WinHTTP, TLS) and the Lua functions
-                               that expose it
+native/src/                    main.dll, a UE4SS C++ mod: the Takaro WebSocket (WinHTTP, TLS), the client for the
+                               server's echo console (console.cpp) and the Lua functions that expose them
 native/ue4ss/                  UE4SS.def (the UE4SS.dll exports main.dll links against), the required hook settings
                                and MemberVariableLayout.ini
 native/check-imports.py        every UE4SS import of main.dll must be exported by the pinned UE4SS.dll
 native/build.bat               local MSVC v143 build (main.dll + takaro-smoke.exe, a WebSocket smoke test)
-native/tests/                  host tests (g++) for the platform-independent transport code
+native/tests/                  host tests (g++) for the platform-independent transport and console code
 tests/                         Lua tests against a fake UE4SS world and a fake Takaro
 scripts/build-release.sh       the release build, driven by catalog/soulmask/targets/<target>.json
 ```
@@ -96,6 +96,13 @@ on some starts and not on others, so `UE4SS-settings.ini` pins `DebugBuild = fal
 through the object array and the server crashes while UE4SS starts (checked by reading the live array).
 The connector needs only `HookEngineTick` (its game-thread loop) and `HookUObjectProcessEvent`;
 every other engine hook is off.
+
+## Saving the world
+
+`save` sends `SaveWorld 1` to the server's own echo console (`127.0.0.1:<-EchoPort>`, no login on loopback) from a
+worker thread in `native/src/console.cpp`, and answers with the console's confirmation line. Called directly on
+the console object, `SaveWorld(1)` crashes the server (it prints to a console connection that is not there) and
+`SaveWorld(0)` only saves in memory. A server started without `-EchoPort` refuses `save`.
 
 ## Protocol 1 and the map
 

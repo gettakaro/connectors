@@ -67,7 +67,7 @@ Checked on Soulmask Steam build 27280507, 2026-12-11. ✅ works, ⚠️ works wi
 | Locations | ❌ | Soulmask has no named places. |
 | World map | ✅ | After the one-time map upload. |
 | Send a message | ✅ | To everyone or one player, as a system chat line. |
-| Console commands | ⚠️ | Only the connector's commands: say, broadcast, players, save. |
+| Console commands | ⚠️ | Only the connector's commands: say, broadcast, players, save. `save` needs the server started with `-EchoPort=<port>` (the default start script sets it). |
 | Kick | ✅ | |
 | Ban and unban | ✅ | Timed and permanent, also offline. |
 | Ban list | ⚠️ | Bans made through Takaro; bans typed in the game console are not listed. |

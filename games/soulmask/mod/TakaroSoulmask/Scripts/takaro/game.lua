@@ -54,6 +54,7 @@ M.LEVEL_SETTLE_MS = 10000      -- the level is reported once the character has b
 M.CATALOG_BUDGET_US = 3000     -- game-thread time per tick for building the catalogues
 M.BAN_CHECK_EVERY_MS = 10000
 M.KICK_CHECK_MS = 5000         -- a kick that has not removed the player after this long failed
+M.CONSOLE_ANSWER_MS = 7500     -- Takaro waits 10 s: a delivered console command (save) unanswered by then is reported as started
 M.MAX_GIVE = 9999
 M.DEFAULT_QUALITY = 1          -- EDaoJuPinZhi: 1 = the plain (white) quality the game crafts by default
 M.MAX_QUALITY = 6
@@ -141,6 +142,7 @@ function M.new(env, log, opts)
   g.seeded = false
   g.catalog = nil
   g.kicks = {}         -- gameId -> { deadline, done } of a pending kick
+  g.consoleJobs = {}   -- id -> { deadline, done } of a command running on the echo console
   g.unknownAccounts = {}
   g.stats = { gameThreadUs = 0, ticks = 0, maxTickUs = 0, chat = 0, deaths = 0, kills = 0 }
   g:load_bans()
@@ -838,7 +840,7 @@ end
 
 -- ---------------------------------------------------------------- console / shutdown
 
-function Game:execute_command(params)
+function Game:execute_command(params, done)
   local cmd = util.trim(params.command)
   local verb, rest_ = cmd:match("^(%S+)%s*(.-)$")
   verb = (verb or ""):lower()
@@ -853,14 +855,49 @@ function Game:execute_command(params)
     for _, p in ipairs(self:online_list()) do lines[#lines + 1] = p.name .. " (" .. (p.platformId or p.gameId) .. ")" end
     return { ok = true, value = #lines == 0 and "no players online" or table.concat(lines, "\n") }
   elseif verb == "save" then
-    local C = self:console()
-    if not C then return { ok = false, reason = "game_error: the server console object was not found" } end
-    -- SaveWorld(1) crashes this server build (null read in the game's save code, 2026-12-11); SaveWorld(0) saves.
-    local ok, err = pcall(function() C:SaveWorld(0) end)
-    if not ok then return { ok = false, reason = "game_error: " .. tostring(err) } end
-    return { ok = true, value = "world saved" }
+    return self:save_world(done)
   end
   return { ok = false, reason = "unsupported: '" .. verb .. "' is not a connector command (say, broadcast, players, save)" }
+end
+
+-- Writes the world to disk: "SaveWorld 1" on the server's echo console (127.0.0.1:-EchoPort), answered with the
+-- console's own output. Called directly on the console object, SaveWorld(1) crashes the server (it prints to a
+-- console connection that is not there), and SaveWorld(0) only saves in memory, so without -EchoPort the save is
+-- refused.
+function Game:save_world(done)
+  local start = self.env.console_start
+  if type(start) ~= "function" then
+    return { ok = false, reason = "game_error: the native console client is not loaded" }
+  end
+  local id, why = start("SaveWorld 1")
+  if not id then return { ok = false, reason = "game_error: " .. tostring(why) } end
+  self.consoleJobs[id] = { deadline = self:now_ms() + M.CONSOLE_ANSWER_MS, done = function(state, text)
+    if state == "sent" then
+      done({ ok = true, value = "save started; the server has not confirmed it yet (a large world takes longer than Takaro waits)" })
+    elseif state == "done" and tostring(text):find("succeed", 1, true) then
+      done({ ok = true, value = text })
+    elseif state == "done" then
+      done({ ok = false, reason = "game_error: the server did not confirm the save: " .. tostring(text) })
+    else
+      done({ ok = false, reason = "game_error: " .. tostring(text or "the server console did not answer") })
+    end
+  end }
+  return nil
+end
+
+function Game:check_console(now)
+  local result = self.env.console_result
+  for id, j in pairs(self.consoleJobs) do
+    local state, text = "unknown", nil
+    if type(result) == "function" then state, text = result(id) end
+    if state ~= "pending" and state ~= "sent" then
+      self.consoleJobs[id] = nil
+      j.done(state, state == "unknown" and "the console result was lost" or text)
+    elseif now >= j.deadline then
+      self.consoleJobs[id] = nil
+      if state == "sent" then j.done("sent") else j.done("failed", "the server console did not accept the command in time") end
+    end
+  end
 end
 
 function Game:shutdown(_params, done)
@@ -1042,6 +1079,7 @@ end
 
 function Game:tick(now)
   local t0 = self:now_us()
+  if next(self.consoleJobs) then self:check_console(now) end
   if self:world_loaded() then
     if now >= self.nextPresence then
       self.nextPresence = now + M.PRESENCE_MS

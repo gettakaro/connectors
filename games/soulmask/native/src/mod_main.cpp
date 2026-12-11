@@ -1,6 +1,7 @@
 // UE4SS C++ mod entry for TakaroSoulmask: holds the Takaro WebSocket (Bridge + WinHTTP transport) and exposes it
 // to the Lua mod of the same name (Mods/TakaroSoulmask/Scripts) as global functions. No game symbols here.
 #include "bridge.h"
+#include "console.h"
 #include "log.h"
 #include "ue4ss_abi.hpp"
 #include "version.h"
@@ -287,6 +288,49 @@ int LuaNowUs(const Lua& L) {
     return 1;
 }
 
+// takaro_console_start(command) -> id | nil, reason   (the server's echo console, see console.h)
+int LuaConsoleStart(const Lua& L) {
+    try {
+        Args a{L};
+        bool ok = false;
+        std::string cmd = a.Str(&ok);
+        std::string why;
+        int64_t id = ok ? native::ConsoleStart(cmd, &why) : 0;
+        if (!ok) why = "command must be a string";
+        if (id > 0) {
+            L.set_integer(id);
+            return 1;
+        }
+        L.set_nil();
+        L.set_string(why);
+        return 2;
+    } catch (...) {
+        L.set_nil();
+        L.set_string("console error");
+        return 2;
+    }
+}
+
+// takaro_console_result(id) -> "pending" | "sent" | "done", output | "failed", reason | "unknown"
+int LuaConsoleResult(const Lua& L) {
+    try {
+        Args a{L};
+        int64_t id = a.Int(0);
+        std::string text;
+        native::ConsoleState st = native::ConsoleResult(id, &text);
+        switch (st) {
+            case native::ConsoleState::Pending: L.set_string("pending"); return 1;
+            case native::ConsoleState::Sent: L.set_string("sent"); return 1;
+            case native::ConsoleState::Done: L.set_string("done"); L.set_string(text); return 2;
+            case native::ConsoleState::Failed: L.set_string("failed"); L.set_string(text); return 2;
+            default: L.set_string("unknown"); return 1;
+        }
+    } catch (...) {
+        L.set_string("unknown");
+        return 1;
+    }
+}
+
 std::mutex g_regMu;
 std::set<const void*> g_registered;
 
@@ -307,6 +351,7 @@ void RegisterLuaFunctions(Lua& lua) {
         {"takaro_now_ms", &LuaNowMs},      {"takaro_mod_dir", &LuaModDir},
         {"takaro_list_dir", &LuaListDir},  {"takaro_now_us", &LuaNowUs},
         {"takaro_process_event", &LuaProcessEvent},
+        {"takaro_console_start", &LuaConsoleStart}, {"takaro_console_result", &LuaConsoleResult},
     };
     for (const Fn& f : fns) lua.register_function(f.name, f.fn);
     PluginLog("native: registered %zu Lua functions (TakaroSoulmask native %s)", sizeof fns / sizeof fns[0],
