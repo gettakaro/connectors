@@ -36,7 +36,6 @@ int main()
         discovered.type = "cave";
         discovered.unknownName = "Unknown cave";
         discovered.discoveredName = "Echo Cavern";
-        discovered.stableActorName = "BP_POI_Cave_C_12";
         discovered.position = {101.25, -202.5, 303.75, std::nullopt};
         discovered.live = true;
 
@@ -50,27 +49,48 @@ int main()
         fallback.state = TakaroPointOfInterestState::VisibleUnknown;
         fallback.unknownName.clear();
         fallback.discoveredName.clear();
-        fallback.stableActorName = "Orbital Lander";
+        fallback.type = "orbital-lander";
 
         auto unloaded = fallback;
         unloaded.guid = {5U, 6U, 7U, 8U};
         unloaded.live = false;
 
-        const auto locations = NormalizeTakaroLocationCatalog({duplicate, unloaded, fallback, discovered});
+        auto caveB = fallback;
+        caveB.guid = {9U, 1U, 1U, 1U};
+        caveB.type = "cave";
+        auto caveA = caveB;
+        caveA.guid = {8U, 1U, 1U, 1U};
+        auto baseUnnamed = caveB;
+        baseUnnamed.guid = {7U, 1U, 1U, 1U};
+        baseUnnamed.type = "abandoned-base";
+        auto untyped = caveB;
+        untyped.guid = {6U, 1U, 1U, 1U};
+        untyped.type = "undefined";
+
+        const auto locations = NormalizeTakaroLocationCatalog(
+            {duplicate, unloaded, caveB, fallback, discovered, untyped, caveA, baseUnnamed});
         Expect(locations.ok, "valid POIs rejected");
-        Expect(locations.locations.size() == 2, "POI catalog was not filtered and deduplicated");
+        Expect(locations.locations.size() == 6, "POI catalog was not filtered and deduplicated");
         Expect(locations.locations[0].code == "poi:00000001-00000002-00000003-00000004",
             "POI GUID was not normalized into a stable code");
-        Expect(locations.locations[0].name == "Orbital Lander", "POI localization fallback failed");
-        Expect(locations.locations[1].code == "poi:12345678-90abcdef-01020304-a0b0c0d0",
+        Expect(locations.locations[0].name == "Orbital Lander", "single unnamed POI did not get its type name");
+        Expect(locations.locations[1].name == "Point of Interest", "untyped unnamed POI name failed");
+        Expect(locations.locations[2].name == "Abandoned Base", "multi-word type label failed");
+        Expect(locations.locations[3].name == "Cave 1" && locations.locations[4].name == "Cave 2",
+            "unnamed POIs of one type were not numbered in GUID order");
+        Expect(locations.locations[5].code == "poi:12345678-90abcdef-01020304-a0b0c0d0",
             "POI GUID code was not stable lowercase hexadecimal");
-        Expect(locations.locations[1].name == "Echo Cavern", "discovered POI name was not selected");
-        Expect(locations.locations[1].position.x == 101.25, "less-authoritative duplicate POI won");
-        Expect(locations.locations[1].metadataJson ==
+        Expect(locations.locations[5].name == "Echo Cavern", "discovered POI name was not selected");
+        Expect(locations.locations[5].position.x == 101.25, "less-authoritative duplicate POI won");
+        Expect(locations.locations[5].metadataJson ==
             "{\"state\":\"visible-discovered\",\"type\":\"cave\"}",
             "POI state/type metadata was not normalized");
         for (const auto& location : locations.locations)
+        {
             Expect(location.code.find("0x") == std::string::npos, "pointer-derived POI code exposed");
+            Expect(location.name.find("_C_") == std::string::npos && location.name.rfind("BP_", 0) != 0,
+                "engine actor name leaked into a POI name");
+        }
 
         auto zeroGuid = discovered;
         zeroGuid.guid = {};
