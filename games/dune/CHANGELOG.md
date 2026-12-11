@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gettakaro/connectors/compare/dune-v0.9.0...dune-v0.10.0) (2026-12-11)
+
+
+### Features
+
+* **dune:** push live player positions ([#940](https://github.com/gettakaro/connectors/issues/940)) ([fc70c53](https://github.com/gettakaro/connectors/commit/fc70c536aa3b5c9a5145f8434dc7754aaab131c5))
+
 ## [0.9.0](https://github.com/gettakaro/connectors/compare/dune-v0.8.0...dune-v0.9.0) (2026-12-11)
 
 
