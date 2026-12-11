@@ -732,6 +732,12 @@ std::string TakaroPluginState::EventsJson(uint64_t after, size_t limit) const
         std::to_string(cursor) + "\",\"events\":" + body.str() + "}";
 }
 
+bool TakaroPluginState::Ready() const
+{
+    std::lock_guard lock(mutex_);
+    return ready_;
+}
+
 std::string TakaroPluginState::ReachabilityJson() const
 {
     std::lock_guard lock(mutex_);
