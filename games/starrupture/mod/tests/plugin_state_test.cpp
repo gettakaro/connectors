@@ -301,6 +301,10 @@ int main()
         Contains(state.PlayersJson(), "stable-id-2");
         state.ReplacePlayers({second});
         Expect(state.PlayersJson().find("stable-id\"") == std::string::npos, "reconcile retained a missed leave");
+        // A player who left keeps the name this server saw, for a ban made while offline.
+        Expect(state.KnownPlayerName(valid.gameId) == valid.name, "known name lost after the player left");
+        Expect(state.KnownPlayerName(second.gameId) == second.name, "online player name not known");
+        Expect(!state.KnownPlayerName("never-seen"), "a never-seen player has a name");
 
         // Ending every session (deferred quit committed, world ending) reports one
         // disconnect per snapshot player with the reason as the event message,
