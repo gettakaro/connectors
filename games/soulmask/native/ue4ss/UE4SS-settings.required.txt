@@ -20,3 +20,9 @@ HookGameViewportClientTick = 0
 HookUObjectProcessEvent = 1
 HookProcessConsoleExec = 0
 HookUStructLink = 0
+; The Soulmask server is a Shipping build with STATS on. UE4SS's own detection of both is unreliable this early in
+; start-up (it finds STATS on some starts and not on others), and STATS changes the FUObjectItem size it uses (see
+; MemberVariableLayout.ini), so a wrong guess crashes the server. Both are set here.
+[EngineVersionOverride]
+DebugBuild = false
+Stats = true

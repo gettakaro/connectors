@@ -139,7 +139,7 @@ def patch_settings(text):
             seen.add(m.group(2))
             return f"{m.group(1)}{m.group(2)} = {required[m.group(2)]}"
         return m.group(0)
-    text = re.sub(r"(?m)^(\s*)([A-Za-z0-9_]+)\s*=\s*\S*", sub, text)
+    text = re.sub(r"(?m)^([ \t]*)([A-Za-z0-9_]+)[ \t]*=[ \t]*\S*", sub, text)
     missing = set(required) - seen
     if missing:
         sys.exit(f"UE4SS-settings.ini has no keys {sorted(missing)}")

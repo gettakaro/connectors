@@ -89,9 +89,12 @@ enabled, and the mod.
 
 ## UE4SS
 
-UE4SS v4.0.0 loads on the Soulmask server (UE 4.27). Soulmask's `FUObjectItem` is 0x20 bytes, which UE4SS
-cannot detect; v4.0.0 is the first release that reads the size from `ue4ss/MemberVariableLayout.ini`, which the
-release ships. The connector needs only `HookEngineTick` (its game-thread loop) and `HookUObjectProcessEvent`;
+UE4SS v4.0.0 loads on the Soulmask server (UE 4.27). The server is a Stats build, so each `FUObjectItem` is
+0x20 bytes. UE4SS adds 8 bytes to the item size it is given when Stats is on, so the shipped
+`ue4ss/MemberVariableLayout.ini` keeps the stock `UEP_TotalSize = 0x18`. UE4SS's own Stats detection finds Stats
+on some starts and not on others, so `UE4SS-settings.ini` pins `DebugBuild = false` and `Stats = true`. With 0x20 there, UE4SS steps 0x28
+through the object array and the server crashes while UE4SS starts (checked by reading the live array).
+The connector needs only `HookEngineTick` (its game-thread loop) and `HookUObjectProcessEvent`;
 every other engine hook is off.
 
 ## Protocol 1 and the map
