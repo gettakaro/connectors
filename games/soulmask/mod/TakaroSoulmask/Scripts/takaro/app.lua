@@ -94,6 +94,7 @@ function App:start()
   self.started = true
   self.log = logmod.new(self.native.log)
   self.cfg = config.load(self.dir, self.fs)
+  self.log.debug_enabled = self.cfg.logDebug
   self.log:add_secret(self.cfg.registrationToken)
   self.log:add_secret(self.cfg.identityToken)
   self.log:info("TakaroSoulmask %s starting; config %s", M.VERSION, config.describe(self.cfg))

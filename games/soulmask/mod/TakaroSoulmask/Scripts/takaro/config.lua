@@ -15,6 +15,7 @@ M.DEFAULTS = {
   ENABLE_DESTRUCTIVE_COMMANDS = "false",
   COMMAND_ALLOWLIST = "",
   LOG_FRAMES = "false",
+  LOG_DEBUG = "false",
   TAKARO_CA_FILE = "",
   TAKARO_PROTOCOL = "1",
 }
@@ -39,6 +40,8 @@ ENABLE_DESTRUCTIVE_COMMANDS=false
 COMMAND_ALLOWLIST=
 # Log every Takaro frame to takaro.log (tokens are redacted). true/false.
 LOG_FRAMES=false
+# Log game-side detail (each death and kill the connector sees) to takaro.log, for troubleshooting. true/false.
+LOG_DEBUG=false
 # Takaro protocol: 1 offers version 1 (world map, falls back to 0 on an older Takaro); 0 speaks version 0 only.
 TAKARO_PROTOCOL=1
 ]]
@@ -90,6 +93,7 @@ function M.build(raw)
     destructive = bool(v.ENABLE_DESTRUCTIVE_COMMANDS),
     allowlist = M.allowlist_set(v.COMMAND_ALLOWLIST),
     logFrames = bool(v.LOG_FRAMES),
+    logDebug = bool(v.LOG_DEBUG),
     caFile = v.TAKARO_CA_FILE,
     protocol = util.trim(v.TAKARO_PROTOCOL) == "0" and 0 or 1,
   }

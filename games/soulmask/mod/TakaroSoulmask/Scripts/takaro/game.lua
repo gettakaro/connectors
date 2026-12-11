@@ -42,6 +42,7 @@ M.UE = {
   -- Called through ProcessEvent for each hit on a character whose Blueprint overrides it (players do); watched for
   -- player characters only, to name the attacker of a player's death.
   DamageEvent = "/Script/WS.HCharacterBase:OnHandleDamageOnServer",
+  PlayerStateClass = "/Script/WS.HPlayerState",
 }
 
 -- The chat server RPCs a client calls, and the Takaro channel each maps to.
@@ -1056,27 +1057,56 @@ function Game:creature_name(actor)
   return e and e.name or code
 end
 
--- The character behind a damage instigator: a controller's pawn, or the actor itself.
-function Game:pawn_of_actor(actor)
+-- Whether an object is a player's HPlayerState. A damage instigator is often one (the attacker's PlayerState).
+function Game:is_player_state(o)
+  local cls = self:static(M.UE.PlayerStateClass)
+  if not cls or not valid(o) then return false end
+  local ok, yes = pcall(function() return o:IsA(cls) end)
+  return ok and yes == true
+end
+
+-- The thing behind a weapon or projectile actor: its owner (or instigator), when it has one.
+local function owner_of(actor)
+  local ok, o = pcall(function() return actor:GetOwner() end)
+  if ok and valid(o) then return o end
+  local okI, i = pcall(function() return actor.Instigator end)
+  if okI and valid(i) then return i end
+  return nil
+end
+
+-- The character behind a damage instigator or causer: a PlayerState's or controller's pawn, a weapon's owner, or
+-- the actor itself.
+function Game:pawn_of_actor(actor, depth)
   if not valid(actor) then return nil end
+  if self:is_player_state(actor) then return self:pawn_of(actor) end
   local ok, pawn = pcall(function() return actor.Pawn end)
   if ok and valid(pawn) then return pawn end
+  if self:player_of_actor(actor) then return actor end
+  local o = (depth or 0) < 2 and owner_of(actor)
+  if o then return self:pawn_of_actor(o, (depth or 0) + 1) or actor end
   return actor
 end
 
--- The player behind a controller or a character.
-function Game:player_of_any(actor)
+-- The player behind a PlayerState, a controller, a character, or a weapon they own.
+function Game:player_of_any(actor, depth)
   if not valid(actor) then return nil end
-  local ok, ps = pcall(function() return actor.PlayerState end)
-  if ok and valid(ps) then
+  local function from_state(ps)
     local account = self:account_of(ps)
     local p = account and M.player_of_account(account)
-    if p then
-      local rec = self.online[p.gameId]
-      return rec and rec.player or p
-    end
+    if not p then return nil end
+    local rec = self.online[p.gameId]
+    return rec and rec.player or p
   end
-  return self:player_of_actor(actor)
+  if self:is_player_state(actor) then return from_state(actor) end
+  local ok, ps = pcall(function() return actor.PlayerState end)
+  if ok and valid(ps) then
+    local p = from_state(ps)
+    if p then return p end
+  end
+  local p = self:player_of_actor(actor)
+  if p then return p end
+  local o = (depth or 0) < 2 and owner_of(actor)
+  return o and self:player_of_any(o, (depth or 0) + 1) or nil
 end
 
 M.DEATH_POLL_MS = 250
@@ -1120,7 +1150,10 @@ end
 function Game:on_out_of_health(victim, instigator, causer)
   if not valid(victim) or self:player_of_actor(victim) then return end
   local kp = self:player_of_any(instigator) or self:player_of_any(causer)
-  if not kp then return end
+  if not kp then
+    if self.log then self.log:debug("out of health with no player behind the blow") end
+    return
+  end
   local now = self:now_ms()
   local key = address(victim)
   for k, at in pairs(self.recentKills) do
@@ -1180,6 +1213,7 @@ function Game:drain_watch()
   if type(text) ~= "string" or text == "" then return end
   for line in text:gmatch("[^\n]+") do
     local tag, v, i, c = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
+    if self.log then self.log:debug("watch %s: %s by %s / %s", tostring(tag), tostring(v), tostring(i), tostring(c)) end
     local ok, err = pcall(function()
       if tag == "out-of-health" then
         self:on_out_of_health(self:find_path(v), self:find_path(i), self:find_path(c))

@@ -15,6 +15,7 @@ local function obj(fields)
   local addr = nextAddr
   fields.IsValid = fields.IsValid or function() return true end
   fields.GetAddress = fields.GetAddress or function() return addr end
+  fields.IsA = fields.IsA or function(_, cls) return fields.class_ == cls end
   return fields
 end
 local function text(s) return { ToString = function() return s end } end
@@ -38,6 +39,7 @@ local function world(opts)
   w.itemBase = class("Class /Script/WS.HDaoJuBase", nil)
   w.charBase = class("Class /Script/WS.HCharacterBase", nil)
   w.cheatClass = class("Class /Script/WS.HCheatManager", nil)
+  w.psClass = class("Class /Script/WS.HPlayerState", nil)
   local function item_class(code, name, extra)
     local cdo = { Name = name and text(name) or nil, Description = text("A " .. (name or "thing") .. ".\r\nUseful.") }
     for k, v in pairs(extra or {}) do cdo[k] = v end
@@ -134,6 +136,7 @@ local function world(opts)
     p.pawn = pawn
     p.pc = obj({ Pawn = nil })
     p.ps = obj({
+      class_ = w.psClass,
       PlayerName = text(p.name),
       Ping = 10,
       Level = p.level,
@@ -182,6 +185,7 @@ local function world(opts)
   w.statics = {
     ["/Script/WS.Default__HBlueprintUtils"] = w.utils, ["/Script/WS.HDaoJuBase"] = w.itemBase,
     ["/Script/WS.HCharacterBase"] = w.charBase, ["/Script/WS.HCheatManager"] = w.cheatClass,
+    ["/Script/WS.HPlayerState"] = w.psClass,
     ["/Script/WS.HCharacterBase:K2_OnBeforeOutOfHealthOnServer"] = event_fn(0x7700),
     ["/Script/WS.HCharacterBase:OnHandleDamageOnServer"] = event_fn(0x7800),
   }
@@ -816,7 +820,7 @@ t.test("death: the attacker is another player who hit within 10 s (controller or
     bob.dead = false
     tick(w, g, 300)
   end
-  watched(w, "damage", bob.pawn, ann.pc, ann.pawn)
+  watched(w, "damage", bob.pawn, ann.ps, obj({ GetOwner = function() return ann.pawn end }))
   tick(w, g, 100)
   die()
   watched(w, "damage", bob.pawn, nil, ann.pawn)
@@ -834,7 +838,7 @@ t.test("death: the attacker is another player who hit within 10 s (controller or
   die()
   local d = ev.of("player_death")
   t.eq(#d, 5)
-  t.eq(d[1].attacker.gameId, STEAM2, "the killer's controller")
+  t.eq(d[1].attacker.gameId, STEAM2, "the killer's PlayerState")
   t.eq(d[2].attacker.gameId, STEAM2, "the causer when there is no instigator")
   t.eq(d[3].attacker, nil, "a creature is not an attacker")
   t.eq(d[4].attacker, nil, "own damage is not an attacker")
@@ -849,13 +853,15 @@ t.test("kill: entity-killed with the creature's name and the weapon in hand; emp
   local named = obj({ GetController = function() return nil end, CustomMingZi = text("Alpha"), MoRenMingZi = text("Wolf") })
   local nameless = obj({ GetController = function() return nil end,
     GetClass = function() return w.classes[7] end })
-  local pc, pawn = w.players[1].pc, w.players[1].pawn
-  watched(w, "out-of-health", wolf, pc, pawn)
+  local pc, pawn, ps = w.players[1].pc, w.players[1].pawn, w.players[1].ps
+  local spearActor = obj({ GetOwner = function() return pawn end })
+  -- as the game reports it: the killer's PlayerState as instigator, the weapon actor as causer
+  watched(w, "out-of-health", wolf, ps, spearActor)
   watched(w, "out-of-health", wolf, pc, pawn)
   tick(w, g, 100)
   w.players[1].weapon = obj({ GetClass = function() return w.classByCode.DaoJu_WuQi_Spear end, Name = text("x") })
-  watched(w, "out-of-health", named, pawn, pawn)
-  watched(w, "out-of-health", nameless, nil, pawn)
+  watched(w, "out-of-health", named, ps, nil)
+  watched(w, "out-of-health", nameless, nil, spearActor)
   local wolf2 = obj({ GetController = function() return nil end, MoRenMingZi = text("Wolf") })
   watched(w, "out-of-health", wolf2, npc, npc)
   watched(w, "out-of-health", pawn, npc, npc)
