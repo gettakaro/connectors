@@ -17,7 +17,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -41,6 +44,8 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     private String positionStreamId;
     private long positionSeq;
     private final LongSupplier positionClock;
+    // Serialises and sends position snapshots, so the server thread that captured them only reads the game.
+    private final Executor positionSender;
     private long waitingPositionSeq, positionQueuedAt, nextPositionAt, connectionOpenedAt;
     private static final long POSITION_ACK_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(30);
     private final WorldMap worldMap;
@@ -109,9 +114,21 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     TakaroWebSocketClient(URI serverUri, GameAdapter adapter, TakaroConfig config, String configPath,
                           EventOutbox outbox, WorldMap worldMap, ItemIconCatalog itemIcons,
                           ReconnectPolicy reconnectPolicy, LongSupplier positionClock) {
+        this(serverUri, adapter, config, configPath, outbox, worldMap, itemIcons, reconnectPolicy,
+                positionClock, Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "takaro-positions");
+                    t.setDaemon(true);
+                    return t;
+                }));
+    }
+
+    TakaroWebSocketClient(URI serverUri, GameAdapter adapter, TakaroConfig config, String configPath,
+                          EventOutbox outbox, WorldMap worldMap, ItemIconCatalog itemIcons,
+                          ReconnectPolicy reconnectPolicy, LongSupplier positionClock, Executor positionSender) {
         super(serverUri, new org.java_websocket.drafts.Draft_6455(), null,
                 (int) ReconnectPolicy.HANDSHAKE_TIMEOUT_MILLIS);
         this.positionClock = positionClock;
+        this.positionSender = positionSender;
         this.adapter = adapter;
         this.config = config;
         this.configPath = configPath;
@@ -376,6 +393,7 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         closed = true;
         shouldReconnect = false;
         scheduler.shutdownNow();
+        if (positionSender instanceof ExecutorService sender) sender.shutdownNow();
         try {
             // sends are queued and written by the websocket writer thread; give any
             // pending frames (e.g. player-disconnected on server stop) a bounded
@@ -462,22 +480,61 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     }
 
     @Override
-    public synchronized void emitPlayerPositions(List<PositionSample> positions, long capturedAtNanos) {
+    public void emitPlayerPositions(List<PositionSample> positions, long capturedAtNanos) {
         // Keep observations outside the durable gameplay outbox. A reconnect starts a new
-        // stream and the next tick supplies a fresh snapshot.
-        long now = positionClock.getAsLong();
-        if (!acceptsPlayerPositions() || capturedAtNanos < connectionOpenedAt || capturedAtNanos > now
-                || now - capturedAtNanos >= TimeUnit.SECONDS.toNanos(POSITION_INTERVAL_SECONDS)) return;
+        // stream and the next tick supplies a fresh snapshot. The caller is the server thread:
+        // it only reserves the seq here, and the sender thread builds and sends the frame.
+        String streamId;
+        long seq;
+        synchronized (this) {
+            long now = positionClock.getAsLong();
+            if (!acceptsPlayerPositions() || capturedAtNanos < connectionOpenedAt || capturedAtNanos > now
+                    || now - capturedAtNanos >= TimeUnit.SECONDS.toNanos(POSITION_INTERVAL_SECONDS)) return;
+            streamId = positionStreamId;
+            seq = ++positionSeq;
+            waitingPositionSeq = seq;
+            positionQueuedAt = now;
+        }
+        try {
+            positionSender.execute(() -> sendPositions(positions, streamId, seq));
+        } catch (RejectedExecutionException e) {
+            releasePosition(streamId, seq);
+        }
+    }
+
+    private void sendPositions(List<PositionSample> positions, String streamId, long seq) {
         JsonObject data = new JsonObject();
         data.add("positions", GSON.toJsonTree(positions));
         JsonObject payload = new JsonObject();
         payload.addProperty("type", "player-positions");
         payload.add("data", data);
-        payload.addProperty("streamId", positionStreamId);
-        payload.addProperty("seq", positionSeq + 1);
-        sendEventPayload(payload);
-        waitingPositionSeq = ++positionSeq;
-        positionQueuedAt = now;
+        payload.addProperty("streamId", streamId);
+        payload.addProperty("seq", seq);
+        JsonObject msg = new JsonObject();
+        msg.addProperty("type", "gameEvent");
+        msg.add("payload", payload);
+        String text = msg.toString();
+        synchronized (this) {
+            // A reconnect in between started a new stream: this snapshot belongs to the old one.
+            if (!streamId.equals(positionStreamId) || waitingPositionSeq != seq) return;
+            try {
+                send(text);
+            } catch (RuntimeException e) {
+                releasePosition(streamId, seq);
+                adapter.logWarning("Could not send player positions: " + e.getMessage());
+                return;
+            }
+        }
+        if (config.isDebugEnabled()) {
+            adapter.logDebug("WS SEND gameEvent: " + text);
+        }
+    }
+
+    /** Gives back a reserved seq that never left, so Takaro sees no gap in the stream. */
+    private synchronized void releasePosition(String streamId, long seq) {
+        if (!streamId.equals(positionStreamId) || waitingPositionSeq != seq) return;
+        waitingPositionSeq = 0;
+        if (positionSeq == seq) positionSeq--;
     }
 
     @Override

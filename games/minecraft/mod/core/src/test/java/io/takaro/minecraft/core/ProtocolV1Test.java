@@ -23,6 +23,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -40,6 +41,10 @@ class ProtocolV1Test {
     private WorldMap worldMap;
     private final TakaroConnectorTest.TestAdapter adapter = new TakaroConnectorTest.TestAdapter();
     private final AtomicLong positionClock = new AtomicLong(TimeUnit.SECONDS.toNanos(100));
+    // Position frames wait here until a test runs them, as the sender thread would.
+    private final ConcurrentLinkedQueue<Runnable> positionSends = new ConcurrentLinkedQueue<>();
+    private volatile boolean sendPositionsInline = true;
+    private volatile boolean sendThrows;
 
     @AfterEach
     void tearDown() {
@@ -59,9 +64,13 @@ class ProtocolV1Test {
                     TestRegions.colors(), s -> {});
         }
         return new TakaroWebSocketClient(new URI("ws://localhost:9999"), adapter,
-                config, "config", outbox, worldMap, null, new ReconnectPolicy(), positionClock::get) {
+                config, "config", outbox, worldMap, null, new ReconnectPolicy(), positionClock::get,
+                task -> { if (sendPositionsInline) task.run(); else positionSends.add(task); }) {
             @Override
-            public void send(String text) { sent.add(text); }
+            public void send(String text) {
+                if (sendThrows) throw new org.java_websocket.exceptions.WebsocketNotConnectedException();
+                sent.add(text);
+            }
 
             @Override
             public boolean isOpen() { return open; }
@@ -228,6 +237,61 @@ class ProtocolV1Test {
         assertNotEquals(positionStream, afterReconnect.get("streamId").getAsString());
         assertEquals(1, afterReconnect.get("seq").getAsLong());
         assertEquals(0, outbox.size());
+    }
+
+    @Test
+    void positionSnapshotIsBuiltAndSentOffTheCapturingThread() throws Exception {
+        sendPositionsInline = false;
+        TakaroWebSocketClient client = client(false, new EventOutbox());
+        client.onOpen(null);
+        client.onMessage(identifyResponse(1));
+        positionClock.addAndGet(TimeUnit.SECONDS.toNanos(3));
+        List<PositionSample> sample = List.of(new PositionSample("uuid-1",
+                new PlayerLocation(1, 64, 2, "overworld")));
+
+        client.emitPlayerPositions(sample);
+        assertTrue(sentOfType("gameEvent").isEmpty(), "the capturing thread does not serialise or send");
+        assertFalse(client.acceptsPlayerPositions(), "the reserved snapshot counts as in flight");
+        positionSends.poll().run();
+        assertEquals(1, sentOfType("gameEvent").get(0).getAsJsonObject("payload").get("seq").getAsLong());
+    }
+
+    @Test
+    void aPositionSnapshotThatCannotLeaveGivesItsSeqBack() throws Exception {
+        TakaroWebSocketClient client = client(false, new EventOutbox());
+        client.onOpen(null);
+        client.onMessage(identifyResponse(1));
+        positionClock.addAndGet(TimeUnit.SECONDS.toNanos(3));
+        List<PositionSample> sample = List.of(new PositionSample("uuid-1",
+                new PlayerLocation(1, 64, 2, "overworld")));
+
+        sendThrows = true;
+        client.emitPlayerPositions(sample);
+        assertTrue(sentOfType("gameEvent").isEmpty());
+        assertTrue(client.acceptsPlayerPositions(), "a snapshot that never left does not wait for an ack");
+
+        sendThrows = false;
+        client.emitPlayerPositions(sample);
+        assertEquals(1, sentOfType("gameEvent").get(0).getAsJsonObject("payload").get("seq").getAsLong(),
+                "Takaro counts a seq gap as a dropped event");
+    }
+
+    @Test
+    void aSnapshotQueuedBeforeAReconnectIsNotSentOnTheNewStream() throws Exception {
+        sendPositionsInline = false;
+        TakaroWebSocketClient client = client(false, new EventOutbox());
+        client.onOpen(null);
+        client.onMessage(identifyResponse(1));
+        positionClock.addAndGet(TimeUnit.SECONDS.toNanos(3));
+        client.emitPlayerPositions(List.of(new PositionSample("uuid-1",
+                new PlayerLocation(1, 64, 2, "overworld"))));
+        Runnable stale = positionSends.poll();
+
+        client.onOpen(null);
+        client.onMessage(identifyResponse(1));
+        stale.run();
+
+        assertTrue(sentOfType("gameEvent").isEmpty(), "an old-stream snapshot never leaves on a new connection");
     }
 
     @Test
