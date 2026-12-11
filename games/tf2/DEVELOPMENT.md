@@ -32,17 +32,17 @@ a matching receipt, the server waits three seconds before capturing another comp
 Each included in-game client contributes its current server entity origin and map dimension,
 including dead players and spectators. Missing entities defer the batch. Reconnects discard
 old snapshots, and chat includes the sender's current entity position.
-Real-client position acceptance was exercised on Linux server build 27272151 with Windows client build 27272176. Other catalog target combinations retain build coverage.
+Real-client position acceptance was exercised on Linux server build 27272151 with Windows client build 27272176, and on Windows and Linux server build 27300933 with Windows client build 27300961. Other catalog target combinations retain build coverage.
 
 The zip mirrors the server's `tf/` folder (`addons/sourcemod/...` and `cfg/sourcemod/...`).
 
 ## Build
 
 ```bash
-games/tf2/scripts/build-release.sh 0.1.0 dist --target linux-26334371
-games/tf2/scripts/build-release.sh 0.1.0 dist --target windows-26334371
+games/tf2/scripts/build-release.sh 0.1.0 dist --target linux-27300933
+games/tf2/scripts/build-release.sh 0.1.0 dist --target windows-27300933
 # or through the maintenance tool, as CI does:
-maintenance/bin/takaro-maint build --game tf2 --target linux-26334371 --version 0.1.0 --out dist --toolchain container
+maintenance/bin/takaro-maint build --game tf2 --target linux-27300933 --version 0.1.0 --out dist --toolchain container
 ```
 
 Everything the build downloads is pinned in `catalog/tf2/targets/<platform>-<build>.json`: the
@@ -76,7 +76,7 @@ installed, and the `ws` npm package for the fake Takaro:
 ```bash
 npm install --prefix games/tf2/_data/harness ws@8
 TF2_SERVER_ROOT=/path/to/tf2-server \
-TF2_PACKAGE=games/tf2/_data/dist/<fp16>/takaro-tf2-linux-26334371-0.1.0.zip \
+TF2_PACKAGE=games/tf2/_data/dist/<fp16>/takaro-tf2-linux-27300933-0.1.0.zip \
   games/tf2/scripts/run-live-smoke.sh
 ```
 

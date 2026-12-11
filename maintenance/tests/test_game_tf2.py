@@ -20,10 +20,10 @@ from takaro_maint.exit_codes import ConflictError, UsageError
 from takaro_maint.games import adapter_for
 
 GAME = "tf2"
-BUILD = 26334371
+BUILD = 27300933
 TARGETS = (f"linux-{BUILD}", f"windows-{BUILD}")
-PREVIOUS = 25995664
-PREVIOUS_TARGETS = (f"linux-{PREVIOUS}", f"windows-{PREVIOUS}")
+PREVIOUS = (25995664, 26334371)
+PREVIOUS_TARGETS = tuple(f"{platform}-{build}" for build in PREVIOUS for platform in ("linux", "windows"))
 APP = 232250
 VERSION = "0.1.0-dev.abc1234"
 SM = "addons/sourcemod"
@@ -77,7 +77,8 @@ def test_the_steam_pin_is_exact_and_anonymous(target: str, platform: str, binary
 def test_the_previous_build_stays_declared_but_not_default(target: str) -> None:
     document = record(target)
 
-    assert document["inputs"]["server"]["buildid"] == PREVIOUS
+    assert document["inputs"]["server"]["buildid"] in PREVIOUS
+    assert target.endswith(str(document["inputs"]["server"]["buildid"]))
     assert document["default"] is False
 
 
