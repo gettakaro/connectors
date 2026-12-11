@@ -41,12 +41,16 @@ const CAPABILITY_PARAMETERS: Record<string, unknown> = {
  * The Capability Manifest sent with a version 1 identify (and as a `capabilities` replacement when the game build
  * changes). `gameVersion` is the running game build, null while unknown.
  */
-export function buildManifest(dimensions: readonly MapDimension[], gameVersion: string | null = null): Capability[] {
+export function buildManifest(dimensions: readonly MapDimension[], gameVersion: string | null = null, livePositions = false): Capability[] {
   const manifest: Capability[] = Object.values(ACTION_CAPABILITY).map((name) => ({
     name,
     ...(CAPABILITY_PARAMETERS[name] ? { parameters: CAPABILITY_PARAMETERS[name] } : {}),
   }));
-  for (const type of GAME_EVENT_TYPES) manifest.push({ name: `events.${type}` });
+  for (const type of GAME_EVENT_TYPES) {
+    if (type === 'player-positions') {
+      if (livePositions) manifest.push({ name: 'events.player-positions', parameters: { intervalSeconds: 3 } });
+    } else manifest.push({ name: `events.${type}` });
+  }
   if (dimensions.length) manifest.push({ name: 'map', parameters: { dimensions: dimensions.map((d) => ({ ...d })) } });
   // Death does not end a Dune character, so `ends` stays out.
   manifest.push({ name: 'players.characters', parameters: { held: 'server' } });
