@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.4](https://github.com/gettakaro/connectors/compare/rust-v0.6.3...rust-v0.6.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **rust:** target Rust build 27241826 ([#1117](https://github.com/gettakaro/connectors/issues/1117)) ([17f79ab](https://github.com/gettakaro/connectors/commit/17f79abd69e6605631dfbb27576fae0c1d8101a7))
+
 ## [0.6.3](https://github.com/gettakaro/connectors/compare/rust-v0.6.2...rust-v0.6.3) (2026-12-06)
 
 
