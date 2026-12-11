@@ -87,3 +87,6 @@ games/arma3/extension/target/
 # StarRupture: local build output
 games/starrupture/_data/
 games/starrupture/mod/build/
+# Space Engineers: local build output and the fetched reference assemblies
+games/space-engineers/bin/
+games/space-engineers/_data/
