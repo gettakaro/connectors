@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/gettakaro/connectors/compare/rust-v0.6.4...rust-v0.7.0) (2026-12-11)
+
+
+### Features
+
+* **rust:** push live player positions ([#934](https://github.com/gettakaro/connectors/issues/934)) ([2b2b34f](https://github.com/gettakaro/connectors/commit/2b2b34f83dd7e7e05585cf0a42a2608a4318e56e))
+
 ## [0.6.4](https://github.com/gettakaro/connectors/compare/rust-v0.6.3...rust-v0.6.4) (2026-12-11)
 
 
