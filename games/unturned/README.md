@@ -5,8 +5,9 @@ It needs no RocketMod, OpenMod or other plugin framework. Players do not install
 
 ## Install
 
-You need: an Unturned dedicated server (Steam app 1110390) and a Takaro game server of type
-Generic with its registration token.
+You need: an Unturned dedicated server (Steam app 1110390) on Windows or Linux (tested on Linux;
+a Windows server is not tested yet) and a Takaro game server of type Generic with its
+registration token.
 
 ### 1. Download
 

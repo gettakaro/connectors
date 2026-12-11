@@ -34,10 +34,15 @@ public sealed class PositionSnapshotStream
         }
     }
 
+    /// <summary>Releases a reserved snapshot that was never sent; its seq is reused so Takaro sees no gap.</summary>
     public void Cancel(long seq)
     {
         lock (gate)
-            if (pendingSeq == seq) pendingSeq = 0;
+        {
+            if (pendingSeq != seq) return;
+            pendingSeq = 0;
+            if (nextSeq == seq) nextSeq--;
+        }
     }
 
     public bool Acknowledge(string streamId, long upTo)

@@ -14,8 +14,11 @@ public sealed partial class Cs2ServerAdapter
 
     public void RememberPosition(TakaroPlayer player, CCSPlayerController? controller)
     {
+        // A player who joined but has not spawned yet has a pawn at the map origin, which is not
+        // a position. A pawn that just died (CS2 kills it before a disconnect) still has one.
         var origin = controller?.PlayerPawn.Value?.AbsOrigin;
-        if (origin is not null) RememberLocation(player.GameId, origin.X, origin.Y, origin.Z);
+        if (origin is null || (origin.X == 0 && origin.Y == 0 && origin.Z == 0)) return;
+        RememberLocation(player.GameId, origin.X, origin.Y, origin.Z);
     }
 
     private void RememberLocation(string gameId, double x, double y, double z) =>

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gettakaro/connectors/compare/terraria-v0.9.1...terraria-v0.10.0) (2026-12-11)
+
+
+### Features
+
+* **terraria:** push live player positions ([#936](https://github.com/gettakaro/connectors/issues/936)) ([ae78ce1](https://github.com/gettakaro/connectors/commit/ae78ce1c4ee735bd9d1b172fbbc58adc62d510f6))
+
 ## [0.9.1](https://github.com/gettakaro/connectors/compare/terraria-v0.9.0...terraria-v0.9.1) (2026-11-23)
 
 

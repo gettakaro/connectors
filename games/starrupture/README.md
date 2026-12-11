@@ -7,6 +7,7 @@ A plugin for the StarRupture dedicated server on Windows. It runs inside the ser
 ### 1. Before you start
 
 - A StarRupture dedicated server on Windows (Steam app 3809400), at the build named in the release.
+  StarRupture has no Linux server build; running it under Wine on Linux is not tested.
 - File access to the server's `StarRupture\Binaries\Win64` folder.
 - A Takaro game server of type Generic and its registration token.
 

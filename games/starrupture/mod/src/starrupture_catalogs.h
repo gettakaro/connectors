@@ -30,7 +30,6 @@ struct TakaroRawPointOfInterest
     std::string type;
     std::string unknownName;
     std::string discoveredName;
-    std::string stableActorName;
     TakaroPositionDto position;
     bool live = false;
 };

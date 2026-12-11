@@ -127,6 +127,33 @@ int main()
     assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}}).size() == 1);
     assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).empty());
     assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}}).empty());
+    // Dying twice on the same spot leaves the last-death position unchanged: the dead flag,
+    // held for the grace ticks, reports the second death, once.
+    deathStates.Reset();
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, firstDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).size() == 1);
+    for (int tick = 0; tick < 3; ++tick)
+        assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}}).empty());
+    const auto sameSpotDeath =
+        deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}});
+    assert(sameSpotDeath.size() == 1);
+    assert(sameSpotDeath[0].position && sameSpotDeath[0].position->x == 10);
+    for (int tick = 0; tick < 4; ++tick)
+        assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}}).empty());
+    // A dead flag that clears before the grace ticks is no death.
+    for (int tick = 0; tick < 3; ++tick)
+        assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, nextDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).empty());
+    // The position tripping before the flag is still one death.
+    for (int tick = 0; tick < 3; ++tick)
+        assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, nextDeathPosition}}).empty());
+    assert(deathStates.Reconcile({alive}, {{alive.gameId, false}}, {{alive.gameId, firstDeathPosition}}).size() == 1);
+    for (int tick = 0; tick < 4; ++tick)
+        assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, firstDeathPosition}}).empty());
     // A save loaded at join is a baseline, not a death.
     deathStates.Reset();
     assert(deathStates.Reconcile({alive}, {{alive.gameId, true}}, {{alive.gameId, firstDeathPosition}}).empty());

@@ -87,15 +87,35 @@ std::string GuidCode(const std::array<uint32_t, 4>& guid)
     return code.str();
 }
 
+// The in-game name of a point of interest, or empty when the game gave none.
 std::string PointOfInterestName(const TakaroRawPointOfInterest& point)
 {
     const auto unknown = Trim(point.unknownName);
     const auto discovered = Trim(point.discoveredName);
-    const auto actor = Trim(point.stableActorName);
     if (point.state == TakaroPointOfInterestState::VisibleDiscovered && !discovered.empty()) return discovered;
     if (!unknown.empty()) return unknown;
-    if (!discovered.empty()) return discovered;
-    return actor;
+    return discovered;
+}
+
+// "abandoned-base" -> "Abandoned Base"; an unknown type is a plain "Point of Interest".
+std::string PointOfInterestTypeLabel(const std::string& type)
+{
+    if (type.empty() || type == "undefined") return "Point of Interest";
+    std::string label;
+    bool startOfWord = true;
+    for (const char ch : type)
+    {
+        if (ch == '-' || ch == '_' || ch == ' ')
+        {
+            if (!label.empty() && label.back() != ' ') label += ' ';
+            startOfWord = true;
+            continue;
+        }
+        label += startOfWord ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch))) : ch;
+        startOfWord = false;
+    }
+    while (!label.empty() && label.back() == ' ') label.pop_back();
+    return label.empty() ? "Point of Interest" : label;
 }
 
 #if defined(TAKARO_STARRUPTURE_WITH_GAME_SDK)
@@ -166,7 +186,7 @@ TakaroEntityCatalogResult NormalizeTakaroEntityCatalog(
 TakaroLocationCatalogResult NormalizeTakaroLocationCatalog(
     const std::vector<TakaroRawPointOfInterest>& pointsOfInterest)
 {
-    struct Candidate { TakaroCatalogLocation location; int stateRank = 0; };
+    struct Candidate { TakaroCatalogLocation location; int stateRank = 0; std::string typeLabel; };
     std::map<std::string, Candidate> byCode;
     for (const auto& point : pointsOfInterest)
     {
@@ -175,8 +195,7 @@ TakaroLocationCatalogResult NormalizeTakaroLocationCatalog(
         if (!std::isfinite(point.position.x) || !std::isfinite(point.position.y) || !std::isfinite(point.position.z))
             return {false, {}, "live POI has invalid coordinates"};
         const auto code = GuidCode(point.guid);
-        auto name = PointOfInterestName(point);
-        if (name.empty()) name = code;
+        const auto name = PointOfInterestName(point);
         const auto type = Trim(point.type).empty() ? "undefined" : Trim(point.type);
         TakaroCatalogLocation location{
             point.position,
@@ -184,16 +203,29 @@ TakaroLocationCatalogResult NormalizeTakaroLocationCatalog(
             code,
             "{\"state\":\"" + StateName(point.state) + "\",\"type\":\"" + Escape(type) + "\"}",
         };
-        Candidate candidate{std::move(location), StateRank(point.state)};
+        Candidate candidate{std::move(location), StateRank(point.state), name.empty() ? PointOfInterestTypeLabel(type) : ""};
         const auto existing = byCode.find(code);
         if (existing == byCode.end() || candidate.stateRank > existing->second.stateRank ||
             (candidate.stateRank == existing->second.stateRank && candidate.location.name < existing->second.location.name))
             byCode[code] = std::move(candidate);
     }
+    // A point the game gave no name gets its type and a number that stays the same across
+    // restarts (by GUID order), never the engine actor name: "Cave 3", "Orbital Lander".
+    std::map<std::string, int> unnamedPerType;
+    for (const auto& [code, candidate] : byCode)
+        if (!candidate.typeLabel.empty()) ++unnamedPerType[candidate.typeLabel];
+    std::map<std::string, int> nextNumber;
     TakaroLocationCatalogResult result;
     for (auto& [code, candidate] : byCode)
     {
         (void)code;
+        if (!candidate.typeLabel.empty())
+        {
+            const int number = ++nextNumber[candidate.typeLabel];
+            candidate.location.name = unnamedPerType[candidate.typeLabel] == 1
+                ? candidate.typeLabel
+                : candidate.typeLabel + " " + std::to_string(number);
+        }
         result.locations.push_back(std::move(candidate.location));
     }
     result.ok = true;
@@ -249,9 +281,8 @@ TakaroOperationResult ExecuteTakaroCatalogOperation(const TakaroOperationRequest
             raw.state = PointOfInterestState(point->GetPointOfInterestState());
             raw.type = PointOfInterestType(point->GetPointOfInterestType());
             // The pinned generated POI text fields produced an invalid FString array
-            // assertion in the dedicated-server runtime. Keep the stable actor fallback
-            // until a reflection-owned text read seam is available.
-            raw.stableActorName = point->GetName();
+            // assertion in the dedicated-server runtime, so the name comes from the type
+            // (see NormalizeTakaroLocationCatalog) until a safe text read exists.
             raw.position = {position.X, position.Y, position.Z, std::nullopt};
             raw.live = true;
             points.push_back(std::move(raw));

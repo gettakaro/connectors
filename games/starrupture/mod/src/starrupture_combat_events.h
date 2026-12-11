@@ -168,9 +168,19 @@ public:
     void Reset();
 
 private:
+    struct DeathLatch
+    {
+        // Set once a death is reported; cleared after the player has been seen alive for a while,
+        // so the dead flag and the last-death position of the same death never report twice.
+        bool reported = false;
+        int aliveTicks = 0;
+        // Ticks left before a dead flag with no new last-death position is reported on its own.
+        int pendingTicks = -1;
+    };
     std::map<std::string, bool> previous_;
     std::map<std::string, TakaroPositionDto> lastLivePositions_;
     std::map<std::string, TakaroPositionDto> previousDeathPositions_;
+    std::map<std::string, DeathLatch> latches_;
 };
 
 struct TakaroEntityDamageObservation

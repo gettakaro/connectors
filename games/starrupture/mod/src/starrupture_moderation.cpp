@@ -312,6 +312,20 @@ bool TakaroBanRegistry::IsActive(const std::string& gameId)
     });
 }
 
+bool TakaroBanHasRealName(const TakaroBanDto& ban)
+{
+    const auto name = Trim(ban.player.name);
+    return !name.empty() && name != Trim(ban.player.gameId);
+}
+
+std::vector<TakaroBanDto> TakaroBansWithRealNames(const std::vector<TakaroBanDto>& bans)
+{
+    std::vector<TakaroBanDto> named;
+    for (const auto& ban : bans)
+        if (TakaroBanHasRealName(ban)) named.push_back(ban);
+    return named;
+}
+
 TakaroBanRegistry& TakaroModerationRegistry() { return g_registry; }
 
 std::filesystem::path DefaultTakaroBanRegistryPath()
@@ -343,7 +357,7 @@ TakaroOperationResult ExecuteTakaroModerationOperation(const TakaroOperationRequ
     {
         const auto listed = registry.List();
         if (!listed.ok) return Failure(request, listed.error);
-        return TakaroOperationSuccess{request.type, listed.bans};
+        return TakaroOperationSuccess{request.type, TakaroBansWithRealNames(listed.bans)};
     }
     if (request.type == TakaroOperationType::UnbanPlayer)
     {
@@ -365,7 +379,10 @@ TakaroOperationResult ExecuteTakaroModerationOperation(const TakaroOperationRequ
         if (!gameId) return Failure(request, "player gameId is required");
         TakaroBanDto ban;
         ban.player.gameId = *gameId;
-        ban.player.name = name.value_or(*gameId);
+        // Without a name from Takaro, use the one this server saw; the gameId only as a last resort,
+        // and such a ban stays out of listBans (TakaroBanHasRealName).
+        if (name && !Trim(*name).empty() && Trim(*name) != *gameId) ban.player.name = *name;
+        else ban.player.name = TakaroState().KnownPlayerName(*gameId).value_or(*gameId);
         if (const auto value = ExtractJsonString(*playerJson, "platformId")) ban.player.platformId = *value;
         if (const auto value = ExtractJsonString(*playerJson, "steamId")) ban.player.steamId = *value;
         ban.reason = reason.value_or("Banned through Takaro");
@@ -387,6 +404,18 @@ void EnforceTakaroBans()
     const auto listed = TakaroModerationRegistry().List();
     if (!listed.ok) return;
     for (const auto& ban : listed.bans)
-        if (auto* controller = FindController(ban.player.gameId)) Disconnect(controller, ban.reason);
+    {
+        auto* controller = FindController(ban.player.gameId);
+        if (!controller) continue;
+        // A banned player trying to join tells us the name a ban made offline was missing.
+        if (!TakaroBanHasRealName(ban))
+            if (const auto known = TakaroState().KnownPlayerName(ban.player.gameId))
+            {
+                auto named = ban;
+                named.player.name = *known;
+                TakaroModerationRegistry().Upsert(named);
+            }
+        Disconnect(controller, ban.reason);
+    }
 #endif
 }

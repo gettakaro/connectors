@@ -58,14 +58,14 @@ online in Takaro.
 
 ## What works, what doesn't
 
-Checked on TF2 server version 11138802 (Steam build 25995664, Windows server), 2026-10-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on TF2 server version 11331831 (Steam build 27300933, Windows and Linux servers), 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
 | Connection | ✅ | A dropped connection is back within about 2 s. |
 | Player list | ✅ | SteamID64, IP and ping. |
 | Player location | ✅ | |
-| Live player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. Tested on Linux. |
+| Live player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. Tested on Windows and Linux. |
 | Teleport | ✅ | |
 | Player inventory | ⚠️ | Equipped weapons only. |
 | Player levels and skills | ❌ | A TF2 server has no player level to read. Casual and Competitive ranks stay with Valve's matchmaking, and scores reset every match. |
