@@ -6,7 +6,7 @@ need a **real PZ client connected from a Windows PC** and were deferred during
 M1 because the test client had a render-thread stall (see the M0
 evidence doc). Run them once a client is repaired and connected.
 
-Setup: client joins `192.168.129.92:16261` + server password, windowed + low
+Setup: client joins `<server address>:16261` + server password, windowed + low
 graphics. Drive actions from the Takaro side (REST API or dashboard). Watch
 `/home/steam/Zomboid/Takaro/takaro-agent.log` and the Takaro `eventSearch`.
 
