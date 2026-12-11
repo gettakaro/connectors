@@ -52,7 +52,7 @@ A few minutes after start (once the world has loaded), `ue4ss\Mods\TakaroSoulmas
 
 ## What works, what doesn't
 
-Checked on Soulmask Steam build 27280507, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Soulmask Steam build 27311046, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

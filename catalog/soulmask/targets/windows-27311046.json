@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "id": "windows-27280507",
+  "id": "windows-27311046",
   "game": "soulmask",
   "platform": "windows",
-  "revision": "27280507",
+  "revision": "27311046",
   "default": true,
   "support": {
     "status": "candidate",
-    "since": "2026-12-10",
+    "since": "2026-12-11",
     "evidence": [
       "games/soulmask/README.md (What works, what doesn't)",
       "games/soulmask/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)"
     ],
-    "notes": "Steam pin of the public branch head observed 2026-12-10: build 27280507."
+    "notes": "Steam pin of the public branch head observed 2026-12-11: build 27311046."
   },
   "inputs": {
     "server": {
@@ -21,7 +21,7 @@
       "hashOrigin": "self-recorded",
       "app": 3017310,
       "branch": "public",
-      "buildid": 27280507,
+      "buildid": 27311046,
       "os": "windows",
       "arch": "64",
       "depots": {
@@ -31,19 +31,19 @@
           "files": 8
         },
         "3017311": {
-          "manifest": "3402885905318894780",
-          "size": 5644407553,
-          "files": 313
+          "manifest": "3042073321885267199",
+          "size": 5648337481,
+          "files": 383
         }
       },
       "files": {
         "WS/Binaries/Win64/WSServer-Win64-Shipping.exe": {
-          "sha256": "6779dd01701671342f44e7c94f6e8656829b5965d6baa32c184b4a1b92f36353",
-          "size": 53015392
+          "sha256": "6e6e81ea018d66baec9d967bb3b3fb39c35ebd9858ce8e28ca481f775a210596",
+          "size": 53122400
         },
         "WSServer.exe": {
-          "sha256": "8d49d0db1dcd5ed9d65bdfff106c3896340fad81772cd409f9326e36a1169aa2",
-          "size": 258560
+          "sha256": "47f9845f6a095a8b505be65a6ca550d40a373615785238de9a8e93aeee9048b7",
+          "size": 4075336
         }
       },
       "credentials": null
@@ -87,7 +87,7 @@
   "components": [
     {
       "role": "mod",
-      "artifact": "takaro-soulmask-windows-27280507-{version}.zip",
+      "artifact": "takaro-soulmask-windows-27311046-{version}.zip",
       "installDir": "WS/Binaries/Win64"
     }
   ],
