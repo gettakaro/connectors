@@ -38,7 +38,6 @@ local function world(opts)
   w.itemBase = class("Class /Script/WS.HDaoJuBase", nil)
   w.charBase = class("Class /Script/WS.HCharacterBase", nil)
   w.cheatClass = class("Class /Script/WS.HCheatManager", nil)
-  w.bagClass = class("Class /Script/WS.HBaoGuoComponent", nil)
   local function item_class(code, name, extra)
     local cdo = { Name = name and text(name) or nil, Description = text("A " .. (name or "thing") .. ".\r\nUseful.") }
     for k, v in pairs(extra or {}) do cdo[k] = v end
@@ -84,7 +83,9 @@ local function world(opts)
       if not p or w.inventoryFull then return end
       local code = game.class_code(path)
       local add = w.giveCap and math.min(n, w.giveCap) or n
-      p.bag[#p.bag + 1] = { code, add }
+      -- The game puts a weapon into a free shortcut slot, not the bag.
+      local into = code:find("WuQi", 1, true) and p.hotbar or p.bag
+      into[#into + 1] = { code, add }
     end,
     Set_ServerPermissionEnable = function(_, list, on) w.calls[#w.calls + 1] = { "enable", list, on } end,
     Update_ServerPermissionList = function(_, list, add, acc)
@@ -92,17 +93,20 @@ local function world(opts)
       w.blocked[acc] = add == 1 or nil
     end,
     SaveWorld = function(_, force) w.calls[#w.calls + 1] = { "save", force } end,
-    SaveAndExit = function(_, s) w.calls[#w.calls + 1] = { "exit", s } end,
+    SaveAndExit = function(_, s)
+      if w.exitFails then error("exit refused") end
+      w.calls[#w.calls + 1] = { "exit", s }
+    end,
   })
 
   w.players = {}
   w.byAccount = {}
   w.states = {}
-  local function make_bag(p)
+  local function make_bag(list)
     return obj({
       GetAllDaoJu = function()
         local out = {}
-        for _, it in ipairs(p.bag) do
+        for _, it in ipairs(list) do
           local cls = w.classByCode[it[1]]
           out[#out + 1] = ref(obj({ Amount = it[2], Name = text(it[1]), GetClass = function() return cls end }))
         end
@@ -112,13 +116,17 @@ local function world(opts)
   end
   function w.add_player(p)
     p.bag = p.bag or {}
+    p.equip = p.equip or {}
+    p.hotbar = p.hotbar or {}
     p.pos = p.pos or { x = 100, y = 200, z = 300 }
     p.level = p.level or 7
-    local bag = make_bag(p)
+    local bags = { [0] = make_bag(p.bag), [1] = make_bag(p.equip), [2] = make_bag(p.hotbar) }
     local pawn
     pawn = obj({
       K2_GetActorLocation = function() return { X = p.pos.x, Y = p.pos.y, Z = p.pos.z } end,
-      K2_GetComponentsByClass = function(_, cls) if cls == w.bagClass then return { ref(bag) } end return {} end,
+      GetBagComponet = function(_, kind) return bags[kind] end,
+      GetBaoGuoComponent = function() return bags[0] end,
+      GetKuaiJieLanComponent = function() return bags[2] end,
       GetController = function() return p.pc end,
       CurUseZhuShouWuQiDaoJu = { Get = function() return p.weapon end },
     })
@@ -161,7 +169,6 @@ local function world(opts)
   w.statics = {
     ["/Script/WS.Default__HBlueprintUtils"] = w.utils, ["/Script/WS.HDaoJuBase"] = w.itemBase,
     ["/Script/WS.HCharacterBase"] = w.charBase, ["/Script/WS.HCheatManager"] = w.cheatClass,
-    ["/Script/WS.HBaoGuoComponent"] = w.bagClass,
   }
   w.env = {
     now_ms = function() return w.clock end,
@@ -452,11 +459,13 @@ t.test("catalogues answer 'still being built' until done; the build keeps to the
   t.ok(steps >= 3, "spread over several ticks (" .. steps .. ")")
 end)
 
-t.test("inventory: every bag's items, the same item merged, catalogue names", function()
+t.test("inventory: bag, equipment and shortcut bar, each read once, the same item merged, catalogue names", function()
   local _, g = ready({ players = { { account = STEAM, name = "Bob",
-    bag = { { "DaoJu_Item_Crystal", 3 }, { "DaoJu_Item_Wood", 10 }, { "DaoJu_Item_Crystal", 2 } } } } })
+    bag = { { "DaoJu_Item_Crystal", 3 }, { "DaoJu_Item_Wood", 10 } },
+    equip = { { "DaoJu_Item_Crystal", 1 } },
+    hotbar = { { "DaoJu_Item_Crystal", 2 } } } } })
   t.deep(g:get_player_inventory({ gameId = STEAM }).value, {
-    { code = "DaoJu_Item_Crystal", name = "Yellow Crystal", amount = 5 },
+    { code = "DaoJu_Item_Crystal", name = "Yellow Crystal", amount = 6 },
     { code = "DaoJu_Item_Wood", name = "Wood", amount = 10 },
   })
   t.eq(g:get_player_inventory({ gameId = STEAM2 }).ok, false)
@@ -468,7 +477,8 @@ t.test("giveItem: the console's CreateItemForPlayer with the class path, by code
   t.eq(r.ok, true)
   t.eq(r.value, "gave 4 x Yellow Crystal")
   t.deep(last(w, "create"), { "create", STEAM, "/Game/Blueprints/DaoJu/DaoJu_Item_Crystal.DaoJu_Item_Crystal_C", 4, 1 })
-  t.eq(g:give_item({ gameId = STEAM, item = "bone spear", amount = 1, quality = 5 }).ok, true)
+  local spear = g:give_item({ gameId = STEAM, item = "bone spear", amount = 1, quality = 5 })
+  t.eq(spear.ok, true, "a weapon that lands in the shortcut bar still counts")
   t.eq(last(w, "create")[5], 5, "quality passed")
   g:give_item({ gameId = STEAM, item = "Wood", amount = 1, quality = 99 })
   t.eq(last(w, "create")[5], 6, "quality capped")
@@ -635,6 +645,19 @@ t.test("shutdown answers first, reports the online players as gone, then SaveAnd
   t.deep(answered, { ok = true })
   t.deep(last(w, "exit"), { "exit", 5 })
   t.eq(#ev.of("player_disconnected"), 1)
+  -- The engine keeps the player connected while it exits: no second player-connected.
+  local joins = #ev.of("player_connected")
+  for _ = 1, 10 do tick(w, g) end
+  t.eq(#ev.of("player_connected"), joins, "no join announced during the exit")
+end)
+
+t.test("shutdown: if SaveAndExit fails the server keeps running and presence resumes", function()
+  local w, g, ev = ready({ players = { { account = STEAM, name = "Bob" } } })
+  w.exitFails = true
+  g:shutdown({}, function() end)
+  local joins = #ev.of("player_connected")
+  for _ = 1, 10 do tick(w, g) end
+  t.eq(#ev.of("player_connected"), joins + 1, "the still-connected player is announced again")
 end)
 
 t.test("game version from the project settings, else the game state's build numbers", function()

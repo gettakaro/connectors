@@ -9,7 +9,7 @@
 --   messages       HBlueprintUtils:SendChatToXiTong (everyone) / SendChatToXiTongToPlayer (one player), system channel
 --   deaths, kills  RegisterHook HCharacterBase:OnSiWangChanged(NewIsSiWang, Killer)
 --   location       pawn K2_GetActorLocation; teleport = the server console's GotoPostion(account, x, y, z)
---   inventory      the character's HBaoGuoComponent containers (GetAllDaoJu: class, Amount)
+--   inventory      the character's bag, equipment and shortcut bar (GetBagComponet; GetAllDaoJu: class, Amount)
 --   give           the server console's CreateItemForPlayer(account, item class path, amount, quality)
 --   catalogue      Blueprint classes derived from HDaoJuBase (items) and HCharacterBase (creatures, NPCs);
 --                  names are their default objects' Name / MoRenMingZi texts
@@ -33,7 +33,6 @@ M.UE = {
   CheatManager = "/Script/WS.HCheatManager",
   ItemBase = "/Script/WS.HDaoJuBase",
   CharacterBase = "/Script/WS.HCharacterBase",
-  BagComponent = "/Script/WS.HBaoGuoComponent",
   DeathHook = "/Script/WS.HCharacterBase:OnSiWangChanged",
 }
 
@@ -570,21 +569,30 @@ end
 
 -- ---------------------------------------------------------------- inventory / give
 
+-- What the character carries: the bag, the equipment slots and the shortcut bar (EBaoGuoType BG, ZBBG, KJLBG).
+-- They are components of a separate bag actor, not of the character, so ask the character for each one.
+-- A weapon given to a player with a free shortcut slot lands in the shortcut bar, not the bag.
+M.CARRIED_BAGS = { 0, 1, 2 }
+
+local function address(o)
+  local ok, a = pcall(function() return o:GetAddress() end)
+  return ok and a or o
+end
+
 function Game:bags_of(pawn)
-  local bags = {}
-  local cls = self:static(M.UE.BagComponent)
-  if cls then
-    local ok, list = pcall(function() return pawn:K2_GetComponentsByClass(cls) end)
-    if ok then
-      for _, bag in ipairs(items_of(list)) do
-        if valid(bag) then bags[#bags + 1] = bag end
-      end
+  local bags, seen = {}, {}
+  local function add(get)
+    local ok, bag = pcall(get)
+    if ok and valid(bag) then
+      local key = address(bag)
+      if not seen[key] then seen[key] = true; bags[#bags + 1] = bag end
     end
   end
-  if #bags == 0 then
-    local ok, bag = pcall(function() return pawn:GetBaoGuoComponent() end)
-    if ok and valid(bag) then bags[1] = bag end
+  for _, kind in ipairs(M.CARRIED_BAGS) do
+    add(function() return pawn:GetBagComponet(kind) end)
   end
+  add(function() return pawn:GetBaoGuoComponent() end)
+  add(function() return pawn:GetKuaiJieLanComponent() end)
   return bags
 end
 
@@ -903,14 +911,19 @@ end
 function Game:shutdown(_params, done)
   local C = self:console()
   if not C then return { ok = false, reason = "game_error: the server console object was not found" } end
-  -- The connector stops with the server, so the leaves are sent now, inside the shutdown wait.
+  -- The connector stops with the server, so the leaves are sent now, inside the shutdown wait. Presence stops too:
+  -- the engine keeps the players connected for a few seconds more, and a scan would announce them again.
+  self.shuttingDown = true
   for id, rec in pairs(self.online) do
     if rec.announced and self.events then self.events:player_disconnected(rec.player) end
     self.online[id] = nil
   end
   done({ ok = true })
   local ok, err = pcall(function() C:SaveAndExit(M.SHUTDOWN_WAIT_S) end)
-  if not ok and self.log then self.log:error("SaveAndExit failed: %s", tostring(err)) end
+  if not ok then
+    self.shuttingDown = nil
+    if self.log then self.log:error("SaveAndExit failed: %s", tostring(err)) end
+  end
   return nil
 end
 
@@ -1081,7 +1094,7 @@ function Game:tick(now)
   local t0 = self:now_us()
   if next(self.consoleJobs) then self:check_console(now) end
   if self:world_loaded() then
-    if now >= self.nextPresence then
+    if now >= self.nextPresence and not self.shuttingDown then
       self.nextPresence = now + M.PRESENCE_MS
       self:update_presence()
       self:check_kicks(now)

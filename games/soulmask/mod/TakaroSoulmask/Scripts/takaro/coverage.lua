@@ -38,7 +38,7 @@ M.actions = {
     status = "live-supported",
     responseShape = "IItemDTO[] { code, name, amount } (bare array)",
     liveVerification = M.PENDING,
-    reason = "Every HBaoGuoComponent container of the character (GetAllDaoJu): item class and Amount, summed per class.",
+    reason = "The character's bag, equipment slots and shortcut bar (GetBagComponet, GetAllDaoJu): item class and Amount, summed per class.",
   },
   getPlayerProgression = {
     status = "live-supported",
