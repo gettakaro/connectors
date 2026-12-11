@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/gettakaro/connectors/compare/minecraft-v0.10.0...minecraft-v0.11.0) (2026-12-11)
+
+
+### Features
+
+* **minecraft:** push live player positions ([#938](https://github.com/gettakaro/connectors/issues/938)) ([e15bfef](https://github.com/gettakaro/connectors/commit/e15bfef32fdc424e798ecf31718e968883c3c46e))
+
 ## [0.10.0](https://github.com/gettakaro/connectors/compare/minecraft-v0.9.0...minecraft-v0.10.0) (2026-12-11)
 
 
