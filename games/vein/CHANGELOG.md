@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/gettakaro/connectors/compare/vein-v0.11.2...vein-v0.12.0) (2026-12-11)
+
+
+### Features
+
+* **vein:** push live player positions ([#944](https://github.com/gettakaro/connectors/issues/944)) ([ebed8ca](https://github.com/gettakaro/connectors/commit/ebed8ca7b33605f7b018f1cb2d77452d34066292))
+
 ## [0.11.2](https://github.com/gettakaro/connectors/compare/vein-v0.11.1...vein-v0.11.2) (2026-12-06)
 
 
