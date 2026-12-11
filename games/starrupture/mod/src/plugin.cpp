@@ -44,6 +44,7 @@ constexpr int MaxPendingActions = 128;
 float g_reconcileElapsed = 0.0f;
 TakaroPlayerLifecycleTracker g_playerLifecycle;
 TakaroPlayerDeathStateTracker g_playerDeathStates;
+std::map<std::string, int> g_loggedDeadStates;
 
 std::optional<TakaroWorldPhase> g_loggedWorldPhase;
 
@@ -82,6 +83,17 @@ bool ReconcileWorld()
     const auto transitions = g_playerLifecycle.Reconcile(players, controllerGameIds);
     for (const auto& player : transitions.connected) TakaroState().AddPlayerConnected(player);
     for (const auto& player : transitions.disconnected) TakaroState().AddPlayerDisconnected(player);
+    for (const auto& player : players)
+    {
+        // One line per change: whether the server sees this player's character, and dead or alive.
+        const auto dead = playerDeadStates.find(player.gameId);
+        const int state = dead == playerDeadStates.end() ? 2 : (dead->second ? 1 : 0);
+        auto [logged, firstSeen] = g_loggedDeadStates.try_emplace(player.gameId, state);
+        if (!firstSeen && logged->second == state) continue;
+        logged->second = state;
+        TAKARO_LOG_INFO("Player %s character %s.", player.gameId.c_str(),
+            state == 2 ? "not present" : (state == 1 ? "dead" : "alive"));
+    }
     for (const auto& death : g_playerDeathStates.Reconcile(
              players, playerDeadStates, playerLastDeathPositions))
         RecordTakaroPlayerDeathObservation(death);
@@ -155,6 +167,7 @@ void OnBeforeWorldEndPlay(SDK::UWorld*, const char* worldName)
     ResetTakaroAdmin();
     ResetTakaroCombatEvents();
     g_playerDeathStates.Reset();
+    g_loggedDeadStates.clear();
     TakaroState().ClearWorldState();
 }
 
@@ -228,6 +241,7 @@ public:
         ResetTakaroAdmin();
         ResetTakaroCombatEvents();
         g_playerDeathStates.Reset();
+        g_loggedDeadStates.clear();
         TakaroState().Reset();
     }
 };
