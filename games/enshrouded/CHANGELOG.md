@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.13.0](https://github.com/gettakaro/connectors/compare/enshrouded-v0.12.1...enshrouded-v0.13.0) (2026-12-11)
+
+
+### Features
+
+* **enshrouded:** support Enshrouded build 27094742 (game build 1317040) ([#1056](https://github.com/gettakaro/connectors/issues/1056)) ([5f73355](https://github.com/gettakaro/connectors/commit/5f73355114ecd6cc447a25c7aa9851196452a7e5))
+* **enshrouded:** support Enshrouded build 27235125 (game build 1321983) ([#1118](https://github.com/gettakaro/connectors/issues/1118)) ([d5b16ac](https://github.com/gettakaro/connectors/commit/d5b16ace96e9399a5944afde55cbb98f09702f28))
+
+
+### Documentation
+
+* describe the test client neutrally ([#1081](https://github.com/gettakaro/connectors/issues/1081)) ([fd233c9](https://github.com/gettakaro/connectors/commit/fd233c99ad78e87b3464a3ce02e8edfaf6671e8e))
+
 ## [0.12.1](https://github.com/gettakaro/connectors/compare/enshrouded-v0.12.0...enshrouded-v0.12.1) (2026-11-26)
 
 
