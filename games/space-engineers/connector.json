@@ -1,0 +1,19 @@
+{
+  "name": "Space Engineers",
+  "tagline": "Native connector for Space Engineers dedicated servers: one server plugin, loaded by the stock dedicated server, that connects to Takaro itself, no Torch and no sidecar.",
+  "assetMode": "all",
+  "requirements": [
+    "Space Engineers dedicated server (Steam app 298740) build named in the release; tested on Windows",
+    "File access to the server and its SpaceEngineers-Dedicated.cfg",
+    "Takaro registration token"
+  ],
+  "assets": [
+    {
+      "pattern": "takaro-space-engineers-*.zip",
+      "label": "Server plugin",
+      "requires": "Space Engineers dedicated server on Windows",
+      "hint": "Stop the server and unzip into the server's data folder (it creates Takaro/). Add the full path of Takaro\\Takaro.SpaceEngineers.dll as a <string> under <Plugins> in SpaceEngineers-Dedicated.cfg, copy Takaro\\TakaroConfig.txt.example to TakaroConfig.txt next to the DLL, set REGISTRATION_TOKEN and SERVER_NAME and start the server.",
+      "required": true
+    }
+  ]
+}

@@ -323,6 +323,17 @@
           "path": "mod/src/Takaro.Cs2.Plugin/TakaroCs2Plugin.cs"
         }
       ]
+    },
+    "games/space-engineers": {
+      "release-type": "simple",
+      "component": "space-engineers",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/TakaroPlugin.cs"
+        }
+      ]
     }
   }
 }
