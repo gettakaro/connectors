@@ -1,1 +1,23 @@
 # Changelog
+
+## 0.1.0 (2026-12-11)
+
+
+### Features
+
+* **starrupture:** add the native StarRupture connector ([#825](https://github.com/gettakaro/connectors/issues/825)) ([a320e81](https://github.com/gettakaro/connectors/commit/a320e814391569d84f71a4727e776e773f676fcb))
+
+
+### Bug Fixes
+
+* **starrupture:** fill the item and entity catalogue on a fresh server ([#1165](https://github.com/gettakaro/connectors/issues/1165)) ([f6da829](https://github.com/gettakaro/connectors/commit/f6da829b64c602f8989f2103e1a357b5dbc494eb))
+* **starrupture:** name points of interest by type, not engine actor name ([#1169](https://github.com/gettakaro/connectors/issues/1169)) ([252df69](https://github.com/gettakaro/connectors/commit/252df69db63036a703d18fcf234ea4c670fbd0c8))
+* **starrupture:** never list a ban under the player's id instead of a name ([#1168](https://github.com/gettakaro/connectors/issues/1168)) ([6c2963b](https://github.com/gettakaro/connectors/commit/6c2963b8dc3ee4517f1831e2fba3fedfcba7f9f0))
+* **starrupture:** report a second death on the same spot ([#1167](https://github.com/gettakaro/connectors/issues/1167)) ([ca53f08](https://github.com/gettakaro/connectors/commit/ca53f08c040a0b197b85d5473ade24153bd977d5))
+
+
+### Documentation
+
+* say which server OS was tested, check platform wording in CI ([#1171](https://github.com/gettakaro/connectors/issues/1171)) ([b745e37](https://github.com/gettakaro/connectors/commit/b745e37a5f2df1e74e2a359cb6565c658438cb84))
+
+## Changelog
