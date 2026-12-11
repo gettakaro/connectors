@@ -1,5 +1,22 @@
 # Changelog
 
+## [4.9.0](https://github.com/gettakaro/connectors/compare/valheim-v4.8.1...valheim-v4.9.0) (2026-12-11)
+
+
+### Features
+
+* **valheim:** push live player positions ([#935](https://github.com/gettakaro/connectors/issues/935)) ([3e61dc2](https://github.com/gettakaro/connectors/commit/3e61dc270b6c1946b017327cc01a3c1473bf7559))
+
+
+### Bug Fixes
+
+* **valheim:** reuse the seq of an unsent position snapshot ([#1175](https://github.com/gettakaro/connectors/issues/1175)) ([6396967](https://github.com/gettakaro/connectors/commit/6396967ee757f5517e53630f54db7a43f5218702))
+
+
+### Documentation
+
+* say which server OS was tested, check platform wording in CI ([#1171](https://github.com/gettakaro/connectors/issues/1171)) ([b745e37](https://github.com/gettakaro/connectors/commit/b745e37a5f2df1e74e2a359cb6565c658438cb84))
+
 ## [4.8.1](https://github.com/gettakaro/connectors/compare/valheim-v4.8.0...valheim-v4.8.1) (2026-12-01)
 
 
