@@ -102,7 +102,7 @@ docker run --rm -e HOME=/tmp -e SOURCE_DATE_EPOCH="$epoch" \
             /D_UNICODE /utf-8 /Brepro "-DTAKARO_PLUGIN_VERSION=\"$VERSION\"")
     llvm-dlltool-19 -m i386:x86-64 -d ue4ss/UE4SS.def -l build/UE4SS.lib
     clang-19 --driver-mode=cl "${cflags[@]}" "${inc[@]}" /LD /Fobuild/ /Febuild/main.dll \
-      src/mod_main.cpp src/transport.cpp src/transport_winhttp.cpp src/bridge.cpp src/log.cpp src/console.cpp \
+      src/mod_main.cpp src/transport.cpp src/transport_winhttp.cpp src/bridge.cpp src/log.cpp src/console.cpp src/events_watch.cpp \
       /link "${libs[@]}" /Brepro /OPT:REF /OPT:ICF build/UE4SS.lib winhttp.lib crypt32.lib ws2_32.lib
   '
 

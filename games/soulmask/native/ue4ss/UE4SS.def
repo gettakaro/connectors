@@ -20,3 +20,5 @@ EXPORTS
     ?set_integer@Lua@LuaMadeSimple@RC@@QEBAX_J@Z
     ?set_nil@Lua@LuaMadeSimple@RC@@QEBAXXZ
     ?set_string@Lua@LuaMadeSimple@RC@@QEBAXV?$basic_string_view@DU?$char_traits@D@std@@@std@@@Z
+    ?GetPathName@UObject@Unreal@RC@@QEBA?AV?$basic_string@_WU?$char_traits@_W@std@@V?$allocator@_W@2@@std@@PEAV123@@Z
+    ?RegisterProcessEventPreCallback@Hook@Unreal@RC@@YAXV?$function@$$A6AXPEAVUObject@Unreal@RC@@PEAVUFunction@23@PEAX@Z@std@@@Z

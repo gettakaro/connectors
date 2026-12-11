@@ -2,6 +2,7 @@
 // to the Lua mod of the same name (Mods/TakaroSoulmask/Scripts) as global functions. No game symbols here.
 #include "bridge.h"
 #include "console.h"
+#include "events_watch.h"
 #include "log.h"
 #include "ue4ss_abi.hpp"
 #include "version.h"
@@ -334,6 +335,43 @@ int LuaConsoleResult(const Lua& L) {
 std::mutex g_regMu;
 std::set<const void*> g_registered;
 
+// takaro_watch_event(functionAddress, path, offsetA, offsetB) -> true | nil, reason   (see events_watch.h)
+int LuaWatchEvent(const Lua& L) {
+    try {
+        Args a{L};
+        int64_t fn = a.Int(0);
+        bool ok = false;
+        std::string path = a.Str(&ok);
+        int64_t offA = a.Int(-1), offB = a.Int(-1);
+        std::string why;
+        if (!ok) why = "path must be a string";
+        if (ok && native::EventWatchStart((uintptr_t)fn, Wide(path), (int)offA, (int)offB, &why)) {
+            L.set_bool(true);
+            return 1;
+        }
+        L.set_nil();
+        L.set_string(why);
+        return 2;
+    } catch (...) {
+        L.set_nil();
+        L.set_string("watch error");
+        return 2;
+    }
+}
+
+// takaro_take_events() -> "context\tparamA\tparamB\n"... (empty string when nothing happened), dropped count
+int LuaTakeEvents(const Lua& L) {
+    try {
+        L.set_string(native::EventWatchTake());
+        L.set_integer((int64_t)native::EventWatchDropped());
+        return 2;
+    } catch (...) {
+        L.set_string("");
+        L.set_integer(0);
+        return 2;
+    }
+}
+
 void RegisterLuaFunctions(Lua& lua) {
     {
         std::lock_guard<std::mutex> g(g_regMu);
@@ -352,6 +390,7 @@ void RegisterLuaFunctions(Lua& lua) {
         {"takaro_list_dir", &LuaListDir},  {"takaro_now_us", &LuaNowUs},
         {"takaro_process_event", &LuaProcessEvent},
         {"takaro_console_start", &LuaConsoleStart}, {"takaro_console_result", &LuaConsoleResult},
+        {"takaro_watch_event", &LuaWatchEvent},     {"takaro_take_events", &LuaTakeEvents},
     };
     for (const Fn& f : fns) lua.register_function(f.name, f.fn);
     PluginLog("native: registered %zu Lua functions (TakaroSoulmask native %s)", sizeof fns / sizeof fns[0],

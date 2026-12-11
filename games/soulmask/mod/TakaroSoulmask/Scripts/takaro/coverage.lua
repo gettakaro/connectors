@@ -161,13 +161,13 @@ M.events = {
     status = "live-supported",
     payloadShape = "{ player: IGamePlayer, attacker?: IGamePlayer, position?: { x, y, z } }",
     liveVerification = M.PENDING,
-    reason = "RegisterHook on HCharacterBase:OnSiWangChanged(NewIsSiWang, Killer) for a player's character; the attacker is set when the killer is another player's character.",
+    reason = "RegisterHook on HCharacterBase:K2_OnBeforeRealDeadOnServer(DamageInstigator, DamageCauser) for a player's character; the attacker is set when the instigator is another player.",
   },
   ["entity-killed"] = {
     status = "live-supported",
     payloadShape = "{ player: IGamePlayer, entity: string, weapon: string }",
     liveVerification = M.PENDING,
-    reason = "OnSiWangChanged on a creature or NPC whose killer is a player's character. entity = the character's name, weapon = the main-hand weapon item (Fists when empty).",
+    reason = "K2_OnBeforeRealDeadOnServer on a creature or NPC whose damage instigator is a player. entity = the character's name, weapon = the main-hand weapon item (Fists when empty).",
   },
   log = {
     status = "unsupported",

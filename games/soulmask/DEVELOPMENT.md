@@ -58,7 +58,8 @@ per tick.
   `HCharacterBase` (creatures and NPCs, `MoRenMingZi`). Items marked `IsSpecialTestDaoJu` are left out.
 - **Events:** `RegisterHook` on the `HPlayerController` chat server RPCs (`SendWorldChatMessage`,
   `SendFuJinChatMessage`, `SendGongHuiChatMessage`, `SendZuRenChatMessage`) and on
-  `HCharacterBase:OnSiWangChanged(NewIsSiWang, Killer)` for deaths and kills.
+  `HCharacterBase:K2_OnBeforeRealDeadOnServer(DamageInstigator, DamageCauser, ...)` for deaths and kills. The
+  engine calls it through ProcessEvent; `OnSiWangChanged` is called from C++ directly, so a hook on it never fires.
 
 **Hook only native functions.** A hook on a Blueprint function needs UE4SS's script-VM hooks
 (`HookProcessInternal`, `HookProcessLocalScriptFunction`), and those crash this engine build, so the release

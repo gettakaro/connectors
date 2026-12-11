@@ -106,11 +106,12 @@ protected:
 
 namespace Unreal {
 class UFunction;
-// Only the one exported member function main.dll calls. UObject is never constructed or sized here: main.dll only
-// holds pointers the Lua side read from UE4SS (GetAddress) and passes them back to UE4SS's own ProcessEvent.
+// Only the exported member functions main.dll calls. UObject is never constructed or sized here: main.dll only
+// holds pointers the Lua side read from UE4SS (GetAddress) or that UE4SS hands to a ProcessEvent callback.
 class UObject {
 public:
     void ProcessEvent(UFunction* function, void* parms);
+    std::wstring GetPathName(UObject* stopOuter) const;
 };
 }  // namespace Unreal
 
