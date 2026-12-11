@@ -95,6 +95,7 @@ private:
                 notices.swap(inbox_);
             }
             for (const auto& notice : notices) Handle(notice);
+            ReidentifyOnceWorldIsReady();
             FinishActions();
             RunShutdownWhenDue();
             if (Clock::now() < nextEventPoll) continue;
@@ -151,6 +152,7 @@ private:
             return PluginLog("takaro: identify rejected: %s", notice.text.substr(0, 400).c_str());
         transport_->MarkIdentified(notice.epoch);
         identified_ = true;
+        identifiedBeforeReady_ = !TakaroState().Ready();
         events_.MarkAllUnsent();
         PluginLog("takaro: connected as game server %s", gameServerId->c_str());
         SendEvents();
@@ -273,6 +275,19 @@ private:
         SendEvents();
     }
 
+    // Takaro syncs the item and entity catalogue right after identify, and only while the server
+    // is reachable. A server identifies seconds into its boot, well before the world can answer,
+    // so those syncs run out of retries and the catalogue stays empty until Takaro's hourly sweep.
+    // Reconnecting once when the world first becomes ready makes Takaro sync it straight away.
+    void ReidentifyOnceWorldIsReady()
+    {
+        if (!identified_ || !identifiedBeforeReady_ || reidentifiedAfterReady_ || !TakaroState().Ready()) return;
+        reidentifiedAfterReady_ = true;
+        identifiedBeforeReady_ = false;
+        PluginLog("takaro: world ready, reconnecting so Takaro syncs the item and entity catalogue");
+        transport_->RequestClose(epoch_, "world ready: identify again");
+    }
+
     void SendEvents()
     {
         if (!identified_) return;
@@ -296,6 +311,8 @@ private:
     std::vector<PendingAction> pending_;
     uint64_t epoch_ = 0;
     bool identified_ = false;
+    bool identifiedBeforeReady_ = false;
+    bool reidentifiedAfterReady_ = false;
     uint64_t eventCursor_ = 0;
     uint64_t reportedDropped_ = 0;
     std::string instanceId_;

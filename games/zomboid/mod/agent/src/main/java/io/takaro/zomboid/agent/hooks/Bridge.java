@@ -5,6 +5,7 @@ import io.takaro.zomboid.agent.Characters;
 import io.takaro.zomboid.agent.EventManagerCallback;
 import io.takaro.zomboid.agent.MainThreadQueue;
 import io.takaro.zomboid.agent.PlayerRegistry;
+import io.takaro.zomboid.agent.PositionPublisher;
 import io.takaro.zomboid.agent.Progression;
 import io.takaro.zomboid.agent.Pz;
 import io.takaro.zomboid.agent.Reconciler;
@@ -12,7 +13,9 @@ import io.takaro.zomboid.agent.TokenBucket;
 import io.takaro.zomboid.agent.research.CommandProbeRuntime;
 import io.takaro.zomboid.core.EventEmitter;
 import io.takaro.zomboid.core.model.PlayerInfo;
+import io.takaro.zomboid.core.model.PlayerLocation;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -70,6 +73,8 @@ public final class Bridge {
     private static volatile boolean debugCatalog;
 
     private static volatile long lastReconcileMs;
+    // Created on the first tick: binding Pz here would load game classes in premain.
+    private static PositionPublisher positionPublisher;
 
     private Bridge() {
     }
@@ -138,12 +143,23 @@ public final class Bridge {
                 }
             }
 
+            capturePositions();
+
             if (n % 6000L == 0L) {
                 AgentLog.log("tick count=" + n + " hooks[" + hooksFiredSummary() + "]");
             }
         } catch (Throwable t) {
             // never propagate into the game main loop
         }
+    }
+
+    private static void capturePositions() {
+        EventEmitter e = emitter;
+        if (e == null) return;
+        if (positionPublisher == null) {
+            positionPublisher = new PositionPublisher(Pz::getPlayers, Pz::getPlayerLocation, System::nanoTime);
+        }
+        positionPublisher.tick(e);
     }
 
     private static void startConnectorOnce() {
@@ -256,7 +272,13 @@ public final class Bridge {
             }
             String text = Pz.chatText(chatMessage);
             String channel = Pz.chatChannel(chatMessage);
-            e.emitChatMessage(eventPlayer(author, author), channel, text);
+            MainThreadQueue q = queue;
+            if (q != null) {
+                q.runOnMainThread(() -> e.emitChatMessage(eventPlayer(author, author), channel, text,
+                        Pz.getPlayerLocation(author)));
+            } else {
+                e.emitChatMessage(eventPlayer(author, author), channel, text);
+            }
         } catch (Throwable t) {
             // never propagate into the chat path
         }

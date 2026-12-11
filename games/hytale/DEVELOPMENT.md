@@ -58,13 +58,13 @@ holds for that connection; a missing value is 0, and protocol 0 answers are unch
 ## Build and test
 
 Everything runs in the Maven image pinned by the catalog target
-([`catalog/hytale/targets/server-0.7.7.json`](../../catalog/hytale/targets/server-0.7.7.json)), so
+([`catalog/hytale/targets/server-0.8.1.json`](../../catalog/hytale/targets/server-0.8.1.json)), so
 no local Java or Maven is needed:
 
 ```bash
 games/hytale/scripts/test.sh                          # unit tests
-games/hytale/scripts/build-release.sh 0.1.0 dist      # dist/takaro-hytale-server-0.7.7-0.1.0.jar
-maintenance/bin/takaro-maint build --game hytale --target server-0.7.7 --version 0.1.0 --out dist --toolchain container
+games/hytale/scripts/build-release.sh 0.1.0 dist      # dist/takaro-hytale-server-0.8.1-0.1.0.jar
+maintenance/bin/takaro-maint build --game hytale --target server-0.8.1 --version 0.1.0 --out dist --toolchain container
 ```
 
 The Hytale server API comes from Hypixel's Maven repository (`https://maven.hytale.com/release`).

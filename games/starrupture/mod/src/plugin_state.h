@@ -194,6 +194,8 @@ public:
     TakaroWorldPhase WorldPhase() const;
     // Marks the world reconciled. Ready is only honoured in the gameplay phase.
     void SetReady(bool ready);
+    // True once the gameplay world is reconciled: the state Takaro's reachability check reports.
+    bool Ready() const;
     void BeginShutdown();
     void Reset();
     std::string HealthJson() const;
@@ -203,6 +205,8 @@ public:
     std::string ReachabilityJson() const;
     std::string PlayerListJson() const;
     std::string PlayerJsonFor(const std::string& gameId) const;
+    // The player's name while online, or as last seen since the server started.
+    std::optional<std::string> KnownPlayerName(const std::string& gameId) const;
     std::string LocationJsonFor(const std::string& gameId) const;
     std::string ProgressionJsonFor(const std::string& gameId) const;
     std::vector<TakaroQueuedEvent> EventsAfter(uint64_t after, size_t limit, std::string& instanceId) const;
@@ -252,6 +256,7 @@ private:
     {
         std::optional<TakaroPositionDto> position;
         std::optional<std::vector<TakaroSkillReading>> skills;
+        std::string name;
         TimePoint seenAt{};
     };
     void RememberLocked(const TakaroPlayerSnapshot& player);

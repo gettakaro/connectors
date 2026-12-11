@@ -1,6 +1,6 @@
 {
   "name": "RuneScape: Dragonwilds",
-  "tagline": "Native connector for a RuneScape: Dragonwilds Linux dedicated server.",
+  "tagline": "Native connector for a RuneScape: Dragonwilds Linux dedicated server (no Windows build yet).",
   "assetMode": "pick-one",
   "requirements": [
     "Takaro registration token",

@@ -141,4 +141,49 @@ class EventOutboxTest {
         Map<String, Object> v0 = EventOutbox.toV0Payload(new EventOutbox("s1", 1).add("chat-message", d).payload());
         assertSame(d, v0.get("data"));
     }
+
+    private static Map<String, Object> deathAt(String dimension) {
+        Map<String, Object> position = new LinkedHashMap<>();
+        position.put("x", 1.0);
+        position.put("y", 2.0);
+        position.put("z", 3.0);
+        if (dimension != null) {
+            position.put("dimension", dimension);
+        }
+        Map<String, Object> d = data("died");
+        d.put("position", position);
+        return new EventOutbox("s1", 10).add("player-death", d).payload();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> positionOf(Map<String, Object> payload) {
+        return (Map<String, Object>) ((Map<String, Object>) payload.get("data")).get("position");
+    }
+
+    @Test
+    void keepsADimensionTheConnectionHolds() {
+        Map<String, Object> queued = deathAt("default");
+        assertSame(queued, EventOutbox.withDimension(queued, "default"));
+        assertEquals("default", positionOf(EventOutbox.withDimension(queued, "default")).get("dimension"));
+    }
+
+    @Test
+    void stripsADimensionTheConnectionNoLongerHolds() {
+        Map<String, Object> queued = deathAt("default");
+        Map<String, Object> other = EventOutbox.withDimension(queued, "orbis");
+        assertFalse(positionOf(other).containsKey("dimension"));
+        assertEquals(1.0, positionOf(other).get("x"));
+        assertFalse(positionOf(EventOutbox.withDimension(queued, null)).containsKey("dimension"));
+        // The buffered event itself stays intact for a later resend.
+        assertEquals("default", positionOf(queued).get("dimension"));
+        assertEquals(queued.get("seq"), other.get("seq"));
+    }
+
+    @Test
+    void leavesEventsWithoutADimensionAlone() {
+        Map<String, Object> plain = deathAt(null);
+        assertSame(plain, EventOutbox.withDimension(plain, "default"));
+        Map<String, Object> chat = new EventOutbox("s1", 10).add("chat-message", data("hi")).payload();
+        assertSame(chat, EventOutbox.withDimension(chat, null));
+    }
 }

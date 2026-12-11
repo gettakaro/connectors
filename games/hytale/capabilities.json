@@ -54,7 +54,7 @@
     "The world map covers only chunks that already exist (explored areas)",
     "player-death names no weapon: Hytale does not report one",
     "listLocations returns the server's warps",
-    "The 0.7.7 client sometimes shows 'Lost connection to the server.' instead of a kick or ban reason; the game's own /kick does the same",
+    "The Hytale client sometimes shows 'Lost connection to the server.' instead of a kick or ban reason; the game's own /kick does the same",
     "Each Hytale server update needs a matching plugin build"
   ]
 }

@@ -321,6 +321,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-26591491": "no repinner for platform 'linux'",
         "linux-27044536": "no repinner for platform 'linux'",
         "linux-27097813": "no repinner for platform 'linux'",
+        "linux-27262760": "no repinner for platform 'linux'",
         "linux-25465077": "no repinner for platform 'linux'",
         "linux-25501739": "no repinner for platform 'linux'",
         "linux-25630937": "no repinner for platform 'linux'",
@@ -342,6 +343,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-26574459": "no repinner for platform 'linux'",
         "linux-25995664": "no repinner for platform 'linux'",
         "linux-26334371": "no repinner for platform 'linux'",
+        "linux-27300933": "no repinner for platform 'linux'",
         "linux-21241282": "no repinner for platform 'linux'",
         "linux-3.2.0.b10": "no repinner for platform 'linux'",
         "linux-3.3.0.b18": "no repinner for platform 'linux'",
@@ -379,6 +381,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "windows-25247047": "no repinner for platform 'windows'",
         "windows-25995664": "no repinner for platform 'windows'",
         "windows-26334371": "no repinner for platform 'windows'",
+        "windows-27300933": "no repinner for platform 'windows'",
         "windows-25490402": "no repinner for platform 'windows'",
         "windows-26569354": "no repinner for platform 'windows'",
         "windows-26660180": "no repinner for platform 'windows'",
@@ -395,6 +398,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-27215354": "no repinner for platform 'linux'",
         "windows-25169871": "no repinner for platform 'windows'",
         "server-0.7.7": "no repinner for platform 'server'",
+        "server-0.8.1": "no repinner for platform 'server'",
         "linux-26220720": "no repinner for platform 'linux'",
     }
     remaining = sorted(

@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.7.0](https://github.com/gettakaro/connectors/compare/ark-v0.6.1...ark-v0.7.0) (2026-12-11)
+
+
+### Features
+
+* **ark:** push live player positions ([#945](https://github.com/gettakaro/connectors/issues/945)) ([021e5ea](https://github.com/gettakaro/connectors/commit/021e5ea208653eba149e7d00f57100f815a33ca3))
+
+
+### Documentation
+
+* say which server OS was tested, check platform wording in CI ([#1171](https://github.com/gettakaro/connectors/issues/1171)) ([b745e37](https://github.com/gettakaro/connectors/commit/b745e37a5f2df1e74e2a359cb6565c658438cb84))
+
 ## [0.6.1](https://github.com/gettakaro/connectors/compare/ark-v0.6.0...ark-v0.6.1) (2026-12-06)
 
 

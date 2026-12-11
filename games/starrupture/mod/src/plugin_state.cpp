@@ -732,6 +732,12 @@ std::string TakaroPluginState::EventsJson(uint64_t after, size_t limit) const
         std::to_string(cursor) + "\",\"events\":" + body.str() + "}";
 }
 
+bool TakaroPluginState::Ready() const
+{
+    std::lock_guard lock(mutex_);
+    return ready_;
+}
+
 std::string TakaroPluginState::ReachabilityJson() const
 {
     std::lock_guard lock(mutex_);
@@ -758,6 +764,18 @@ std::string TakaroPluginState::PlayerJsonFor(const std::string& gameId) const
     std::lock_guard lock(mutex_);
     const auto found = players_.find(gameId);
     return found == players_.end() ? "null" : PlayerJson(found->second, false);
+}
+
+std::optional<std::string> TakaroPluginState::KnownPlayerName(const std::string& gameId) const
+{
+    std::lock_guard lock(mutex_);
+    if (const auto found = players_.find(gameId);
+        found != players_.end() && !found->second.name.empty() && found->second.name != gameId)
+        return found->second.name;
+    if (const auto remembered = remembered_.find(gameId);
+        remembered != remembered_.end() && !remembered->second.name.empty())
+        return remembered->second.name;
+    return std::nullopt;
 }
 
 std::string TakaroPluginState::LocationJsonFor(const std::string& gameId) const
@@ -830,6 +848,7 @@ void TakaroPluginState::RememberLocked(const TakaroPlayerSnapshot& player)
     remembered.seenAt = now_();
     if (player.hasLocation) remembered.position = TakaroPositionDto{player.x, player.y, player.z, std::nullopt};
     if (player.skills) remembered.skills = player.skills;
+    if (!player.name.empty() && player.name != player.gameId) remembered.name = player.name;
 }
 
 std::string TakaroPluginState::CreateAction(const std::string& action, const std::string& argsJson, int64_t deadlineUnixMs)

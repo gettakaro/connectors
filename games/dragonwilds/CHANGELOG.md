@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.11.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.10.0...dragonwilds-v0.11.0) (2026-12-11)
+
+
+### Features
+
+* **dragonwilds:** support Steam build 27119874 ([#1106](https://github.com/gettakaro/connectors/issues/1106)) ([62b8196](https://github.com/gettakaro/connectors/commit/62b819673a5126a6c55a9e0dbbb44da041a24276))
+
+
+### Documentation
+
+* say which server OS was tested, check platform wording in CI ([#1171](https://github.com/gettakaro/connectors/issues/1171)) ([b745e37](https://github.com/gettakaro/connectors/commit/b745e37a5f2df1e74e2a359cb6565c658438cb84))
+
 ## [0.10.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.9.0...dragonwilds-v0.10.0) (2026-11-23)
 
 

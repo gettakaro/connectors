@@ -38,6 +38,19 @@ int main()
     try
     {
         using namespace std::chrono;
+        {
+            TakaroBanDto named;
+            named.player.gameId = "76561198000000001";
+            named.player.name = "Limon";
+            named.reason = "r";
+            TakaroBanDto placeholder = named;
+            placeholder.player.gameId = "76561198000000002";
+            placeholder.player.name = "76561198000000002";
+            Expect(TakaroBanHasRealName(named), "a real ban name was refused");
+            Expect(!TakaroBanHasRealName(placeholder), "the gameId passed as a ban name");
+            const auto listed = TakaroBansWithRealNames({named, placeholder});
+            Expect(listed.size() == 1 && listed[0].player.name == "Limon", "a placeholder-named ban was listed");
+        }
         Expect(ParseTakaroUtcTimestamp("2028-02-29T12:34:56.789Z").has_value(), "valid UTC timestamp rejected");
         Expect(!ParseTakaroUtcTimestamp("2027-02-29T12:34:56.789Z"), "invalid leap day accepted");
         Expect(!ParseTakaroUtcTimestamp("2028-02-29T12:34:56Z"), "non-normalized timestamp accepted");

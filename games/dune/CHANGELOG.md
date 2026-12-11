@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/gettakaro/connectors/compare/dune-v0.8.0...dune-v0.9.0) (2026-12-11)
+
+
+### Features
+
+* **dune:** reconnect within ~0.5 s after an established connection drops ([#900](https://github.com/gettakaro/connectors/issues/900)) ([521ea30](https://github.com/gettakaro/connectors/commit/521ea306c02603555441a9b00bdecd0f5aa523c1))
+* **dune:** support Steam build 27262760 ([#1136](https://github.com/gettakaro/connectors/issues/1136)) ([87c6c99](https://github.com/gettakaro/connectors/commit/87c6c991843356524b4db1396f23b01db242e230))
+
+
+### Documentation
+
+* say which server OS was tested, check platform wording in CI ([#1171](https://github.com/gettakaro/connectors/issues/1171)) ([b745e37](https://github.com/gettakaro/connectors/commit/b745e37a5f2df1e74e2a359cb6565c658438cb84))
+
 ## [0.8.0](https://github.com/gettakaro/connectors/compare/dune-v0.7.0...dune-v0.8.0) (2026-12-10)
 
 

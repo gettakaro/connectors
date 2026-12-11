@@ -3,7 +3,7 @@
   "tagline": "Native server-side CounterStrikeSharp plugin connecting CS2 to Takaro.",
   "assetMode": "all",
   "requirements": [
-    "Linux x86-64 Counter-Strike 2 dedicated server build listed in the catalog",
+    "Counter-Strike 2 dedicated server build listed in the catalog (tested on Linux x86-64; Windows not tested yet)",
     "Metamod:Source 2.0.0.1494",
     "CounterStrikeSharp 1.0.381 with .NET 10 runtime",
     "Source 2 Viewer CLI 20.1 for local map asset extraction during installation",

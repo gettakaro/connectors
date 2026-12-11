@@ -45,4 +45,24 @@ public sealed class PositionSnapshotStreamTests
         Assert.IsFalse(current.HasTimedOut, "A skipped incomplete capture does not await an ack.");
         Assert.IsTrue(current.TryReserve(out _));
     }
+
+    [TestMethod]
+    public void ACancelledSnapshotGivesItsSeqBackSoTheStreamHasNoGap()
+    {
+        long now = 0;
+        var stream = new PositionSnapshotStream(() => now);
+        Assert.IsTrue(stream.TryReserve(out var first));
+        stream.Cancel(first);
+        Assert.IsTrue(stream.TryReserve(out var retried));
+        Assert.AreEqual(1L, retried, "Takaro counts a seq gap as a dropped event.");
+        Assert.IsTrue(stream.Acknowledge(stream.StreamId, retried));
+        now += TimeSpan.FromSeconds(PositionSnapshotStream.IntervalSeconds).Ticks;
+        Assert.IsTrue(stream.TryReserve(out var next));
+        stream.Cancel(next);
+        stream.Cancel(next);
+        Assert.IsTrue(stream.TryReserve(out var again));
+        Assert.AreEqual(2L, again);
+        stream.Cancel(retried);
+        Assert.IsFalse(stream.TryReserve(out _), "A stale cancel cannot release the snapshot in flight.");
+    }
 }

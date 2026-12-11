@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gettakaro/connectors/compare/minecraft-v0.9.0...minecraft-v0.10.0) (2026-12-11)
+
+
+### Features
+
+* **minecraft:** add Fabric 26.4 target ([#1108](https://github.com/gettakaro/connectors/issues/1108)) ([0bdd910](https://github.com/gettakaro/connectors/commit/0bdd910111861815310db89899e1f0e499e98294))
+
 ## [0.9.0](https://github.com/gettakaro/connectors/compare/minecraft-v0.8.0...minecraft-v0.9.0) (2026-11-23)
 
 

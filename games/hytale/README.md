@@ -11,8 +11,8 @@ its `mods` folder, and a Takaro game server of type **Generic** with its registr
 
 ### 1. Download
 
-From https://takaro.io/connectors/hytale, download `takaro-hytale-server-0.7.7-<version>.jar`. The
-`0.7.7` is the Hytale server version it is built for. The
+From https://takaro.io/connectors/hytale, download `takaro-hytale-server-0.8.1-<version>.jar`. The
+`0.8.1` is the Hytale server version it is built for. The
 [GitHub releases page](https://github.com/gettakaro/connectors/releases) has the same files.
 
 ### 2. Install
@@ -24,7 +24,7 @@ Stop the server and copy the jar into its `mods` folder:
     HytaleServer.jar
     Assets.zip
     mods/
-        takaro-hytale-server-0.7.7-<version>.jar
+        takaro-hytale-server-0.8.1-<version>.jar
 ```
 
 Start the server once. The plugin creates `mods/HytaleTakaroMod/TakaroConfig.properties`.
@@ -58,7 +58,7 @@ retrying; fix the token in the file, no restart needed.
 
 ## What works, what doesn't
 
-Checked on Hytale server 0.7.7, 2026-11-26. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Hytale server 0.8.1, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -95,7 +95,7 @@ Checked on Hytale server 0.7.7, 2026-11-26. ✅ works, ⚠️ works with a limit
 - Hytale is in early access and its server API changes between updates; use the jar built for
   your server version.
 - Players and levels: Hytale has no level or skill system for Takaro to read.
-- Kick and ban reasons: the Hytale 0.7.7 client sometimes shows "Lost connection to the server."
+- Kick and ban reasons: the Hytale client sometimes shows "Lost connection to the server."
   instead of the reason. The game's own `/kick` does the same.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
