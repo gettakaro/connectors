@@ -585,7 +585,8 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # i386 libraries like TF2's. Steam ships the V Rising server for Windows only, so its rig is a local Wine
     # server. The Arma 3 server depots need a Steam account that owns the game, which no unattended rig
     # has. CS2's Linux server runs from a local SteamCMD install with Metamod and CounterStrikeSharp,
-    # which no catalog input pins as a rig image yet. Keep those gaps visible
+    # which no catalog input pins as a rig image yet. The Soulmask connector is a UE4SS mod for the Windows
+    # server only, so its rig is a Windows server too. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
@@ -596,6 +597,7 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
         "hytale",
         "palworld",
         "scum",
+        "soulmask",
         "starrupture",
         "tf2",
         "unturned",
