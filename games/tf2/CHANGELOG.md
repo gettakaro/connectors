@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/gettakaro/connectors/compare/tf2-v0.4.1...tf2-v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **tf2:** stream current player positions ([#948](https://github.com/gettakaro/connectors/issues/948)) ([266ada8](https://github.com/gettakaro/connectors/commit/266ada8fbccdd6728e249c20c172de9be1216554))
+* **tf2:** support Steam build 27300933 ([#1177](https://github.com/gettakaro/connectors/issues/1177)) ([2e8500a](https://github.com/gettakaro/connectors/commit/2e8500a1280696192674c03f09a37c6082339a9a))
+
 ## [0.4.1](https://github.com/gettakaro/connectors/compare/tf2-v0.4.0...tf2-v0.4.1) (2026-12-06)
 
 
