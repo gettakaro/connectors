@@ -161,13 +161,13 @@ M.events = {
     status = "live-supported",
     payloadShape = "{ player: IGamePlayer, attacker?: IGamePlayer, position?: { x, y, z } }",
     liveVerification = M.PENDING,
-    reason = "RegisterHook on HCharacterBase:K2_OnBeforeRealDeadOnServer(DamageInstigator, DamageCauser) for a player's character; the attacker is set when the instigator is another player.",
+    reason = "The death flag (HCharacterBase.SiWang) of the player's character going up, polled every 250 ms; position from the character. The attacker is set when the last hit within 10 s (OnHandleDamageOnServer, watched for player characters) came from another player.",
   },
   ["entity-killed"] = {
     status = "live-supported",
     payloadShape = "{ player: IGamePlayer, entity: string, weapon: string }",
     liveVerification = M.PENDING,
-    reason = "K2_OnBeforeRealDeadOnServer on a creature or NPC whose damage instigator is a player. entity = the character's name, weapon = the main-hand weapon item (Fists when empty).",
+    reason = "K2_OnBeforeOutOfHealthOnServer on a creature whose damage instigator is a player (seen through a native ProcessEvent watch). entity = the creature's name, weapon = the main-hand weapon item (Fists when empty).",
   },
   log = {
     status = "unsupported",

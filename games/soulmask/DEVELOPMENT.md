@@ -57,9 +57,15 @@ per tick.
 - **Catalogues:** Blueprint classes derived from `HDaoJuBase` (items, named by the default object's `Name`) and
   `HCharacterBase` (creatures and NPCs, `MoRenMingZi`). Items marked `IsSpecialTestDaoJu` are left out.
 - **Events:** `RegisterHook` on the `HPlayerController` chat server RPCs (`SendWorldChatMessage`,
-  `SendFuJinChatMessage`, `SendGongHuiChatMessage`, `SendZuRenChatMessage`) and on
-  `HCharacterBase:K2_OnBeforeRealDeadOnServer(DamageInstigator, DamageCauser, ...)` for deaths and kills. The
-  engine calls it through ProcessEvent; `OnSiWangChanged` is called from C++ directly, so a hook on it never fires.
+  `SendFuJinChatMessage`, `SendGongHuiChatMessage`, `SendZuRenChatMessage`).
+- **Deaths and kills:** a player's death is the death flag `HCharacterBase.SiWang` of their character going up,
+  polled every 250 ms (the server raises it from C++ and from a Blueprint-generated delegate handler, which no hook
+  sees reliably). A kill is `HCharacterBase:K2_OnBeforeOutOfHealthOnServer(DamageInstigator, DamageCauser, ...)` on
+  a creature, which its Blueprint overrides, so the server calls it through ProcessEvent. Lua cannot hook a
+  Blueprint function here (see below), so `main.dll` watches UE4SS's C++ ProcessEvent callback for it
+  (`native/src/events_watch.h`): one 8-byte name compare per call, path names recorded only on a match. The same
+  watch records `OnHandleDamageOnServer` on the online players' characters only, which names the attacker of a
+  player's death.
 
 **Hook only native functions.** A hook on a Blueprint function needs UE4SS's script-VM hooks
 (`HookProcessInternal`, `HookProcessLocalScriptFunction`), and those crash this engine build, so the release

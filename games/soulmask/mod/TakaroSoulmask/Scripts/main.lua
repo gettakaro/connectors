@@ -29,7 +29,7 @@ local app = App.new({
     list_dir = takaro_list_dir, now_us = takaro_now_us, now_ms = takaro_now_ms,
     process_event = takaro_process_event,
     console_start = takaro_console_start, console_result = takaro_console_result,
-    watch_event = takaro_watch_event, take_events = takaro_take_events,
+    watch_event = takaro_watch_event, take_events = takaro_take_events, watch_contexts = takaro_watch_contexts,
   },
   native = {
     connect = takaro_connect, disconnect = takaro_disconnect, send = takaro_send, poll = takaro_poll,

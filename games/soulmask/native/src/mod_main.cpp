@@ -335,7 +335,7 @@ int LuaConsoleResult(const Lua& L) {
 std::mutex g_regMu;
 std::set<const void*> g_registered;
 
-// takaro_watch_event(functionAddress, path, offsetA, offsetB) -> true | nil, reason   (see events_watch.h)
+// takaro_watch_event(functionAddress, path, offsetA, offsetB, tag) -> true | nil, reason   (see events_watch.h)
 int LuaWatchEvent(const Lua& L) {
     try {
         Args a{L};
@@ -343,9 +343,11 @@ int LuaWatchEvent(const Lua& L) {
         bool ok = false;
         std::string path = a.Str(&ok);
         int64_t offA = a.Int(-1), offB = a.Int(-1);
+        bool tagOk = false;
+        std::string tag = a.Str(&tagOk);
         std::string why;
-        if (!ok) why = "path must be a string";
-        if (ok && native::EventWatchStart((uintptr_t)fn, Wide(path), (int)offA, (int)offB, &why)) {
+        if (!ok || !tagOk) why = "path and tag must be strings";
+        if (ok && tagOk && native::EventWatchStart((uintptr_t)fn, Wide(path), (int)offA, (int)offB, tag, &why)) {
             L.set_bool(true);
             return 1;
         }
@@ -359,7 +361,37 @@ int LuaWatchEvent(const Lua& L) {
     }
 }
 
-// takaro_take_events() -> "context\tparamA\tparamB\n"... (empty string when nothing happened), dropped count
+// takaro_watch_contexts(tag, "address,address,...") -> true | nil, reason   (see events_watch.h)
+int LuaWatchContexts(const Lua& L) {
+    try {
+        Args a{L};
+        bool okTag = false, okList = false;
+        std::string tag = a.Str(&okTag);
+        std::string list = a.Str(&okList);
+        std::vector<uintptr_t> contexts;
+        size_t i = 0;
+        while (okList && i < list.size()) {
+            size_t j = list.find(',', i);
+            if (j == std::string::npos) j = list.size();
+            if (j > i) contexts.push_back((uintptr_t)_strtoui64(list.substr(i, j - i).c_str(), nullptr, 10));
+            i = j + 1;
+        }
+        std::string why = (okTag && okList) ? "" : "tag and list must be strings";
+        if (okTag && okList && native::EventWatchContexts(tag, contexts, &why)) {
+            L.set_bool(true);
+            return 1;
+        }
+        L.set_nil();
+        L.set_string(why);
+        return 2;
+    } catch (...) {
+        L.set_nil();
+        L.set_string("watch error");
+        return 2;
+    }
+}
+
+// takaro_take_events() -> "tag\tcontext\tparamA\tparamB\n"... (empty when nothing happened), dropped count
 int LuaTakeEvents(const Lua& L) {
     try {
         L.set_string(native::EventWatchTake());
@@ -391,6 +423,7 @@ void RegisterLuaFunctions(Lua& lua) {
         {"takaro_process_event", &LuaProcessEvent},
         {"takaro_console_start", &LuaConsoleStart}, {"takaro_console_result", &LuaConsoleResult},
         {"takaro_watch_event", &LuaWatchEvent},     {"takaro_take_events", &LuaTakeEvents},
+        {"takaro_watch_contexts", &LuaWatchContexts},
     };
     for (const Fn& f : fns) lua.register_function(f.name, f.fn);
     PluginLog("native: registered %zu Lua functions (TakaroSoulmask native %s)", sizeof fns / sizeof fns[0],

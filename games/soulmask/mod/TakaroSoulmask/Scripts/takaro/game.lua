@@ -7,8 +7,10 @@
 --                  HBlueprintUtils:GetAccountFromPlayerState, the name from PlayerState.PlayerName
 --   chat           RegisterHook on the HPlayerController chat server RPCs (world, nearby, guild, tribe)
 --   messages       HBlueprintUtils:SendChatToXiTong (everyone) / SendChatToXiTongToPlayer (one player), system channel
---   deaths, kills  HCharacterBase:K2_OnBeforeRealDeadOnServer(DamageInstigator, DamageCauser, ...) through the
---                  native ProcessEvent watch (takaro_watch_event / takaro_take_events)
+--   deaths         the death flag (HCharacterBase.SiWang) of each online player's character, polled; the attacker
+--                  from the last OnHandleDamageOnServer on that character (native ProcessEvent watch)
+--   kills          HCharacterBase:K2_OnBeforeOutOfHealthOnServer(DamageInstigator, DamageCauser, ...) on a
+--                  creature, through the native ProcessEvent watch (takaro_watch_event / takaro_take_events)
 --   location       pawn K2_GetActorLocation; teleport = the server console's GotoPostion(account, x, y, z)
 --   inventory      the character's bag, equipment and shortcut bar (GetBagComponet; GetAllDaoJu: class, Amount)
 --   give           the server console's CreateItemForPlayer(account, item class path, amount, quality)
@@ -34,12 +36,12 @@ M.UE = {
   CheatManager = "/Script/WS.HCheatManager",
   ItemBase = "/Script/WS.HDaoJuBase",
   CharacterBase = "/Script/WS.HCharacterBase",
-  -- The server calls this Blueprint event through ProcessEvent for every character that dies. Lua cannot hook a
-  -- Blueprint event here (UE4SS's script-VM hooks are off), so the native ProcessEvent watch reports it
-  -- (native/src/events_watch.h). OnSiWangChanged is called from C++ directly, so a hook on it never fires on a
-  -- normal death; it stays as a second source for deaths that Blueprint code reports through it.
-  DeathEvent = "/Script/WS.HCharacterBase:K2_OnBeforeRealDeadOnServer",
-  DeathChangedHook = "/Script/WS.HCharacterBase:OnSiWangChanged",
+  -- Called through ProcessEvent on a creature that runs out of health (its Blueprint overrides it); seen by the
+  -- native ProcessEvent watch, since Lua cannot hook a Blueprint event here (UE4SS's script-VM hooks are off).
+  OutOfHealthEvent = "/Script/WS.HCharacterBase:K2_OnBeforeOutOfHealthOnServer",
+  -- Called through ProcessEvent for each hit on a character whose Blueprint overrides it (players do); watched for
+  -- player characters only, to name the attacker of a player's death.
+  DamageEvent = "/Script/WS.HCharacterBase:OnHandleDamageOnServer",
 }
 
 -- The chat server RPCs a client calls, and the Takaro channel each maps to.
@@ -143,6 +145,8 @@ function M.new(env, log, opts)
   g.fs = opts.fs
   g.online = {}        -- gameId -> { player, account, firstSeen, spawnedAt, announced }
   g.lastPos = {}       -- gameId -> { x, y, z }
+  g.lastHit = {}       -- gameId -> the last hit on that player's character { instigator, causer, at }
+  g.recentKills = {}   -- creature address -> when its kill was reported
   g.nextPresence = 0
   g.seeded = false
   g.catalog = nil
@@ -314,6 +318,14 @@ end
 
 -- ---------------------------------------------------------------- players
 
+-- A character's death flag (HCharacterBase.SiWang).
+local function dead_flag(pawn)
+  local ok, v = pcall(function() return pawn.SiWang end)
+  if ok and type(v) == "boolean" then return v end
+  local okF, f = pcall(function() return pawn:IsSiWang() end)
+  return okF and f == true
+end
+
 -- Reconciles the online list with the engine: one player-connected per join (once the character exists, so the
 -- name is the character name), one player-disconnected per leave.
 function Game:update_presence()
@@ -327,6 +339,12 @@ function Game:update_presence()
     end
     rec.player, rec.account = e.player, e.account
     local pawn = self:pawn_of(e.ps)
+    if pawn ~= rec.pawn then
+      -- The character changed: report a death of the old one the poll has not seen yet.
+      if rec.dead == false and valid(rec.pawn) and dead_flag(rec.pawn) then self:player_died(rec, rec.pawn, now) end
+      rec.dead = nil
+    end
+    rec.pawn = pawn
     if pawn and not rec.spawnedAt then rec.spawnedAt = now end
     if pawn then
       local pos = self:actor_location(pawn)
@@ -1061,76 +1079,119 @@ function Game:player_of_any(actor)
   return self:player_of_actor(actor)
 end
 
-M.DEATH_DEDUP_MS = 5000
+M.DEATH_POLL_MS = 250
+M.KILL_DEDUP_MS = 5000
+M.ATTACKER_WINDOW_MS = 10000
 
--- A character died: a player's death, or a kill by a player. Both hooks can report the same death.
-function Game:on_death(victim, killer, causer)
-  if not valid(victim) then return end
-  local now = self:now_ms()
-  local key = address(victim)
-  self.recentDeaths = self.recentDeaths or {}
-  for k, at in pairs(self.recentDeaths) do
-    if now - at > M.DEATH_DEDUP_MS then self.recentDeaths[k] = nil end
-  end
-  if self.recentDeaths[key] then return end
-  self.recentDeaths[key] = now
-  local killerPawn = self:pawn_of_actor(killer) or self:pawn_of_actor(causer)
-  local vp = self:player_of_actor(victim)
-  local kp = self:player_of_any(killer) or self:player_of_any(causer)
-  if vp then
-    self.stats.deaths = self.stats.deaths + 1
-    local attacker = kp and kp.gameId ~= vp.gameId and kp or nil
-    if self.events then
-      self.events:player_death({ player = vp, attacker = attacker, position = self:actor_location(victim) })
-    end
-  elseif kp then
-    local entity = self:creature_name(victim)
-    if not entity then return end
-    self.stats.kills = self.stats.kills + 1
-    if self.events then
-      self.events:entity_killed({ player = kp, entity = entity, weapon = self:weapon_of(killerPawn) })
+-- Player deaths: the death flag (HCharacterBase.SiWang) of each online player's character, polled. The server
+-- raises it from C++ and through a Blueprint-generated delegate handler, neither of which a hook can see reliably.
+-- A player who joins dead (on the respawn screen) is not reported; each new death is reported once.
+function Game:poll_deaths(now)
+  for id, rec in pairs(self.online) do
+    local pawn = rec.pawn
+    if valid(pawn) then
+      local dead = dead_flag(pawn)
+      if dead and rec.dead == false then
+        self:player_died(rec, pawn, now)
+      end
+      rec.dead = dead
+    else
+      rec.dead = nil
     end
   end
 end
 
--- Starts the native watch on the death event, with the offsets of its two object parameters.
-function Game:watch_deaths()
+function Game:player_died(rec, pawn, now)
+  local victim = rec.player
+  local attacker
+  local hit = self.lastHit[victim.gameId]
+  if hit and now - hit.at <= M.ATTACKER_WINDOW_MS then
+    local kp = self:player_of_any(self:find_path(hit.instigator)) or self:player_of_any(self:find_path(hit.causer))
+    if kp and kp.gameId ~= victim.gameId then attacker = kp end
+  end
+  self.lastHit[victim.gameId] = nil
+  self.stats.deaths = self.stats.deaths + 1
+  if self.events then
+    self.events:player_death({ player = victim, attacker = attacker, position = self:actor_location(pawn) })
+  end
+end
+
+-- A creature ran out of health: entity-killed when a player dealt the blow. Players are left to poll_deaths.
+function Game:on_out_of_health(victim, instigator, causer)
+  if not valid(victim) or self:player_of_actor(victim) then return end
+  local kp = self:player_of_any(instigator) or self:player_of_any(causer)
+  if not kp then return end
+  local now = self:now_ms()
+  local key = address(victim)
+  for k, at in pairs(self.recentKills) do
+    if now - at > M.KILL_DEDUP_MS then self.recentKills[k] = nil end
+  end
+  if self.recentKills[key] then return end
+  self.recentKills[key] = now
+  local entity = self:creature_name(victim)
+  if not entity then return end
+  self.stats.kills = self.stats.kills + 1
+  if self.events then
+    local killerPawn = self:pawn_of_actor(instigator) or self:pawn_of_actor(causer)
+    self.events:entity_killed({ player = kp, entity = entity, weapon = self:weapon_of(killerPawn) })
+  end
+end
+
+function Game:find_path(path)
+  if not path or path == "" then return nil end
+  local ok, o = pcall(self.env.StaticFindObject, path)
+  return ok and valid(o) and o or nil
+end
+
+-- Starts a native ProcessEvent watch on an event function, with the offsets of its two object parameters.
+function Game:watch(tag, path)
   local env = self.env
   if type(env.watch_event) ~= "function" then return false, "the native event watch is missing" end
-  local fn = self:static(M.UE.DeathEvent)
-  if not fn then return false, M.UE.DeathEvent .. " was not found" end
+  local fn = self:static(path)
+  if not fn then return false, path .. " was not found" end
   local offs = {}
   pcall(function()
     fn:ForEachProperty(function(p) offs[str(p:GetFName():ToString())] = tonumber(p:GetOffset_Internal()) end)
   end)
-  local ok, why = env.watch_event(fn:GetAddress(), M.UE.DeathEvent, offs.DamageInstigator or 0, offs.DamageCauser or 8)
-  if not ok then return false, why end
-  self.deathWatch = true
-  return true
+  if not offs.DamageInstigator or not offs.DamageCauser then return false, path .. " has no damage parameters" end
+  return env.watch_event(fn:GetAddress(), path, offs.DamageInstigator, offs.DamageCauser, tag)
 end
 
--- The deaths the native watch saw since the last tick: "victim\tinstigator\tcauser" path names per line.
-function Game:drain_deaths()
+-- Limits the damage watch to the online players' characters (called when they change).
+function Game:update_damage_contexts()
+  if not self.damageWatch then return end
+  local list = {}
+  for _, rec in pairs(self.online) do
+    if valid(rec.pawn) then
+      local ok, a = pcall(function() return rec.pawn:GetAddress() end)
+      if ok and a then list[#list + 1] = string.format("%d", a) end
+    end
+  end
+  table.sort(list)
+  local key = table.concat(list, ",")
+  if key == self.damageContexts then return end
+  local ok = pcall(self.env.watch_contexts, "damage", key)
+  if ok then self.damageContexts = key end
+end
+
+-- What the native watches saw since the last tick: "tag\tcontext\tinstigator\tcauser" path names per line.
+function Game:drain_watch()
   local text = self.env.take_events()
   if type(text) ~= "string" or text == "" then return end
   for line in text:gmatch("[^\n]+") do
-    local v, i, c = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)$")
-    local function find(path)
-      if not path or path == "" then return nil end
-      local ok, o = pcall(self.env.StaticFindObject, path)
-      return ok and valid(o) and o or nil
-    end
-    local ok, err = pcall(function() self:on_death(find(v), find(i), find(c)) end)
-    if not ok and self.log then self.log:error("death event: %s", tostring(err)) end
+    local tag, v, i, c = line:match("^([^\t]*)\t([^\t]*)\t([^\t]*)\t([^\t]*)$")
+    local ok, err = pcall(function()
+      if tag == "out-of-health" then
+        self:on_out_of_health(self:find_path(v), self:find_path(i), self:find_path(c))
+      elseif tag == "damage" then
+        local vp = self:player_of_actor(self:find_path(v))
+        if vp and (i ~= "" or c ~= "") then
+          self.lastHit[vp.gameId] = { instigator = i, causer = c, at = self:now_ms() }
+        end
+      end
+    end)
+    if not ok and self.log then self.log:error("game event: %s", tostring(err)) end
   end
-end
-
-function Game:on_death_changed(ctx, isDead, killer)
-  local ok, err = pcall(function()
-    if isDead:get() ~= true then return end
-    self:on_death(ctx:get(), killer:get(), nil)
-  end)
-  if not ok and self.log then self.log:error("death hook: %s", tostring(err)) end
 end
 
 function Game:start_events(events)
@@ -1145,10 +1206,16 @@ function Game:start_events(events)
   for _, h in ipairs(M.CHAT_HOOKS) do
     hook(h.fn, function(ctx, message) self:on_chat(ctx, message, h.channel) end)
   end
-  hook(M.UE.DeathChangedHook, function(ctx, isDead, killer) self:on_death_changed(ctx, isDead, killer) end)
-  local watched, why = self:watch_deaths()
-  if watched then installed[#installed + 1] = M.UE.DeathEvent .. " (ProcessEvent watch)"
-  else failed[#failed + 1] = M.UE.DeathEvent .. " (" .. tostring(why) .. ")" end
+  local function watch(tag, path)
+    local ok, why = self:watch(tag, path)
+    if ok then installed[#installed + 1] = path .. " (ProcessEvent watch)"
+    else failed[#failed + 1] = path .. " (" .. tostring(why) .. ")" end
+    return ok
+  end
+  self.watching = watch("out-of-health", M.UE.OutOfHealthEvent)
+  self.damageWatch = watch("damage", M.UE.DamageEvent)
+  self.watching = self.watching or self.damageWatch
+  if self.damageWatch then self:update_damage_contexts() end
   if self.log then
     self.log:info("hooks installed: %d%s", #installed, #failed > 0 and ("; FAILED: " .. table.concat(failed, ", ")) or "")
   end
@@ -1173,12 +1240,17 @@ end
 function Game:tick(now)
   local t0 = self:now_us()
   if next(self.consoleJobs) then self:check_console(now) end
-  if self.deathWatch then self:drain_deaths() end
+  if self.watching then self:drain_watch() end
   if self:world_loaded() then
     if now >= self.nextPresence and not self.shuttingDown then
       self.nextPresence = now + M.PRESENCE_MS
       self:update_presence()
+      self:update_damage_contexts()
       self:check_kicks(now)
+    end
+    if now >= (self.nextDeathPoll or 0) and not self.shuttingDown then
+      self.nextDeathPoll = now + M.DEATH_POLL_MS
+      self:poll_deaths(now)
     end
     if not self.worldLogged then self:log_world() end
     if not self.catalog then self:catalog_start(now) end

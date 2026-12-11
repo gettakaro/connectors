@@ -130,6 +130,7 @@ local function world(opts)
       GetController = function() return p.pc end,
       CurUseZhuShouWuQiDaoJu = { Get = function() return p.weapon end },
     })
+    setmetatable(pawn, { __index = function(_, k) if k == "SiWang" then return p.dead == true end end })
     p.pawn = pawn
     p.pc = obj({ Pawn = nil })
     p.ps = obj({
@@ -166,32 +167,43 @@ local function world(opts)
       return w.chatResult
     end,
   })
-  w.statics = {
-    ["/Script/WS.Default__HBlueprintUtils"] = w.utils, ["/Script/WS.HDaoJuBase"] = w.itemBase,
-    ["/Script/WS.HCharacterBase"] = w.charBase, ["/Script/WS.HCheatManager"] = w.cheatClass,
-    ["/Script/WS.HCharacterBase:K2_OnBeforeRealDeadOnServer"] = obj({
-      GetAddress = function() return 0x7700 end,
+  -- an event function with DamageInstigator and DamageCauser parameters
+  local function event_fn(addr)
+    return obj({
+      GetAddress = function() return addr end,
       ForEachProperty = function(_, fn)
         for _, p in ipairs({ { "DamageInstigator", 0 }, { "DamageCauser", 8 }, { "DamageEffectSpec", 16 } }) do
           fn(obj({ GetFName = function() return { ToString = function() return text(p[1]) end } end,
             GetOffset_Internal = function() return p[2] end }))
         end
       end,
-    }),
+    })
+  end
+  w.statics = {
+    ["/Script/WS.Default__HBlueprintUtils"] = w.utils, ["/Script/WS.HDaoJuBase"] = w.itemBase,
+    ["/Script/WS.HCharacterBase"] = w.charBase, ["/Script/WS.HCheatManager"] = w.cheatClass,
+    ["/Script/WS.HCharacterBase:K2_OnBeforeOutOfHealthOnServer"] = event_fn(0x7700),
+    ["/Script/WS.HCharacterBase:OnHandleDamageOnServer"] = event_fn(0x7800),
   }
   w.env = {
     now_ms = function() return w.clock end,
     now_us = function() return w.us end,
     FText = function(s) return { text = s } end,
     StaticFindObject = function(path) return w.statics[path] end,
-    watch_event = function(addr, path, offA, offB)
-      if w.noWatch then return nil, "watch refused" end
-      w.watch = { addr = addr, path = path, offA = offA, offB = offB }
+    watch_event = function(addr, path, offA, offB, tag)
+      if w.noWatch == tag then return nil, "watch refused" end
+      w.watches = w.watches or {}
+      w.watches[tag] = { addr = addr, path = path, offA = offA, offB = offB }
+      return true
+    end,
+    watch_contexts = function(tag, list)
+      w.contexts = w.contexts or {}
+      w.contexts[tag] = list
       return true
     end,
     take_events = function()
-      local out = table.concat(w.deathLines or {})
-      w.deathLines = {}
+      local out = table.concat(w.watchLines or {})
+      w.watchLines = {}
       return out, 0
     end,
     FindFirstOf = function(name)
@@ -726,9 +738,7 @@ t.test("chat hooks: world and nearby are global, guild and tribe are team; secre
   t.ok(not game.secret_chat("my password is safe"))
 end)
 
-local CHANGED = "/Script/WS.HCharacterBase:OnSiWangChanged"
-
--- A death the native ProcessEvent watch reports: the objects travel as path names and are found again.
+-- What the native ProcessEvent watches report: objects travel as path names and are found again.
 local pathSeq = 0
 local function path_of(w, o)
   if o == nil then return "" end
@@ -738,61 +748,101 @@ local function path_of(w, o)
   w.statics[p] = o
   return p
 end
-local function die(w, g, victim, instigator, causer)
-  w.deathLines = w.deathLines or {}
-  w.deathLines[#w.deathLines + 1] = path_of(w, victim) .. "\t" .. path_of(w, instigator) .. "\t" .. path_of(w, causer) .. "\n"
-  tick(w, g, 100)
+local function watched(w, tag, ctx, instigator, causer)
+  w.watchLines = w.watchLines or {}
+  w.watchLines[#w.watchLines + 1] = tag .. "\t" .. path_of(w, ctx) .. "\t" .. path_of(w, instigator) .. "\t"
+    .. path_of(w, causer) .. "\n"
 end
 
-t.test("death watch: started on the event function with its parameter offsets", function()
-  local w = ready()
-  t.deep(w.watch, { addr = 0x7700, path = "/Script/WS.HCharacterBase:K2_OnBeforeRealDeadOnServer", offA = 0, offB = 8 })
+t.test("watches: out-of-health and damage started with their parameter offsets; damage limited to player characters", function()
+  local w, g = ready({ players = { { account = STEAM, name = "Bob" }, { account = STEAM2, name = "Ann", spawned = false } } })
+  t.deep(w.watches["out-of-health"], { addr = 0x7700, path = "/Script/WS.HCharacterBase:K2_OnBeforeOutOfHealthOnServer",
+    offA = 0, offB = 8 })
+  t.deep(w.watches.damage, { addr = 0x7800, path = "/Script/WS.HCharacterBase:OnHandleDamageOnServer", offA = 0, offB = 8 })
+  t.eq(w.contexts.damage, string.format("%d", w.players[1].pawn:GetAddress()), "only spawned players' characters")
+  w.spawn(w.players[2])
+  tick(w, g, 1000)
+  local want = { string.format("%d", w.players[1].pawn:GetAddress()), string.format("%d", w.players[2].pawn:GetAddress()) }
+  table.sort(want)
+  t.eq(w.contexts.damage, table.concat(want, ","))
 end)
 
-t.test("death: player-death with position; attacker only when another player killed (controller or pawn)", function()
-  local w, g, ev = ready({ players = { { account = STEAM, name = "Bob", pos = { x = 5, y = 6, z = 7 } },
-    { account = STEAM2, name = "Ann" } } })
-  local wolf = obj({ GetController = function() return obj({}) end, MoRenMingZi = text("Wolf") })
-  local victim = w.players[1].pawn
-  die(w, g, victim, wolf, wolf)
-  tick(w, g, 6000)
-  die(w, g, victim, w.players[2].pc, w.players[2].pawn)
-  tick(w, g, 6000)
-  die(w, g, victim, nil, nil)
-  tick(w, g, 6000)
-  die(w, g, victim, w.players[1].pc, victim)
+t.test("death: the death flag going up gives one player-death with position; staying dead does not repeat", function()
+  local w, g, ev = ready({ players = { { account = STEAM, name = "Bob", pos = { x = 5, y = 6, z = 7 } } } })
+  w.players[1].dead = true
+  tick(w, g, 300)
+  tick(w, g, 300)
+  tick(w, g, 1000)
   local d = ev.of("player_death")
-  t.eq(#d, 4)
+  t.eq(#d, 1)
   t.eq(d[1].player.gameId, STEAM)
-  t.eq(d[1].attacker, nil, "a creature is not an attacker")
   t.deep(d[1].position, { x = 5, y = 6, z = 7 })
-  t.eq(d[2].attacker.gameId, STEAM2, "the killer's controller")
-  t.eq(d[3].attacker, nil, "a fall has no instigator")
-  t.eq(d[4].attacker, nil, "own death has no attacker")
-  t.eq(#ev.of("entity_killed"), 0)
+  t.eq(d[1].attacker, nil, "no hit recorded: no attacker")
+  w.players[1].dead = false
+  tick(w, g, 300)
+  w.players[1].dead = true
+  tick(w, g, 300)
+  t.eq(#ev.of("player_death"), 2, "a later death counts")
 end)
 
-t.test("death: the watch and OnSiWangChanged for one death give one event; a revive is ignored; later deaths count", function()
+t.test("death: a player who joins dead is not reported; a death seen only as a new character is reported", function()
   local w, g, ev = ready({ players = { { account = STEAM, name = "Bob" } } })
-  local victim = w.players[1].pawn
-  die(w, g, victim, nil, nil)
-  w.hooks[CHANGED](ref(victim), ref(true), ref(nil))
-  w.hooks[CHANGED](ref(victim), ref(false), ref(nil))
+  local p2 = w.add_player({ account = STEAM2, name = "Ann" })
+  p2.dead = true
+  tick(w, g, 1000)
+  tick(w, g, 300)
+  t.eq(#ev.of("player_death"), 0, "joined on the respawn screen")
+  -- Bob dies and his controller already holds a new character at the next presence scan
+  local p = w.players[1]
+  p.dead = true
+  local old = p.pawn
+  w.add_player({ account = "76561198000000009", name = "tmp" })
+  p.pc.Pawn = w.players[#w.players].pawn
+  w.remove(w.players[#w.players])
+  w.players[#w.players].dead = false
+  tick(w, g, 1000)
   t.eq(#ev.of("player_death"), 1)
-  tick(w, g, 6000)
-  w.hooks[CHANGED](ref(victim), ref(true), ref(nil))
-  t.eq(#ev.of("player_death"), 2)
+  t.eq(ev.of("player_death")[1].player.gameId, STEAM)
+  t.ok(old)
 end)
 
-t.test("death: an object that is gone by the next tick is skipped, not thrown", function()
-  local w, g, ev = ready({ players = { { account = STEAM, name = "Bob" } } })
-  w.deathLines = { "/Game/gone.victim\t\t\n", "garbage\n" }
+t.test("death: the attacker is another player who hit within 10 s (controller or pawn); not oneself, not a creature", function()
+  local w, g, ev = ready({ players = { { account = STEAM, name = "Bob" }, { account = STEAM2, name = "Ann" } } })
+  local bob, ann = w.players[1], w.players[2]
+  local wolf = obj({ GetController = function() return obj({}) end, MoRenMingZi = text("Wolf") })
+  local function die()
+    bob.dead = true
+    tick(w, g, 300)
+    bob.dead = false
+    tick(w, g, 300)
+  end
+  watched(w, "damage", bob.pawn, ann.pc, ann.pawn)
   tick(w, g, 100)
-  t.eq(#ev.of("player_death"), 0)
+  die()
+  watched(w, "damage", bob.pawn, nil, ann.pawn)
+  tick(w, g, 100)
+  die()
+  watched(w, "damage", bob.pawn, wolf, wolf)
+  tick(w, g, 100)
+  die()
+  watched(w, "damage", bob.pawn, bob.pc, bob.pawn)
+  tick(w, g, 100)
+  die()
+  watched(w, "damage", bob.pawn, ann.pc, ann.pawn)
+  tick(w, g, 100)
+  tick(w, g, 11000)
+  die()
+  local d = ev.of("player_death")
+  t.eq(#d, 5)
+  t.eq(d[1].attacker.gameId, STEAM2, "the killer's controller")
+  t.eq(d[2].attacker.gameId, STEAM2, "the causer when there is no instigator")
+  t.eq(d[3].attacker, nil, "a creature is not an attacker")
+  t.eq(d[4].attacker, nil, "own damage is not an attacker")
+  t.eq(d[5].attacker, nil, "a hit older than 10 s is not the attacker")
   t.eq(#ev.of("entity_killed"), 0)
 end)
 
-t.test("kill: entity-killed with the creature's name and the weapon in hand; empty hands = Fists", function()
+t.test("kill: entity-killed with the creature's name and the weapon in hand; empty hands = Fists; once per creature", function()
   local w, g, ev = ready({ players = { { account = STEAM, name = "Bob" } } })
   local npc = obj({ GetController = function() return obj({}) end })
   local wolf = obj({ GetController = function() return nil end, MoRenMingZi = text("Wolf") })
@@ -800,29 +850,41 @@ t.test("kill: entity-killed with the creature's name and the weapon in hand; emp
   local nameless = obj({ GetController = function() return nil end,
     GetClass = function() return w.classes[7] end })
   local pc, pawn = w.players[1].pc, w.players[1].pawn
-  die(w, g, wolf, pc, pawn)
+  watched(w, "out-of-health", wolf, pc, pawn)
+  watched(w, "out-of-health", wolf, pc, pawn)
+  tick(w, g, 100)
   w.players[1].weapon = obj({ GetClass = function() return w.classByCode.DaoJu_WuQi_Spear end, Name = text("x") })
-  die(w, g, named, pawn, pawn)
-  die(w, g, nameless, pc, pawn)
+  watched(w, "out-of-health", named, pawn, pawn)
+  watched(w, "out-of-health", nameless, nil, pawn)
   local wolf2 = obj({ GetController = function() return nil end, MoRenMingZi = text("Wolf") })
-  die(w, g, wolf2, npc, npc)
+  watched(w, "out-of-health", wolf2, npc, npc)
+  watched(w, "out-of-health", pawn, npc, npc)
+  tick(w, g, 100)
   local k = ev.of("entity_killed")
-  t.eq(#k, 3)
+  t.eq(#k, 3, "one per creature; not when no player struck; never for a player's own character")
   t.deep({ k[1].entity, k[1].weapon, k[1].player.gameId }, { "Wolf", "Fists", STEAM })
   t.deep({ k[2].entity, k[2].weapon }, { "Alpha", "Bone Spear" })
   t.eq(k[3].entity, "Wolf", "name from the entity catalogue")
-  t.ok(g)
+  t.eq(#ev.of("player_death"), 0)
+end)
+
+t.test("watch lines for objects that are gone, or junk lines, are skipped, not thrown", function()
+  local w, g, ev = ready({ players = { { account = STEAM, name = "Bob" } } })
+  w.watchLines = { "out-of-health\t/Game/gone.victim\t\t\n", "garbage\n", "damage\t/Game/gone\t\t\n" }
+  tick(w, g, 100)
+  t.eq(#ev.of("entity_killed"), 0)
+  t.eq(#ev.of("player_death"), 0)
 end)
 
 t.test("hooks that fail to register are reported, not thrown", function()
   local w = world()
-  w.failHook = "/Script/WS.HCharacterBase:OnSiWangChanged"
+  w.failHook = "/Script/WS.HPlayerController:SendWorldChatMessage"
   local g = game.new(w.env, w.log, { mod_dir = MOD, fs = w.fs })
   local r = g:start_events(events())
   t.eq(r.ok, false)
-  t.ok(r.reason:find("OnSiWangChanged", 1, true))
+  t.ok(r.reason:find("SendWorldChatMessage", 1, true))
   local w2 = world()
-  w2.noWatch = true
+  w2.noWatch = "out-of-health"
   local r2 = game.new(w2.env, w2.log, { mod_dir = MOD, fs = w2.fs }):start_events(events())
   t.eq(r2.ok, false)
   t.ok(r2.reason:find("watch refused", 1, true), "a refused death watch is reported")
