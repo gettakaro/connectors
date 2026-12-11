@@ -64,6 +64,9 @@ public:
     static bool Handles(const std::string& action);
     // Action worker thread. Always produces a result (ok payload or a structured error).
     takaro::ActionResult Execute(const std::string& action, const JsonValue& args);
+    // Worker thread: one online-player snapshot and location read for each pawn.
+    // False means the batch is incomplete and must not replace Takaro's last snapshot.
+    bool PositionSnapshot(JsonValue& positions);
     std::string HealthJson();
 
     // One warm-up step (index scan, layout, catalogues, text self-check). True once everything
@@ -140,6 +143,7 @@ private:
     std::string lastHealth_;
     std::string lastStatus_;  // warm-up thread only
 
+    uint64_t lastSlowPositionMs_ = 0;
     Check pingCheck_ = Check::Pending, locationCheck_ = Check::Pending, statsCheck_ = Check::Pending,
           textCheck_ = Check::Pending;
     bool textRebuilt_ = false;
