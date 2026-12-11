@@ -675,21 +675,30 @@ std::vector<TakaroPlayerDeathObservation> TakaroPlayerDeathStateTracker::Reconci
     const std::map<std::string, bool>& deadStates,
     const std::map<std::string, TakaroPositionDto>& lastDeathPositions)
 {
+    // Reconciles run every 2 s. A dead flag that stays set this many ticks without a new
+    // last-death position is a death on its own: dying twice on the same spot leaves the
+    // saved position unchanged. Waiting first lets the position, when it does change, win.
+    constexpr int kDeadFlagGraceTicks = 2;
+    // Alive this many ticks in a row ends the reported death; the flag and the position of
+    // one death can trip on different ticks in either order.
+    constexpr int kAliveTicksToRearm = 3;
     std::vector<TakaroPlayerDeathObservation> deaths;
     std::set<std::string> current;
     for (const auto& player : players)
     {
         if (!ValidPlayer(player)) continue;
         current.insert(player.gameId);
+        auto& latch = latches_[player.gameId];
         const auto dead = deadStates.find(player.gameId);
+        const bool deadKnown = dead != deadStates.end();
+        const bool deadNow = deadKnown && dead->second;
         const auto prior = previous_.find(player.gameId);
-        const bool deadTransition = dead != deadStates.end() &&
-            prior != previous_.end() && !prior->second && dead->second;
-        if (dead != deadStates.end() && !dead->second && player.hasLocation)
+        const bool deadTransition = deadNow && prior != previous_.end() && !prior->second;
+        if (deadKnown && !deadNow && player.hasLocation)
             lastLivePositions_[player.gameId] = TakaroPositionDto{player.x, player.y, player.z, std::nullopt};
 
-        // The last-death position changes exactly once per death and survives in the save, so
-        // when the game gives one it alone decides. The first value seen is only a baseline.
+        // The last-death position changes once per death and survives in the save. The first
+        // value seen is only a baseline.
         const auto deathPosition = lastDeathPositions.find(player.gameId);
         const bool deathPositionKnown = deathPosition != lastDeathPositions.end() &&
             ValidPosition(deathPosition->second);
@@ -703,7 +712,22 @@ std::vector<TakaroPlayerDeathObservation> TakaroPlayerDeathStateTracker::Reconci
                  std::abs(deathPosition->second.y - previousDeathPosition->second.y) > 0.001 ||
                  std::abs(deathPosition->second.z - previousDeathPosition->second.z) > 0.001);
         }
-        if (deathPositionKnown ? deathTransformChanged : deadTransition)
+
+        bool report = false;
+        if (deathTransformChanged && !latch.reported) report = true;
+        else if (!latch.reported)
+        {
+            if (deadTransition)
+                latch.pendingTicks = deathPositionKnown ? kDeadFlagGraceTicks : 0;
+            if (latch.pendingTicks >= 0 && deadNow)
+            {
+                if (latch.pendingTicks == 0) report = true;
+                else --latch.pendingTicks;
+            }
+        }
+        if (!deadNow) latch.pendingTicks = -1;
+
+        if (report)
         {
             TakaroPlayerDeathObservation observation;
             observation.victimInstanceKey = player.gameId;
@@ -716,8 +740,17 @@ std::vector<TakaroPlayerDeathObservation> TakaroPlayerDeathStateTracker::Reconci
             else if (const auto last = lastLivePositions_.find(player.gameId); last != lastLivePositions_.end())
                 observation.position = last->second;
             deaths.push_back(std::move(observation));
+            latch.reported = true;
+            latch.aliveTicks = 0;
+            latch.pendingTicks = -1;
         }
-        if (dead != deadStates.end()) previous_[player.gameId] = dead->second;
+        else if (latch.reported)
+        {
+            latch.aliveTicks = deadKnown && !deadNow ? latch.aliveTicks + 1 : 0;
+            // Without a last-death position the dead flag is the only signal: no double count to guard.
+            if (latch.aliveTicks >= (deathPositionKnown ? kAliveTicksToRearm : 1)) latch = DeathLatch{};
+        }
+        if (deadKnown) previous_[player.gameId] = deadNow;
         if (deathPositionKnown) previousDeathPositions_[player.gameId] = deathPosition->second;
     }
     for (auto it = previous_.begin(); it != previous_.end();)
@@ -726,6 +759,7 @@ std::vector<TakaroPlayerDeathObservation> TakaroPlayerDeathStateTracker::Reconci
         {
             lastLivePositions_.erase(it->first);
             previousDeathPositions_.erase(it->first);
+            latches_.erase(it->first);
             it = previous_.erase(it);
         }
         else ++it;
@@ -738,6 +772,7 @@ void TakaroPlayerDeathStateTracker::Reset()
     previous_.clear();
     lastLivePositions_.clear();
     previousDeathPositions_.clear();
+    latches_.clear();
 }
 
 std::optional<TakaroDamageSource> ResolveTakaroDamageSource(
