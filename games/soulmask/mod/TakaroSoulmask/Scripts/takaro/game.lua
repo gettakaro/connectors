@@ -17,7 +17,7 @@
 --   catalogue      Blueprint classes derived from HDaoJuBase (items) and HCharacterBase (creatures, NPCs);
 --                  names are their default objects' Name / MoRenMingZi texts
 --   moderation     ban = the game's blocked-account list (console Update_ServerPermissionList 1 1/0 <account>);
---                  kick = HCheatManager:KickPlayer(account) on a cheat manager the connector creates
+--                  kick = the same list for a moment: the server drops a blocked player at once
 --   save/shutdown  the server console's SaveWorld / SaveAndExit
 -- The server console object is the game mode's ServerRCON (a ServerSupervise); its functions are called directly,
 -- not through the RCON or echo port, so neither has to be enabled.
@@ -33,7 +33,6 @@ M.UE = {
   PlayerState = "HPlayerState",
   Console = "ServerSupervise",
   Utils = "/Script/WS.Default__HBlueprintUtils",
-  CheatManager = "/Script/WS.HCheatManager",
   ItemBase = "/Script/WS.HDaoJuBase",
   CharacterBase = "/Script/WS.HCharacterBase",
   -- Called through ProcessEvent on a creature that runs out of health (its Blueprint overrides it); seen by the
@@ -724,7 +723,8 @@ function Game:save_bans()
   if not self.fs then return end
   local list = {}
   for _, b in pairs(self.bans) do
-    list[#list + 1] = { gameId = b.gameId, account = b.account, name = b.name, reason = b.reason, expiresAt = b.expiresAt }
+    list[#list + 1] = { gameId = b.gameId, account = b.account, name = b.name, reason = b.reason, expiresAt = b.expiresAt,
+      kind = b.kind }
   end
   table.sort(list, function(a, b) return a.gameId < b.gameId end)
   self.fs.write(self.dir .. "/" .. M.BANS_FILE, json.encode(list))
@@ -751,27 +751,42 @@ function Game:set_blocked(account, blocked)
   return true
 end
 
--- Disconnects an online player: HCheatManager:KickPlayer(account) on a cheat manager owned by the player's own
--- controller (the game's cheat commands act through their outer controller's world).
+-- Disconnects an online player. The game's blocked-account list is enforced live: the server drops a blocked
+-- player at once, saving the character as on a normal leave. A kick blocks the account for at most KICK_BLOCK_S and
+-- lifts the block as soon as the player is gone (check_kicks), so the player can rejoin. The block is stored like a
+-- ban (kind "kick", left out of listBans), so a restart in between still lifts it. HCheatManager:KickPlayer has no
+-- effect when called by a mod (live test 2026-12-11).
+M.KICK_BLOCK_S = 120
+
 function Game:disconnect(e, reason)
-  local cls = self:static(M.UE.CheatManager)
-  if not cls or type(self.env.StaticConstructObject) ~= "function" then
-    return false, "game_error: cannot create the game's cheat manager"
+  local id = e.player.gameId
+  local b = self.bans[id]
+  if not (b and b.kind ~= "kick") then
+    local ok, why = self:set_blocked(e.account, true)
+    if not ok then return false, why end
+    self.bans[id] = { gameId = id, account = e.account, kind = "kick", name = e.player.name,
+      expiresAt = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + M.KICK_BLOCK_S) }
+    self:save_bans()
   end
-  local ok, err = pcall(function()
-    local cm = self.env.StaticConstructObject(cls, e.pc)
-    cm:KickPlayer(e.account)
-  end)
-  if not ok then return false, "game_error: kick failed: " .. tostring(err) end
-  if self.log then self.log:info("kicked %s (%s)", e.player.gameId, tostring(reason or "no reason")) end
+  if self.log then self.log:info("kicked %s (%s)", id, tostring(reason or "no reason")) end
   return true
+end
+
+-- Lifts the short block of a kick (never a ban).
+function Game:end_kick_block(id)
+  local b = self.bans[id]
+  if not b or b.kind ~= "kick" then return end
+  if self:set_blocked(b.account or id, false) then
+    self.bans[id] = nil
+    self:save_bans()
+  end
 end
 
 function Game:kick_player(params, done)
   local e = self:entry(params.gameId)
   if not e then return { ok = false, reason = "player is offline" } end
   local ok, why = self:disconnect(e, params.reason)
-  if not ok then return { ok = false, reason = why } end
+  if not ok then return { ok = false, reason = "game_error: kick failed: " .. tostring(why) } end
   -- Answer once the player is really gone (checked by the tick), so a kick that does nothing is reported.
   self.kicks[params.gameId] = { deadline = self:now_ms() + M.KICK_CHECK_MS, done = done }
   return nil
@@ -781,9 +796,11 @@ function Game:check_kicks(now)
   for id, k in pairs(self.kicks) do
     if not self.online[id] then
       self.kicks[id] = nil
+      self:end_kick_block(id)
       if k.done then k.done({ ok = true }) end
     elseif now >= k.deadline then
       self.kicks[id] = nil
+      self:end_kick_block(id)
       if k.done then k.done({ ok = false, reason = "game_error: the player is still connected after the kick" }) end
     end
   end
@@ -826,8 +843,10 @@ end
 function Game:list_bans()
   local out = {}
   for id, b in pairs(self.bans) do
+    if b.kind == "kick" then goto continue end
     local p = M.player_of_account(b.account or id, b.name) or { gameId = id, name = b.name or id }
     out[#out + 1] = { player = p, reason = b.reason, expiresAt = b.expiresAt }
+    ::continue::
   end
   table.sort(out, function(a, b) return a.player.gameId < b.player.gameId end)
   return { ok = true, value = out }

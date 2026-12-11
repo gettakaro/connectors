@@ -51,9 +51,12 @@ per tick.
   inventory after a give, the player set after a kick).
 - **Messages:** `HBlueprintUtils:SendChatToXiTong` (everyone) and `SendChatToXiTongToPlayer` (one player), the
   system channel with its own sender-name field.
-- **Kick:** `HCheatManager:KickPlayer(account)` on a cheat manager the connector creates under the player's own
-  controller (`StaticConstructObject`).
-- **Inventory:** the character's `HBaoGuoComponent` containers, `GetAllDaoJu` (item class, `Amount`).
+- **Kick:** the game's blocked-account list for a moment. The server drops a blocked player at once (and saves the
+  character as on a normal leave); the connector lifts the block as soon as the player is gone. The block is stored
+  with the bans (kind `kick`, left out of listBans) so a restart in between still lifts it.
+  `HCheatManager:KickPlayer` has no effect when a mod calls it.
+- **Inventory:** the character's bag, equipment and shortcut bar (`GetBagComponet(0, 1, 2)`), `GetAllDaoJu` (item
+  class, `Amount`).
 - **Catalogues:** Blueprint classes derived from `HDaoJuBase` (items, named by the default object's `Name`) and
   `HCharacterBase` (creatures and NPCs, `MoRenMingZi`). Items marked `IsSpecialTestDaoJu` are left out.
 - **Events:** `RegisterHook` on the `HPlayerController` chat server RPCs (`SendWorldChatMessage`,

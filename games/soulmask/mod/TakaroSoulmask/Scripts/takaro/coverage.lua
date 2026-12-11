@@ -92,7 +92,7 @@ M.actions = {
     status = "live-supported",
     responseShape = "{ success }",
     liveVerification = M.PENDING,
-    reason = "HCheatManager:KickPlayer(account) on a cheat manager the connector creates under the player's controller; the answer waits until the player is gone (5 s).",
+    reason = "Puts the account on the game's blocked-account list, which the server enforces at once (the player is dropped and saved as on a normal leave), then lifts it as soon as the player is gone; the answer waits for that (5 s). The player can rejoin right away.",
   },
   banPlayer = {
     status = "live-supported",

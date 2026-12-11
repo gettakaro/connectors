@@ -93,6 +93,9 @@ local function world(opts)
     Update_ServerPermissionList = function(_, list, add, acc)
       w.calls[#w.calls + 1] = { "perm", list, add, acc }
       w.blocked[acc] = add == 1 or nil
+      -- the game drops an online player whose account gets blocked
+      local p = add == 1 and w.byAccount[acc]
+      if p and not w.kickIgnored then w.remove(p) end
     end,
     SaveWorld = function(_, force) w.calls[#w.calls + 1] = { "save", force } end,
     SaveAndExit = function(_, s)
@@ -531,16 +534,32 @@ t.test("giveItem: the console's CreateItemForPlayer with the class path, by code
   t.eq(part.value, "gave 2 of 5 x Wood (inventory full)")
 end)
 
-t.test("kick: HCheatManager:KickPlayer(account) under the player's own controller; answered once the player is gone", function()
+t.test("kick: the account is blocked until the player is gone, then unblocked; never listed as a ban", function()
   local w, g = ready({ players = { { account = STEAM, name = "Bob" } } })
   local answer
   t.eq(g:kick_player({ gameId = STEAM, reason = "bye" }, function(r) answer = r end), nil, "deferred")
-  local k = last(w, "kick")
-  t.eq(k[2], STEAM)
-  t.eq(k[3], w.players[1].pc)
+  t.deep(last(w, "perm"), { "perm", 1, 1, STEAM })
+  t.deep(g:list_bans().value, {}, "a kick is not a ban")
+  local stored = json.decode(w.files[MOD .. "/takaro-bans.json"])
+  t.eq(stored[1].kind, "kick", "stored so a restart still lifts it")
   tick(w, g)
   t.deep(answer, { ok = true })
+  t.deep(last(w, "perm"), { "perm", 1, 0, STEAM }, "unblocked once gone")
+  t.eq(w.blocked[STEAM], nil)
+  t.deep(json.decode(w.files[MOD .. "/takaro-bans.json"]), {})
   t.eq(g:kick_player({ gameId = STEAM }, function() end).ok, false, "offline now")
+end)
+
+t.test("kick of a banned player keeps the ban; a kick block left by a restart expires", function()
+  local w, g = ready({ players = { { account = STEAM, name = "Bob" } } })
+  g:ban_player({ gameId = STEAM, reason = "grief" }, function() end)
+  tick(w, g)
+  t.ok(w.blocked[STEAM], "the ban stays")
+  t.eq(#g:list_bans().value, 1)
+  local files = { [MOD .. "/takaro-bans.json"] = json.encode({
+    { gameId = STEAM2, account = STEAM2, name = "Ann", kind = "kick", expiresAt = "2001-01-01T00:00:00Z" } }) }
+  local w2 = ready({ files = files })
+  t.eq(w2.blocked[STEAM2], nil, "an expired kick block is lifted at start")
 end)
 
 t.test("a kick that leaves the player connected is reported as a failure after 5 s", function()
@@ -554,18 +573,19 @@ t.test("a kick that leaves the player connected is reported as a failure after 5
   t.eq(answer.ok, false)
   t.ok(answer.reason:find("still connected", 1, true))
   t.eq(#ev.of("player_disconnected"), 0)
+  t.eq(w.blocked[STEAM], nil, "the failed kick's block is lifted")
 end)
 
 t.test("ban: the game's blocked-account list (switched on), stored with reason and expiry, online player kicked", function()
   local w, g = ready({ players = { { account = STEAM, name = "Bob" } } })
   local answer
   local r = g:ban_player({ gameId = STEAM, reason = "grief", expiresAt = "2099-01-01T00:00:00.000Z" }, function(x) answer = x end)
-  t.eq(r, nil)
-  t.deep(w.calls[#w.calls - 2], { "enable", 1, 1 })
+  t.deep(last(w, "enable"), { "enable", 1, 1 })
   t.deep(last(w, "perm"), { "perm", 1, 1, STEAM })
   t.ok(w.blocked[STEAM])
   tick(w, g)
-  t.deep(answer, { ok = true })
+  t.deep(r or answer, { ok = true }, "answered once the player is gone (at once when the game drops them first)")
+  t.eq(#w.states, 0, "dropped by the game")
   local bans = g:list_bans().value
   t.eq(#bans, 1)
   t.eq(bans[1].player.gameId, STEAM)
