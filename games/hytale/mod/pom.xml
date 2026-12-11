@@ -12,7 +12,7 @@
     <properties>
         <revision>0.0.0-dev</revision>
         <!-- The Hytale server version this build compiles against (catalog/hytale/targets). -->
-        <hytale.server.version>0.7.7</hytale.server.version>
+        <hytale.server.version>0.8.1</hytale.server.version>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <!-- Reproducible jars: the release build overrides this with the commit time. -->

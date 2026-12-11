@@ -16,7 +16,7 @@ import com.hypixel.hytale.server.core.modules.entity.damage.DamageCause;
 import com.hypixel.hytale.server.core.modules.entity.damage.DeathComponent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
-import com.hypixel.hytale.server.npc.entities.NPCEntity;
+import com.hypixel.hytale.server.npc.components.NPCComponent;
 import dev.takaro.hytale.TakaroPlugin;
 import dev.takaro.hytale.util.Catalog;
 import com.hypixel.hytale.server.core.asset.type.item.config.Item;
@@ -207,7 +207,7 @@ public class EntityDeathSystem extends RefChangeSystem<EntityStore, DeathCompone
             // fall through
         }
         try {
-            NPCEntity npc = commandBuffer.getComponent(ref, NPCEntity.getComponentType());
+            NPCComponent npc = commandBuffer.getComponent(ref, NPCComponent.getComponentType());
             if (npc != null && npc.getRoleName() != null) {
                 // Same name listEntities publishes for this role, not the role id.
                 return dev.takaro.hytale.util.RoleNames.displayName(npc.getRoleName());
