@@ -141,5 +141,5 @@ jobs:
       # The Space Engineers dedicated server is a Windows build and no runtime image boots it here,
       # so the release claims contract verification: the contract tests above and the reproducible
       # csc build of Takaro.SpaceEngineers.dll against the pinned server assemblies. Live proof
-      # comes from a real dedicated server (Windows, or Linux under Wine).
+      # comes from a real Windows dedicated server.
       runtime: false
