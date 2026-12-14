@@ -304,7 +304,9 @@ def rejected(binary, cert, key, root):
         eventually(lambda: fake.identifies >= 3, timeout=15, what='identify retries')
         times = [t for t, _, v in fake.log if isinstance(v, dict) and v.get('type') == 'identify']
         gaps = [b - a for a, b in zip(times, times[1:])]
-        check(all(g >= 0.4 for g in gaps) and gaps[-1] >= gaps[0], 'a rejected identify is retried with backoff',
+        # Streak delays are jittered over [step/2, step], so streak 1's longest delay equals streak 2's
+        # shortest; allow timer noise instead of a strict increase.
+        check(all(g >= 0.4 for g in gaps) and gaps[-1] >= gaps[0] - 0.1, 'a rejected identify is retried with backoff',
               [round(g, 2) for g in gaps])
         hl = h.health()
         check('bad token' in hl['lastIdentifyError'] and not hl['identified'], 'identify error surfaced in health')
