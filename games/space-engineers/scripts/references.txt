@@ -1,0 +1,13 @@
+Sandbox.Common.dll
+Sandbox.Game.dll
+SpaceEngineers.Game.dll
+SpaceEngineers.ObjectBuilders.dll
+VRage.dll
+VRage.Game.dll
+VRage.Library.dll
+VRage.Math.dll
+VRage.Network.dll
+VRage.Input.dll
+Newtonsoft.Json.dll
+netstandard.dll
+ProtoBuf.Net.Core.dll

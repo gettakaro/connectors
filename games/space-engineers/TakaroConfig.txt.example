@@ -1,0 +1,37 @@
+# Takaro connector for Space Engineers - configuration.
+#
+# Copy this file to TakaroConfig.txt in ONE of these places (the first one found is used):
+#   <server data folder>/Takaro/TakaroConfig.txt   (the folder that holds SpaceEngineers-Dedicated.cfg)
+#   the folder of Takaro.SpaceEngineers.dll
+# Restart the server after a change. Lines starting with # are comments.
+
+# Registration token from your Takaro dashboard (Settings > Game servers > Add > Generic). Required the first time.
+REGISTRATION_TOKEN=
+
+# Name the server gets in Takaro.
+SERVER_NAME=My Space Engineers Server
+
+# Identifies this server to Takaro. Leave empty to derive it from SERVER_NAME on the first start; the connector
+# then keeps it in <server data folder>/Takaro/identity.txt, so renaming the server later keeps the same server in
+# Takaro. A value here always wins. Keep it once the server is registered: a new value creates a new server in Takaro.
+IDENTITY_TOKEN=
+
+# Takaro connection. Only change it if Takaro told you to.
+TAKARO_WS_URL=wss://connect.takaro.io/
+
+# Name and colour (#RRGGBB) shown on messages Takaro sends to players. Empty name = SERVER_NAME.
+CHAT_SENDER_NAME=
+CHAT_COLOR=#62C1FF
+
+# Commands Takaro may run (first word, comma separated). `help` lists them with their usage.
+CONSOLE_ALLOWLIST=help,status,players,say,save,bans,kick,ban,unban,give,teleport,credits
+
+# Allow Takaro to shut the server down (true/false).
+ENABLE_DESTRUCTIVE_COMMANDS=false
+
+# Send server log lines to Takaro as log events, at most this many per minute.
+FORWARD_LOG=true
+LOG_LINES_PER_MINUTE=60
+
+# Extra detail in <server data folder>/Takaro/Logs/takaro.log (true/false).
+DEBUG=false

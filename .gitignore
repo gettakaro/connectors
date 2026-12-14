@@ -90,3 +90,7 @@ games/starrupture/mod/build/
 
 # local build output (takaro-maint build --out dist)
 /dist/
+
+# Space Engineers: local build output and the fetched reference assemblies
+games/space-engineers/bin/
+games/space-engineers/_data/
