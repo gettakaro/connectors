@@ -87,3 +87,6 @@ games/arma3/extension/target/
 # StarRupture: local build output
 games/starrupture/_data/
 games/starrupture/mod/build/
+
+# local build output (takaro-maint build --out dist)
+/dist/

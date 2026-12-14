@@ -38,6 +38,9 @@ class Provider:
     """Base class: fetching is implemented here, observing arrives with the tracker issues."""
 
     id: str = "base"
+    #: True when the upstream serves only the current build of a branch, so an older build
+    #: can never become a target once a newer head is observed (see retire_older_heads).
+    single_head_per_branch: bool = False
 
     def fetch_input(
         self,

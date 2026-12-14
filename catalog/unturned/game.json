@@ -25,7 +25,7 @@
             "branch": "public"
           }
         },
-        "knownBranches": [],
+        "knownBranches": ["preview", "32bit-windows", "regex:^unity-", "regex:^[0-9]+(\\.[0-9]+)+$"],
         "readinessNote": "The connector is a plain Unturned module (Modules/Takaro, Takaro.Unturned.dll) loaded by the game's own module loader in the dedicated server, tested on Linux with game version 3.26.3.16 (Steam build 26977943). It compiles against the server's own Assembly-CSharp.dll, so a new build can change the game types it uses; every new build needs a contract build and a live retest before it is declared."
       }
     }
