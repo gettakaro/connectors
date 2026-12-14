@@ -1,0 +1,28 @@
+; Required UE4SS-settings.ini changes for the Soulmask server with UE4SS v4.0.0.
+; TakaroSoulmask only needs EngineTick (the game-thread loop) and ProcessEvent; RegisterHook on a native UFunction
+; needs neither. Every other engine hook is switched off: they cost game-thread time on every call they wrap.
+[Debug]
+ConsoleEnabled = 0
+GuiConsoleEnabled = 0
+GuiConsoleVisible = 0
+[Hooks]
+HookProcessInternal = 0
+HookProcessLocalScriptFunction = 0
+HookInitGameState = 0
+HookLoadMap = 0
+HookCallFunctionByNameWithArguments = 0
+HookBeginPlay = 0
+HookEndPlay = 0
+HookLocalPlayerExec = 0
+HookAActorTick = 0
+HookEngineTick = 1
+HookGameViewportClientTick = 0
+HookUObjectProcessEvent = 1
+HookProcessConsoleExec = 0
+HookUStructLink = 0
+; The Soulmask server is a Shipping build with STATS on. UE4SS's own detection of both is unreliable this early in
+; start-up (it finds STATS on some starts and not on others), and STATS changes the FUObjectItem size it uses (see
+; MemberVariableLayout.ini), so a wrong guess crashes the server. Both are set here.
+[EngineVersionOverride]
+DebugBuild = false
+Stats = true

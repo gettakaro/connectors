@@ -352,6 +352,21 @@
           "path": "mod/TakaroBellwright/Scripts/takaro/app.lua"
         }
       ]
+    },
+    "games/soulmask": {
+      "release-type": "simple",
+      "component": "soulmask",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "native/src/version.h"
+        },
+        {
+          "type": "generic",
+          "path": "mod/TakaroSoulmask/Scripts/takaro/app.lua"
+        }
+      ]
     }
   }
 }
