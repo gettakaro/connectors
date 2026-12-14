@@ -225,7 +225,10 @@
       "component": "starrupture",
       "changelog-path": "CHANGELOG.md",
       "extra-files": [
-        { "type": "generic", "path": "mod/src/version.h" }
+        {
+          "type": "generic",
+          "path": "mod/src/version.h"
+        }
       ]
     },
     "games/tf2": {
@@ -332,6 +335,21 @@
         {
           "type": "generic",
           "path": "mod/src/TakaroPlugin.cs"
+        }
+      ]
+    },
+    "games/bellwright": {
+      "release-type": "simple",
+      "component": "bellwright",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "native/src/version.h"
+        },
+        {
+          "type": "generic",
+          "path": "mod/TakaroBellwright/Scripts/takaro/app.lua"
         }
       ]
     }
