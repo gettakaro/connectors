@@ -73,9 +73,9 @@ All of it is ignored by git.
 ## Verifying a target
 
 ```sh
-maintenance/bin/takaro-maint build  --game zomboid --target linux-42.22.2 \
+maintenance/bin/takaro-maint build  --game zomboid --target linux-42.23.0 \
     --version <v> --out /tmp/dist --toolchain container
-maintenance/bin/takaro-maint verify --game zomboid --target linux-42.22.2 \
+maintenance/bin/takaro-maint verify --game zomboid --target linux-42.23.0 \
     --artifacts /tmp/dist --out /tmp/reports --run-id local --startup-timeout 900 \
     --checks build,startup,identify,heartbeat,players,agent-load,pinned-install,hooks-bound,catalog,rcon,action,reconnect,stop
 ```
@@ -83,7 +83,7 @@ maintenance/bin/takaro-maint verify --game zomboid --target linux-42.22.2 \
 The run installs the pinned build into a temporary directory, deploys the jar, boots the
 server image and drives it from a fake Takaro. It reaches report level `startup`, which is
 what the target's `verification.required` asks for: `release assemble` refuses a release of
-`linux-42.22.2` that carries no passing report. Without `--checks` the same run selects
+`linux-42.23.0` that carries no passing report. Without `--checks` the same run selects
 the same checks, because the base checks this game cannot pass are excluded by its hooks.
 
 ### In CI
@@ -157,8 +157,8 @@ What stays manual coverage, proven with a real client on the rig: the `player-co
 `player-disconnected`, `chat-message`, `player-death` and `entity-killed` events, and every
 player-scoped action (`getPlayerLocation`, `getPlayerInventory`, `giveItem`, whisper
 `sendMessage`, `teleportPlayer`, `kickPlayer`, `banPlayer`/`unbanPlayer`). Each needs a
-spawned `IsoPlayer`, which only a connected client creates. The client run of 2026-11-11 on
-`linux-42.22.2` proved all of them.
+spawned `IsoPlayer`, which only a connected client creates. The client run of 2026-12-14 on
+`linux-42.23.0` proved all of them.
 
 ## The runtime target guard
 

@@ -16,7 +16,7 @@ install_zomboid() {
 
     ds_info "Resolving the catalog target for zomboid..."
     ds_write_target_env zomboid
-    mkdir -p "$dest" "${DATA}/config/Takaro"
+    mkdir -p "$dest" "$(ds_data_dir zomboid)/config/Takaro"
 
     # The exact pinned build, by depot manifest. No SteamCMD, no first boot, no branch
     # head: the install also writes the SteamCMD stub the compose file mounts over the

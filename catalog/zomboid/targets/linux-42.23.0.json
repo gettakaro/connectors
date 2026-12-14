@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-42.23.0",
+  "game": "zomboid",
+  "platform": "linux",
+  "revision": "42.23.0",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-14",
+    "evidence": [
+      "takaro-maint verify --game zomboid --target linux-42.23.0 passed its contract checks on 2026-12-14 on a fresh world: build, startup, identify, heartbeat, players, agent-load, pinned-install, hooks-bound, catalog, rcon, action, reconnect, stop",
+      "Real Windows client 42.23.0 (bda9fe80f6) through Takaro on 2026-12-14: events player-connected, chat-message, command-executed (@balance, @settp, @tp), entity-killed (axe vs zombie), player-death and player-disconnected; actions testReachability, getPlayers, sendMessage (global and whisper), executeConsoleCommand, giveItem, teleportPlayer, kickPlayer with a rejoin, banPlayer with a refused rejoin, listBans, unbanPlayer with a rejoin, and shutdown with a restart and client reconnect, each with client evidence",
+      "Modules and Discord on 2026-12-14: @balance and module teleports in the client; player chat and join/leave notices posted to Discord; a discord-message relay showed in the client chat; module chat, death and cron hooks posted to Discord; Takaro's own messages were not relayed back"
+    ],
+    "notes": "Exact Steam pin of Build 42 42.23.0 (build bda9fe80f6, Steam build 27379959), published on the public branch 2026-12-14. GameServer.getPlayers() now returns java.util.List and Core.buildVersion is gone; the agent was adjusted and proven end to end with a real client on this build."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 380870,
+      "branch": "public",
+      "buildid": 27379959,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "1006": {
+          "manifest": "4559160656493359681",
+          "size": 111284048,
+          "files": 4
+        },
+        "380871": {
+          "manifest": "920995170227316057",
+          "size": 6910345843,
+          "files": 40373
+        },
+        "380873": {
+          "manifest": "4226537879681130398",
+          "size": 219143756,
+          "files": 344
+        }
+      },
+      "files": {
+        "ProjectZomboid64": {
+          "sha256": "58e16d6155dc6e6ae5cbb1b0831fe130cae9ca8f77a6cfd0d40f62aa858e0bd4",
+          "size": 95976
+        },
+        "java/projectzomboid.jar": {
+          "sha256": "88987df1947615122ef2e565f16ea61ad8c090e32107efed7511416ca45e436f",
+          "size": 68781008
+        },
+        "jre64/release": {
+          "sha256": "4df72eb06a688d874c979540630d5010042be61f2f16ddd3b461524cba84c901",
+          "size": 972
+        },
+        "start-server.sh": {
+          "sha256": "4525718243239de0ad170cc93ff76a76a4923570dbfc73c7335830fdba37b623",
+          "size": 681
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": 25,
+    "container": {
+      "kind": "container-image",
+      "image": "renegademaster/zomboid-dedicated-server",
+      "tag": "2.5.0",
+      "digest": "sha256:5e3479ea2ef66a4f14686fd3abc3286cf31a82c0e37f737b4b5976ff37da9951",
+      "env": {
+        "GAME_VERSION": "public",
+        "PUBLIC_SERVER": "false",
+        "USE_STEAM": "true",
+        "STEAM_VAC": "false",
+        "PAUSE_ON_EMPTY": "true",
+        "TZ": "Etc/UTC"
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/zomboid/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "eclipse-temurin",
+      "tag": "25.0.4_7-jdk-noble",
+      "digest": "sha256:2feab631bffce6236d8bb5261a4abe19a8d6f85bad1c01166f74686c983d011f"
+    },
+    "references": [
+      "java/projectzomboid.jar"
+    ],
+    "deps": {
+      "byte-buddy": {
+        "coordinate": "net.bytebuddy:byte-buddy:1.18.13",
+        "sha256": "aa0013fbcb7e8086f4775f3dcb69a6c6833f7fd9023fe027d2d0241834cc51d5",
+        "resolvedCoordinate": "https://repo1.maven.org/maven2/net/bytebuddy/byte-buddy/1.18.13/byte-buddy-1.18.13.jar"
+      },
+      "java-websocket": {
+        "coordinate": "org.java-websocket:Java-WebSocket:1.6.0",
+        "sha256": "eae29213e4f16515639c28957200f011b3967fffcada1962cf0255d24919c22f",
+        "resolvedCoordinate": "https://repo1.maven.org/maven2/org/java-websocket/Java-WebSocket/1.6.0/Java-WebSocket-1.6.0.jar"
+      },
+      "gson": {
+        "coordinate": "com.google.code.gson:gson:2.14.0",
+        "sha256": "2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f",
+        "resolvedCoordinate": "https://repo1.maven.org/maven2/com/google/code/gson/gson/2.14.0/gson-2.14.0.jar"
+      },
+      "gradle": {
+        "coordinate": "gradle:distribution:9.5.1",
+        "sha256": "bafc141b619ad6350fd975fc903156dd5c151998cc8b058e8c1044ab5f7b031f",
+        "resolvedCoordinate": "https://services.gradle.org/distributions/gradle-9.5.1-bin.zip"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "agent",
+      "artifact": "takaro-zomboid-agent-linux-42.23.0-{version}.jar",
+      "installDir": "Takaro"
+    }
+  ],
+  "verification": {
+    "required": "startup",
+    "separate": [
+      "startup",
+      "agent-load",
+      "hooks-bound",
+      "action",
+      "reconnect",
+      "stop"
+    ]
+  },
+  "preserve": [
+    "Takaro/",
+    ".takaro/"
+  ],
+  "devServers": {
+    "gameId": "zomboid"
+  }
+}
