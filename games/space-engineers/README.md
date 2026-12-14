@@ -100,8 +100,8 @@ a limit, ❌ not supported.
 
 ## Known issues
 
-- A plugin makes the server run in Experimental Mode. Players accept that once when they first
-  join; worlds and saves are not affected otherwise.
+- A plugin makes the server run in Experimental Mode. When players first join, the game asks them
+  to accept Experimental Mode once; worlds and saves are not affected otherwise.
 - Tested on Windows. On Linux under Wine the server starts and connects to Takaro, but players
   could not join it.
 - Started with `-console`, the dedicated server waits for a key press after it stops, also without
