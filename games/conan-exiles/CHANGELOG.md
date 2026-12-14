@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.11.1](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.11.0...conan-exiles-v3.11.1) (2026-12-14)
+
+
+### Tests
+
+* **conan-exiles:** tolerate equal backoff gaps in the rejected-identify wire test ([#1211](https://github.com/gettakaro/connectors/issues/1211)) ([4b2cb97](https://github.com/gettakaro/connectors/commit/4b2cb979b1acf76709249c70331eacc858a981db))
+
 ## [3.11.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.10.0...conan-exiles-v3.11.0) (2026-12-14)
 
 
