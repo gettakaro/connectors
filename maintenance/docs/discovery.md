@@ -365,6 +365,18 @@ no target, no support commitment. A review closed as `not_planned` is never edit
 re-filed; a *new* revision on the same unrecognised branch is a new question and gets its
 own issue.
 
+To stop asking about a branch nobody runs (an old game version, a test or beta branch), add
+its label to the game record's `watch.knownBranches`: an exact label, or `regex:<pattern>`.
+A known branch is neither watched nor reviewed.
+
+**Newer Steam heads.** Steam serves one build per branch, so once build N is the head of a
+branch, build N-1 can no longer be downloaded or targeted. Every scan that observes a Steam
+head therefore closes, as `not_planned` with a `Superseded by #<n>` comment, the open issues
+of the same kind for the same game and branch whose build id is lower — but only while they
+are still `detected`, `blocked-upstream`, `ready-for-agent` or `review`. An issue that already
+has a pull request or a release is left to the lifecycle stage. Other upstreams keep every
+release downloadable, so their older releases stay open as targets.
+
 ## Recording the framework fixtures
 
 The framework scenarios run against recorded listings, trimmed by hand. Each fixture

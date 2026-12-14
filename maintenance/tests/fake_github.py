@@ -31,6 +31,7 @@ class FakeGitHub:
     assets: dict[int, list[dict[str, Any]]] = field(default_factory=dict)
     contents: dict[str, str] = field(default_factory=dict)
     requests: list[tuple[str, str]] = field(default_factory=list)
+    comments: list[dict[str, Any]] = field(default_factory=list)
     authorizations: list[str] = field(default_factory=list)
     writes: int = 0
     _fail_after: int | None = field(default=None, init=False)
@@ -116,6 +117,13 @@ class FakeGitHub:
                     issue = {"number": len(fake.issues) + 1, "state": "open", **(body or {})}
                     fake.issues.append(issue)
                     self._reply(201, issue)
+                    return
+                match = re.fullmatch(r"/repos/[^/]+/[^/]+/issues/(\d+)/comments", path)
+                if match and method == "POST":
+                    number = int(match.group(1))
+                    comment = {"issue": number, **(body or {})}
+                    fake.comments.append(comment)
+                    self._reply(201, comment)
                     return
                 match = re.fullmatch(r"/repos/[^/]+/[^/]+/issues/(\d+)", path)
                 if match:
