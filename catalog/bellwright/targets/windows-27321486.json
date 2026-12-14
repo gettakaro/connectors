@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-27321486",
+  "game": "bellwright",
+  "platform": "windows",
+  "revision": "27321486",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-14",
+    "evidence": [
+      "games/bellwright/README.md (What works, what doesn't)",
+      "games/bellwright/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)"
+    ],
+    "notes": "Steam pin of the public branch head observed 2026-12-14: build 27321486."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 4664430,
+      "branch": "public",
+      "buildid": 27321486,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136,
+          "files": 8
+        },
+        "4664431": {
+          "manifest": "5282193104369452931",
+          "size": 5759636854,
+          "files": 72
+        }
+      },
+      "files": {
+        "Bellwright/Binaries/Win64/BellwrightServer-Win64-Shipping.exe": {
+          "sha256": "026049b2ecccea91db52325dbad19593628d5c4990c970cb69e461c52104ff03",
+          "size": 201443760
+        },
+        "BellwrightServer.exe": {
+          "sha256": "e6bbd3bb3624588fb0a459929423ee31736a080da81520a0fa6af9bde91fa394",
+          "size": 271792
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/bellwright/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "xwin": {
+        "coordinate": "Jake-Shadle:xwin:0.10.0",
+        "sha256": "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
+        "resolvedCoordinate": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+      },
+      "msvc-sysroot": {
+        "coordinate": "microsoft:msvc-crt-14.44.17.14+winsdk:10.0.26100",
+        "sha256": "694def6174b9f54faaf6a656cedb8a424b2b3fecfc2fb4e9e19d4a1bd1e47a1e"
+      },
+      "ue4ss": {
+        "coordinate": "UE4SS-RE:RE-UE4SS:v4.0.0",
+        "sha256": "251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45",
+        "resolvedCoordinate": "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/v4.0.0/UE4SS_v4.0.0.zip"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-bellwright-windows-27321486-{version}.zip",
+      "installDir": "Bellwright/Binaries/Win64"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "Bellwright/Saved/",
+    "Bellwright/Binaries/Win64/ue4ss/Mods/TakaroBellwright/TakaroConfig.txt",
+    "Bellwright/Binaries/Win64/ue4ss/Mods/TakaroBellwright/TakaroIdentity.txt",
+    "Bellwright/Binaries/Win64/ue4ss/Mods/TakaroBellwright/known-players.json",
+    "Bellwright/Binaries/Win64/ue4ss/Mods/TakaroBellwright/takaro-bans.json"
+  ],
+  "notes": "The Windows server is not run in a container anywhere in this repository: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. main.dll is cross-compiled on Linux (clang-cl and lld-link 1:19.1.7-3+b1 from the pinned Debian 13.7 image, installed at that exact version by the build script; MSVC CRT 14.44.17.14 and Windows SDK 10.0.26100 fetched by the pinned xwin and checked against a tree digest). UE4SS v4.0.0 is bundled and pinned by sha256; Bellwright (Unreal Engine 5.7) needs no UE4SS layout overrides. Depot 1004 is Valve's redistributable depot, pinned because the proven install carried it."
+}
