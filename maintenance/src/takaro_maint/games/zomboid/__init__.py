@@ -75,6 +75,39 @@ exit 0
 """
 
 
+# The server name a verification run gives the image, and so the name of its config files.
+VERIFY_SERVER_NAME = "takaro-verify"
+
+# Seeds for the two files the image's entrypoint tests to decide "first run". On a first run
+# it boots the server under `timeout 60` only to have it write its defaults, then kills it.
+# From 42.23 a fresh world spends ~40 s of that minute writing its role tables to the user
+# database, so with the agent's startup on top the kill lands mid-write and the next boot
+# dies in ServerWorldDatabase.create (Roles.getDefaultForAdmin() is null) for good. With
+# both files present the image skips that timed boot; the server fills every missing
+# option and sandbox variable with its defaults on its first real start.
+SERVER_INI_SEED = "[ServerConfig]\n"
+SANDBOX_VARS_SEED = "SandboxVars = {\n    VERSION = 6,\n}\n"
+
+
+def seed_server_config(cache: Path, server_name: str) -> list[Path]:
+    """Write the first-run seeds into a server cache directory; return the files written.
+
+    An existing file is never touched, so a cache that already holds a world keeps its
+    configuration.
+    """
+    server_dir = cache / "Server"
+    server_dir.mkdir(parents=True, exist_ok=True)
+    written = []
+    for path, content in (
+        (server_dir / f"{server_name}.ini", SERVER_INI_SEED),
+        (server_dir / f"{server_name}_SandboxVars.lua", SANDBOX_VARS_SEED),
+    ):
+        if not path.exists():
+            path.write_text(content, encoding="utf-8")
+            written.append(path)
+    return written
+
+
 def _env_key(name: str) -> str:
     return re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
 
@@ -206,7 +239,7 @@ class ZomboidAdapter(BaseAdapter):
             # nothing to do with the connector. `-nosteam` changes nothing the checks
             # touch: RCON, the hooks and the WebSocket are all internal to the JVM.
             "USE_STEAM": "false",
-            "SERVER_NAME": "takaro-verify",
+            "SERVER_NAME": VERIFY_SERVER_NAME,
             "MAX_PLAYERS": "2",
             "MAX_RAM": "2048m",
             "GC_CONFIG": "ZGC",
@@ -223,10 +256,14 @@ class ZomboidAdapter(BaseAdapter):
         }
 
     def container_mounts(self, resolved: dict[str, Any], data_dir: Path) -> list[str]:
-        """The install, the server's cache directory, and the stub that stops the updater."""
+        """The install, the server's cache directory, and the stub that stops the updater.
+
+        The cache is seeded so the image skips its timed first boot (see ``seed_server_config``).
+        """
         del resolved
         cache = data_dir / ".takaro" / "runtime" / "cache"
         cache.mkdir(parents=True, exist_ok=True)
+        seed_server_config(cache, VERIFY_SERVER_NAME)
         return [
             f"{data_dir}:{INSTALL_DIR_IN_CONTAINER}",
             f"{cache}:{CACHE_DIR_IN_CONTAINER}",

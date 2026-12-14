@@ -200,12 +200,23 @@ public final class HookInstaller {
         t.start();
     }
 
+    /** The classes {@link #install} instruments. */
+    static final java.util.Set<String> HOOKED_TYPES = java.util.Set.of(
+            "zombie.network.RCONServer",
+            "zombie.network.GameServer",
+            "zombie.network.chat.ChatServer",
+            "zombie.characters.IsoPlayer",
+            "zombie.characters.IsoZombie",
+            "zombie.core.logger.ZLogger");
+
     /** Logs every transform attempt so a silently-unbound matcher is visible. */
     private static final class LoggingListener implements AgentBuilder.Listener {
 
         @Override
         public void onDiscovery(String typeName, ClassLoader loader, JavaModule module, boolean loaded) {
-            if (typeName.startsWith("zombie.characters.Iso") || typeName.startsWith("zombie.network.")) {
+            // Only the hooked types: logging every zombie.network/IsoX class wrote ~700
+            // lines, each its own file append, on the server's startup path.
+            if (HOOKED_TYPES.contains(typeName)) {
                 AgentLog.log("listener: discovery " + typeName + " (loaded=" + loaded + ")");
             }
         }
