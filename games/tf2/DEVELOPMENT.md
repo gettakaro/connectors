@@ -32,7 +32,7 @@ a matching receipt, the server waits three seconds before capturing another comp
 Each included in-game client contributes its current server entity origin and map dimension,
 including dead players and spectators. Missing entities defer the batch. Reconnects discard
 old snapshots, and chat includes the sender's current entity position.
-Real-client position acceptance was exercised on Linux server build 27272151 with Windows client build 27272176, and on Windows and Linux server build 27300933 with Windows client build 27300961. Other catalog target combinations retain build coverage.
+Real-client position acceptance was exercised on Linux server build 27272151 with Windows client build 27272176, on Windows and Linux server build 27300933 with Windows client build 27300961, and on Windows and Linux server build 27330483 with Windows client build 27330496. Other catalog target combinations retain build coverage.
 
 The zip mirrors the server's `tf/` folder (`addons/sourcemod/...` and `cfg/sourcemod/...`).
 

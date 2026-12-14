@@ -7,10 +7,10 @@
   "default": true,
   "support": {
     "status": "candidate",
-    "since": "2026-12-11",
+    "since": "2026-12-14",
     "evidence": [
-      "Live on 2026-12-11 with a real Steam client (build 27300961) through hosted Takaro: the plugin from current main loads under SourceMod 1.13 on server version 11331831 (Windows and Linux), identifies on protocol 1, and the player joins the existing Takaro player with the Steam ids the server status shows",
-      "srcds, the engine and the game server library changed against the 26334371 pins; the plugin uses SourceMod game events and SDK calls by name, and SourceMod refreshes its TF2 gamedata on the first start after the update",
+      "Live on 2026-12-14 with a real Steam client (build 27330496) through hosted Takaro: the plugin from current main loads under SourceMod 1.13 on server version 11336148 (Windows and Linux), identifies on protocol 1, and the player joins the existing Takaro player with the Steam ids the server status shows",
+      "Against the 27300933 pins the engine library and tf/steam.inf changed, srcds and the game server library did not; the plugin uses SourceMod game events and SDK calls by name",
       "games/tf2/tests/validate-static.mjs (contract level, every build: action, event, cvar and wire-shape checks over the plugin source)"
     ],
     "notes": "The connector is a SourceMod plugin (takaro_tf2.smx) plus the ProjectSky websocket and json extensions; it holds the Takaro connection itself, no sidecar. It needs MetaMod:Source 1.12 and SourceMod 1.13 on the server (SourceMod 1.12 crashes current TF2 builds); neither is shipped in the zip. The plugin uses SourceMod's game-event and SDK APIs only, no code addresses, so a new TF2 build usually keeps working, but every build needs a live retest before it is declared."
