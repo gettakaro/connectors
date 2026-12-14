@@ -22,7 +22,7 @@ namespace TakaroUnturned
     /// </summary>
     public sealed class TakaroNexus : IModuleNexus
     {
-        public const string Version = "0.1.0"; // x-release-please-version
+        public const string Version = "0.1.1"; // x-release-please-version
 
         FileLog _log;
         Config _cfg;
