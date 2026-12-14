@@ -661,12 +661,17 @@ def reconcile_branch_review(
             cache_index = getattr(cache, "index", None)
             if cache_index is not None:
                 cache_index[identity.render_marker(marker)] = created
+            issues.retire_older_heads(
+                client, observation, "branch-review", int(created["number"]), cache, publish=publish
+            )
             return _result("create", int(created["number"]), True)
+        issues.retire_older_heads(client, observation, "branch-review", None, cache, publish=publish)
         return _result("create", None, True)
 
     number = int(existing["number"])
     if str(existing.get("state") or "open") == "closed":
         return _closed_result(existing)
+    issues.retire_older_heads(client, observation, "branch-review", number, cache, publish=publish)
     old_body = str(existing.get("body") or "")
     new_body = issues.render_body(marker, block, old_body)
     if new_body == old_body:

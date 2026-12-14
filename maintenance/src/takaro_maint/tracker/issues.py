@@ -318,6 +318,7 @@ def reconcile(
                 # of re-listing (and, worse, filing a second one).
                 cache.index[identity.render_marker(marker)] = created
         superseded = _supersede(client, observation, created_number, cache, publish=publish)
+        retire_older_heads(client, observation, "support", created_number, cache, publish=publish)
         return ReconcileResult("create", created_number, True, superseded)
 
     number = int(existing["number"])
@@ -345,6 +346,7 @@ def reconcile(
     if changed:
         existing["body"] = new_body
     superseded = _supersede(client, observation, number, cache, publish=publish)
+    retire_older_heads(client, observation, "support", number, cache, publish=publish)
     if not changed:
         return ReconcileResult("noop", number, False, superseded or "tracked")
     return ReconcileResult("update", number, True, superseded)
@@ -369,3 +371,69 @@ def _supersede(
 
     touched = channels.supersede_previews(client, observation, number, cache, publish=publish)
     return f"superseded:{','.join(str(issue) for issue in touched)}" if touched else None
+
+
+#: Lifecycle states a newer head may retire. Once a pull request or a release is attached to
+#: an issue, closing it belongs to the lifecycle stage, not to the scan.
+RETIRABLE_STATES = (None, "detected", "blocked-upstream", "ready-for-agent", "review")
+
+_BUILDID = re.compile(r"^([0-9]+)")
+
+
+def _buildid(rev: str) -> int | None:
+    match = _BUILDID.match(rev or "")
+    return int(match.group(1)) if match else None
+
+
+def retire_older_heads(
+    client: GitHub,
+    observation: Observation,
+    kind: str,
+    number: int | None,
+    cache: LookupCache,
+    *,
+    publish: bool,
+) -> list[int]:
+    """Close the open issues an observed Steam branch head has replaced.
+
+    Steam serves one build per branch: once build N is the head, build N-1 can no longer be
+    downloaded, so its issue can never be turned into a target. Without this every build on a
+    busy branch leaves one more open issue behind. Only Steam revisions are compared: other
+    upstreams (Mojang, Hytale) keep every release downloadable, so an older release is still
+    a target someone may want. An issue that already reached a pull request or a release is
+    left to the lifecycle stage.
+    """
+    if observation.provider != "steam":
+        return []
+    newer = _buildid(observation.rev)
+    if newer is None:
+        return []
+    reference = f"#{number}" if number is not None else f"`{observation.rev}`"
+    touched: list[int] = []
+    for issue in list(_index(client, cache).values()):
+        if str(issue.get("state") or "open") != "open":
+            continue
+        fields = identity.parse_marker(str(issue.get("body") or "")) or {}
+        if fields.get("kind") != kind or fields.get("provider") != observation.provider:
+            continue
+        if fields.get("component") != observation.component or fields.get("branch") != observation.branch:
+            continue
+        older = _buildid(str(fields.get("rev") or ""))
+        if older is None or older >= newer:
+            continue
+        if existing_state(str(issue.get("body") or "")) not in RETIRABLE_STATES:
+            continue
+        issue_number = int(issue["number"])
+        if issue_number == number:
+            continue
+        if publish:
+            client.issue_comment(
+                issue_number,
+                f"Superseded by {reference}: Steam build {newer} is now the head of the "
+                f"`{observation.branch}` branch, so build {older} can no longer be downloaded or targeted.",
+            )
+            client.issue_close(issue_number, "not_planned")
+        issue["state"] = "closed"
+        issue["state_reason"] = "not_planned"
+        touched.append(issue_number)
+    return touched

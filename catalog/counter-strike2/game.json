@@ -15,7 +15,7 @@
         "os": "linux",
         "depots": ["731", "2347770", "2347773", "2347774"],
         "channels": {"public": {"branch": "public"}},
-        "knownBranches": []
+        "knownBranches": ["csgo", "csgo-legacy", "demo-viewer", "regex:^[0-9]+(\\.[0-9]+)+$"]
       }
     },
     "metamod": {"provider": "github-release", "baseUrl": "https://github.com"},

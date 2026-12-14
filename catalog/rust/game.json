@@ -19,7 +19,7 @@
           "release": {"branch": "release", "enabled": false},
           "staging": {"branch": "staging", "enabled": false}
         },
-        "knownBranches": ["aux02", "debug", "last-month", "regex:^aux[0-9]+$"]
+        "knownBranches": ["aux02", "debug", "last-month", "regex:^aux[0-9]+$", "new-engine"]
       }
     },
     "carbon-api": {
