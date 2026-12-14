@@ -67,7 +67,7 @@ shows as online in Takaro. A wrong token shows up in the same log as an identify
 
 ## What works, what doesn't
 
-Checked on dedicated server 1.211.019 (Steam build 26815074), 2026-12-11. ✅ works, ⚠️ works with
+Checked on dedicated server 1.211.019 (Steam build 26815074), 2026-12-11 and 2026-12-14. ✅ works, ⚠️ works with
 a limit, ❌ not supported.
 
 | What | | Notes |
@@ -93,7 +93,7 @@ a limit, ❌ not supported.
 | Player joined / left | ✅ | |
 | Chat messages | ✅ | Global, faction (as team) and private (as whisper) chat. |
 | Player death | ✅ | With position. The killer is named when it is a player (not checked live: that needs two players). |
-| Entity killed | ⚠️ | Creature kills by a player's weapon, with the weapon name. A direct rocket hit is not reported: the game does not record who fired it. Not yet checked on a live server. |
+| Entity killed | ⚠️ | Creature kills by a player's weapon, with the creature and weapon name. A direct rocket hit is not reported: the game does not record who fired it. |
 | Server log lines | ✅ | Without the periodic statistics, limited per minute. |
 | Discord chat bridge | ✅ | |
 | Modules | ✅ | |
