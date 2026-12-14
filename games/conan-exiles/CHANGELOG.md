@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.11.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.10.0...conan-exiles-v3.11.0) (2026-12-14)
+
+
+### Features
+
+* **conan-exiles:** push live player positions ([#937](https://github.com/gettakaro/connectors/issues/937)) ([35e3ba6](https://github.com/gettakaro/connectors/commit/35e3ba606197489d5a47ef84d9c6962513375652))
+* **conan-exiles:** support Steam build 27317456 ([#1205](https://github.com/gettakaro/connectors/issues/1205)) ([c477581](https://github.com/gettakaro/connectors/commit/c47758113be41d3f77e012a2dd8e4d62064d59b2))
+
 ## [3.10.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.9.1...conan-exiles-v3.10.0) (2026-12-10)
 
 

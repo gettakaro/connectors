@@ -24,8 +24,9 @@ from takaro_maint.exit_codes import ConflictError
 from takaro_maint.games import adapter_for
 
 GAME = "dragonwilds"
-TARGET = "linux-27119874"
-SUPERSEDED = "linux-26670300"
+TARGET = "linux-27267061"
+SUPERSEDED = "linux-27119874"
+EARLIER = "linux-26670300"
 NEWER = "linux-26574459"
 FORMER = "linux-26419371"
 LAST = "linux-26161880"
@@ -37,8 +38,9 @@ PREVIOUS = "linux-25501739"
 OLDEST = "linux-25465077"
 APP = 4019830
 DEPOT = "3501791"
-MANIFEST = "1985590199131533985"
-SUPERSEDED_MANIFEST = "7981707255256542059"
+MANIFEST = "4212656733283158512"
+SUPERSEDED_MANIFEST = "1985590199131533985"
+EARLIER_MANIFEST = "7981707255256542059"
 NEWER_MANIFEST = "2859782711558521341"
 FORMER_MANIFEST = "6050969373678868724"
 LAST_MANIFEST = "1991230221118269239"
@@ -56,6 +58,7 @@ NATIVE_DEPS = {"openssl", "libwebsockets", "pcre2", "nlohmann-json"}
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TARGET_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{TARGET}.json"
 SUPERSEDED_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{SUPERSEDED}.json"
+EARLIER_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{EARLIER}.json"
 NEWER_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{NEWER}.json"
 FORMER_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{FORMER}.json"
 LAST_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{LAST}.json"
@@ -68,6 +71,7 @@ OLDEST_PATH = REPO_ROOT / "catalog" / GAME / "targets" / f"{OLDEST}.json"
 ALL_PATHS = [
     TARGET_PATH,
     SUPERSEDED_PATH,
+    EARLIER_PATH,
     NEWER_PATH,
     FORMER_PATH,
     LAST_PATH,
@@ -99,7 +103,20 @@ def test_catalog_validate_accepts_the_dragonwilds_target(run: Any) -> None:
     code, payload, _ = run("catalog", "validate")
 
     assert code == 0, payload
-    for target in (TARGET, SUPERSEDED, NEWER, FORMER, LAST, PRIOR, RECENT, CANDIDATE, MAINTAINED, PREVIOUS, OLDEST):
+    for target in (
+        TARGET,
+        SUPERSEDED,
+        EARLIER,
+        NEWER,
+        FORMER,
+        LAST,
+        PRIOR,
+        RECENT,
+        CANDIDATE,
+        MAINTAINED,
+        PREVIOUS,
+        OLDEST,
+    ):
         rows = [check for check in payload["checks"] if check["file"].endswith(f"{target}.json")]
         assert rows, f"the dragonwilds target {target} produced no checks"
         assert {check["id"] for check in rows} >= {
@@ -115,8 +132,9 @@ def test_catalog_validate_accepts_the_dragonwilds_target(run: Any) -> None:
 @pytest.mark.parametrize(
     ("path", "buildid", "manifest"),
     [
-        (TARGET_PATH, 27119874, MANIFEST),
-        (SUPERSEDED_PATH, 26670300, SUPERSEDED_MANIFEST),
+        (TARGET_PATH, 27267061, MANIFEST),
+        (SUPERSEDED_PATH, 27119874, SUPERSEDED_MANIFEST),
+        (EARLIER_PATH, 26670300, EARLIER_MANIFEST),
         (NEWER_PATH, 26574459, NEWER_MANIFEST),
         (FORMER_PATH, 26419371, FORMER_MANIFEST),
         (LAST_PATH, 26161880, LAST_MANIFEST),
@@ -142,6 +160,7 @@ def test_the_steam_pin_is_exact_and_anonymous(path: Path, buildid: int, manifest
 def test_the_newest_build_is_the_one_default() -> None:
     assert record()["default"] is True
     assert record(SUPERSEDED_PATH)["default"] is False
+    assert record(EARLIER_PATH)["default"] is False
     assert record(NEWER_PATH)["default"] is False
     assert record(FORMER_PATH)["default"] is False
     assert record(LAST_PATH)["default"] is False
@@ -217,7 +236,7 @@ def test_targets_resolve_env_for_dragonwilds(run: Any) -> None:
     env = resolved["env"]
 
     assert env["DRAGONWILDS_TARGET"] == TARGET
-    assert env["DRAGONWILDS_REVISION"] == "27119874"
+    assert env["DRAGONWILDS_REVISION"] == "27267061"
     assert env["DRAGONWILDS_STEAM_APP"] == str(APP)
     assert env["DRAGONWILDS_STEAM_DEPOTS"] == f"{DEPOT}:{MANIFEST}"
     assert env["DRAGONWILDS_ARTIFACT_PLUGIN"] == f"takaro-dragonwilds-plugin-{TARGET}-{{version}}.tar.gz"
@@ -241,7 +260,8 @@ def test_the_default_target_resolves_to_the_newest_build(run: Any) -> None:
 
     assert code == 0, err
     assert payload["env"]["DRAGONWILDS_TARGET"] == TARGET
-    assert resolve(run, SUPERSEDED)["env"]["DRAGONWILDS_REVISION"] == "26670300"
+    assert resolve(run, SUPERSEDED)["env"]["DRAGONWILDS_REVISION"] == "27119874"
+    assert resolve(run, EARLIER)["env"]["DRAGONWILDS_REVISION"] == "26670300"
     assert resolve(run, NEWER)["env"]["DRAGONWILDS_REVISION"] == "26574459"
     assert resolve(run, FORMER)["env"]["DRAGONWILDS_REVISION"] == "26419371"
     assert resolve(run, LAST)["env"]["DRAGONWILDS_REVISION"] == "26161880"

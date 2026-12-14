@@ -78,8 +78,10 @@ public final class Pz {
 
     /**
      * The running build as the game prints it, e.g. {@code 42.20.4}: {@link GameVersion} holds
-     * major, minor and suffix; the patch is {@code Core}'s private {@code buildVersion}
-     * constant. Without it the {@code 42.20} string alone is returned.
+     * major, minor and suffix; up to 42.22 the patch is {@code Core}'s private
+     * {@code buildVersion} constant. From 42.23 that constant is gone and
+     * {@link GameVersion#toString()} already prints major.minor.patch, which is what the
+     * fallback returns.
      */
     public static String gameVersion() {
         GameVersion v = Core.getInstance().getGameVersion();
@@ -298,7 +300,7 @@ public final class Pz {
         } catch (NumberFormatException e) {
             return null;
         }
-        ArrayList<IsoPlayer> players = GameServer.getPlayers();
+        List<IsoPlayer> players = GameServer.getPlayers();
         if (players != null) {
             for (IsoPlayer candidate : players) {
                 if (candidate != null && candidate.getSteamID() == wanted) {
@@ -355,7 +357,7 @@ public final class Pz {
             }
             targets.add(conn);
         } else {
-            ArrayList<IsoPlayer> players = GameServer.getPlayers();
+            List<IsoPlayer> players = GameServer.getPlayers();
             if (players != null) {
                 for (IsoPlayer p : players) {
                     UdpConnection conn = p != null ? GameServer.getConnectionFromPlayer(p) : null;

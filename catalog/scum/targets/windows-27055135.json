@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-27055135",
+  "game": "scum",
+  "platform": "windows",
+  "revision": "27055135",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-14",
+    "evidence": [
+      "games/scum/README.md (What works, what doesn't)",
+      "games/scum/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)",
+      "e2e 2026-12-14 (gettakaro/connectors#1054, staging domain): CI release zip 0.5.2-dev.7650b7e of this target on a Windows server at build 27055135 (SCUMServer.exe sha256 matches the pin; LogInit Build ++scum+release-1.3.6-CL-182282, game version 1.3.6.4), the pinned UE4SS loads on the new executable, fresh registration with item (2865) and entity (65) catalogues synced without a manual trigger, real PC client 1.3.6.4.182282 through hosted Takaro - player-connected b8a3fb95-d06b-4a64-aff0-964e01a51edb (steamId and platformId on the wire, the tester's existing player), chat-message 03f78c85-8b7b-40e4-8ac5-9b884ef2aef1 (global), command-executed 9c8e3506-e346-444a-9601-eedc1c2ac43d and c9069410-7dbd-422c-aea6-4cd9c0da1ca1 (@settp and @tp), entity-killed e1b3629a-3199-49bf-910c-ba62fa54cb24 (Katana), player-death c4ffe766-c71f-4ef3-bd31-eac962225860, player-disconnected cc99befb-972b-4376-8222-90e2d99c8656 (kick) and 13d4d08c-2c18-482c-84de-0278d700f37a (logout), player-connected b3bf8f9e-1c63-47dc-a675-999a7e09de99 after a server restart; testReachability, getPlayers, player positions, sendMessage (global and whisper), executeConsoleCommand allowlist, giveItem, teleportPlayer, kick, ban (rejoin refused) and unban, shutdown and Discord both ways passed"
+    ],
+    "notes": "Steam pin of the public branch head observed 2026-12-14: build 27055135, set live 2026-12-08."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 3792580,
+      "branch": "public",
+      "buildid": 27055135,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136,
+          "files": 8
+        },
+        "3792581": {
+          "manifest": "1495141613810745700",
+          "size": 15595516903,
+          "files": 206
+        }
+      },
+      "files": {
+        "SCUM/Binaries/Win64/EOSSDK-Win64-Shipping.dll": {
+          "sha256": "49c2dfcaa1b07248f77885475a67aa7ea745b2e19d8b1e7c6433600a5493668d",
+          "size": 19521464
+        },
+        "SCUM/Binaries/Win64/SCUMServer.exe": {
+          "sha256": "fc5f704c0ebf4fcb02e186360482f7c9ed4de7c253c847c74e1e0748970d6ed5",
+          "size": 130812416
+        },
+        "SCUM/Binaries/Win64/steam_api64.dll": {
+          "sha256": "ca1fa9a7609ab10b7926400559cf073e5888423cc156af72c6027d72a89eea73",
+          "size": 265504
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/scum/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "xwin": {
+        "coordinate": "Jake-Shadle:xwin:0.10.0",
+        "sha256": "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88",
+        "resolvedCoordinate": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz"
+      },
+      "msvc-sysroot": {
+        "coordinate": "microsoft:msvc-crt-14.44.17.14+winsdk:10.0.26100",
+        "sha256": "694def6174b9f54faaf6a656cedb8a424b2b3fecfc2fb4e9e19d4a1bd1e47a1e"
+      },
+      "ue4ss": {
+        "coordinate": "UE4SS-RE:RE-UE4SS:v3.0.1-1181-g83330635",
+        "sha256": "b9a166a756605b21058a64cde93bcaab1a855dba3553e5c7e6ce0fa8fdfad7b9",
+        "resolvedCoordinate": "https://github.com/UE4SS-RE/RE-UE4SS/releases/download/experimental/UE4SS_v3.0.1-1181-g83330635.zip"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-scum-windows-27055135-{version}.zip",
+      "installDir": "SCUM/Binaries/Win64"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "SCUM/Saved/",
+    "SCUM/Binaries/Win64/ue4ss/Mods/TakaroSCUM/TakaroConfig.txt",
+    "SCUM/Binaries/Win64/ue4ss/Mods/TakaroSCUM/TakaroIdentity.txt",
+    "SCUM/Binaries/Win64/ue4ss/Mods/TakaroSCUM/known-players.json",
+    "SCUM/Binaries/Win64/ue4ss/Mods/TakaroSCUM/takaro-bans.json"
+  ],
+  "notes": "The Windows server is not run in a container anywhere in this repository: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. main.dll is cross-compiled on Linux (clang-cl and lld-link 1:19.1.7-3+b1 from the pinned Debian 13.7 image, installed at that exact version by the build script; MSVC CRT 14.44.17.14 and Windows SDK 10.0.26100 fetched by the pinned xwin and checked against a tree digest). UE4SS is bundled because its experimental-latest release moves; the zip is pinned by sha256. Depot 1004 is Valve's redistributable depot, pinned because the proven install carried it."
+}

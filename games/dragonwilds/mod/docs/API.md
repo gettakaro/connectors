@@ -29,7 +29,7 @@ when it is missing. Only the first four are re-read while the server runs.
 | `Dragonwilds (<first 8 identity characters>)` | name sent with `identify`; last chat-sender fallback |
 | `TAKARO_SENDER_NAME` | — | chat sender name (`TAKARO_SERVER_CHAT_NAME` is the alias) |
 | `TAKARO_CA_FILE` | `/etc/ssl/certs/ca-certificates.crt` | CA bundle; chain and host name are always verified |
-| `TAKARO_RECONNECT_BASE_MS` / `TAKARO_RECONNECT_MAX_MS` | `2000` / `60000` | reconnect backoff (2000..60000) |
+| `TAKARO_RECONNECT_BASE_MS` / `TAKARO_RECONNECT_MAX_MS` | `2000` / `60000` | backoff for consecutive connect failures (2000..60000); the first retry after an established connection drops is always 0.1-0.5 s |
 | `TAKARO_REQUEST_DEADLINE_MS` | `8500` | every Takaro request is answered within this (1000..9500); Takaro gives up at 10 s |
 | `TAKARO_STATE_DIR` | `<data dir>` | connector state, see `native-state.md` |
 | `TAKARO_CURSOR_FILE`, `TAKARO_ONLINE_FILE`, `TAKARO_BAN_FILE`, `TAKARO_KNOWN_PLAYERS_FILE` | in the state dir | 0.2.x file locations, see `native-state.md` |
@@ -55,7 +55,13 @@ an installation. `plugin.log` lines are redacted (`*Password`, `*Token`, `Ticket
 
 - `identify` with the identity token (+ registration token, + name) on every new socket.
   `identifyResponse` is the moment the connector is live; a rejected identity closes the socket and
-  reconnects with backoff. Takaro `ping` frames get `pong`; Takaro `error` frames are counted
+  reconnects with backoff.
+- Reconnect (`src/reconnect_policy.h`): losing a connection that was identified and stayed up 10 s is
+  retried after 0.1-0.5 s (random), so Takaro sees the server back within about 2 s. Only consecutive
+  failures back off: `TAKARO_RECONNECT_BASE_MS` doubling to `TAKARO_RECONNECT_MAX_MS`, each delay a
+  random point in its upper half; a stable session ends the streak. A dead link without a FIN or RST
+  is noticed by the WebSocket ping every 5 s: two unanswered pings or 20 s without any inbound frame
+  close it, and the fast retry follows. `plugin.log` records each close and the chosen delay. Takaro `ping` frames get `pong`; Takaro `error` frames are counted
   (`/health.native.protocolErrorCount`) and the last one is kept in `lastError` with tokens redacted.
 - Requests: `payload.args` may be `[]`, `{}`, an object, `null` or a JSON-encoded string; nesting
   deeper than 64 is refused. Every request is answered once, by `requestId`, within
@@ -63,11 +69,12 @@ an installation. `plugin.log` lines are redacted (`*Password`, `*Token`, `Ticket
   error; a running one is answered with an error, finishes, and its late response is suppressed).
   Unknown action → error frame `Unknown Takaro action '<x>'`. Request ids over 128 bytes close the
   socket; duplicates are refused.
-- Events: every outgoing `gameEvent` is built by one whitelist (`NativeBehavior::MapEventData`) with
-  exactly the keys Takaro's DTOs accept, plus `timestamp` (the moment the game produced it). Events
-  are admitted durably, sent only on an OPEN and identified socket, and confirmed only by a pong that
-  follows the write (F10, F20); unconfirmed events are re-sent after the next identify, also after a
-  crash.
+- Events: gameplay `gameEvent` frames are built by one whitelist (`NativeBehavior::MapEventData`) with
+  exactly the keys Takaro's DTOs accept, plus `timestamp` (the moment the game produced it). They
+  are admitted durably and sent only on an OPEN and identified socket. Version 0 confirms them by a
+  pong after the write (F10, F20); version 1 uses `eventAck`. Unconfirmed gameplay events are re-sent
+  after the next identify, also after a crash. Position snapshots use a separate replaceable,
+  connection-scoped queue and are never replayed.
 - Shutdown (`shutdown`, or `executeConsoleCommand shutdown`): the response is written and pong-
   confirmed first (bounded, 2 s), then the plugin saves (`CanSave` → `RequestSaveGame`) and sends
   itself `SIGTERM`. A response that cannot be written cancels the shutdown. Not gated, as in 0.2.x.
@@ -109,7 +116,8 @@ player is `{gameId}`, `{epicOnlineServicesId}`, `{steamId}`, `{platformId:"epic:
 | type | data |
 |---|---|
 | `player-connected` / `player-disconnected` | `{player}` |
-| `chat-message` | `{msg, channel, player?}` (`channel` global/team/friends/whisper) |
+| `chat-message` | `{msg, channel, player?, position?}` (`position` when the sender has a readable pawn) |
+| `player-positions` | `{positions:[{gameId,position:{x,y,z,dimension}}], timestamp?}`; v1 manifest declares `intervalSeconds:3` |
 | `player-death` | `{player, position?, attacker?, msg?}` (`msg` = `<name> was killed by <creature>`) |
 | `entity-killed` | `{player, entity, weapon}` (`weapon` is a string, `""` when unresolved) |
 | `log` | `{msg}` redacted: `*Password` values, `?p=<base64>`, `*Token`/`Ticket` values; a line mentioning a password in free text becomes `[redacted: line mentions a password]` |
@@ -209,8 +217,12 @@ for it up to 15 s after login.
   latest when nothing is new.
 - `since > latestSeq` means the server restarted; reset to `0`.
 - `truncated: true` means events between `since` and the oldest buffered event were dropped.
-- Types: `player-connected`, `player-disconnected`, `chat-message`, `player-death`, `entity-killed`,
-  `log`. All are wired (lane L2). `entity-killed` carries a readable `entity` name
+- Types: `player-connected`, `player-disconnected`, `chat-message`, `player-positions`, `player-death`, `entity-killed`,
+  `log`. `player-positions` snapshots are captured on the game thread while a v1
+  Takaro connection is identified. The next snapshot is sampled at least three seconds after Takaro
+  acknowledges the previous one, so transport stalls cannot bunch receipts inside the declared interval.
+  These connection-scoped snapshots are discarded on disconnect rather than replayed. Players without a spawned, readable pawn are omitted. A failed
+  snapshot is skipped. Position delivery and the chat teleport command were verified on server build 26574459. `entity-killed` carries a readable `entity` name
   (`ADominionAICharacter::AIName`) with the Blueprint class in `entityCode`/`entityClass`, and the
   weapon that made the kill in `weapon`/`weaponCode`; `weaponSource` names the route that resolved
   it (the fatal damage event's source item, the killer's equipped main/off hand, the loadout scan,

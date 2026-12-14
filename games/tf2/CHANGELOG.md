@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/gettakaro/connectors/compare/tf2-v0.5.0...tf2-v0.6.0) (2026-12-14)
+
+
+### Features
+
+* **tf2:** support Steam build 27330483 ([#1204](https://github.com/gettakaro/connectors/issues/1204)) ([ebbc5a3](https://github.com/gettakaro/connectors/commit/ebbc5a3a7629cdadbd1f8551fad4c823799480fb))
+
 ## [0.5.0](https://github.com/gettakaro/connectors/compare/tf2-v0.4.1...tf2-v0.5.0) (2026-12-11)
 
 

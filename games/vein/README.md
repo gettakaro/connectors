@@ -61,7 +61,7 @@ Checked on VEIN 0.025h3 (server build 25969514), 2026-10-22. ✅ works, ⚠️ w
 |---|---|---|
 | Connection | ✅ | |
 | Player list | ✅ | SteamID64 and ping. |
-| Player location | ✅ | None while on the character screen. |
+| Player location | ✅ | Sent to Takaro every few seconds while players are online. None while on the character screen. |
 | Teleport | ✅ | |
 | Player inventory | ✅ | Once the player has spawned. |
 | Player levels and skills | ✅ | All 20 skills, read by the server. Each character keeps its own skills. |

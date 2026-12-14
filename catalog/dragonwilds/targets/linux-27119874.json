@@ -4,7 +4,7 @@
   "game": "dragonwilds",
   "platform": "linux",
   "revision": "27119874",
-  "default": true,
+  "default": false,
   "support": {
     "status": "candidate",
     "since": "2026-12-08",
@@ -14,7 +14,7 @@
       "takaro-maint install of this target on a dedicated server 2026-12-08: declared sha256 verified, server ++dominion+staging-CL-267676 (game 1.1.0.1) boots with the plugin (all symbols resolved from a cold .sym scan, PreLogin ban hooks bound, reflection boot checks passed)",
       "real-client check 2026-12-08: PC client (Steam build 27123512) through hosted Takaro on this target with the plugin of this change - player-connected 6d1bdc85-c581-4cc9-98a5-9e90c6401d22, chat-message c4237fc3-f5fb-4f7d-9ac6-8ad23b5224ac, command-executed 2334c203-0794-400a-ad0a-c4abe56a31d3 (@ping, Pong rendered in game), player-death 5258ed04-3e30-44d0-9425-11b5276a0c4b (fall), entity-killed c048508a-21d3-4c14-b54f-e1c16d286218 (real kill, Kebbit, weapon Bronze Sword), player-disconnected d3804ba5-caeb-4264-aec4-7a8042277db9 (kick), e72dca12-a0df-4a10-beca-567539a3523c (leave, one event) and 0cecc6fb-dcc8-4166-bd12-2aa8c9580a5e (reconcile after shutdown); testReachability, getPlayers, sendMessage, executeConsoleCommand, giveItem, teleportPlayer, kickPlayer, banPlayer (rejoin refused at PreLogin), unbanPlayer, shutdown and Discord both ways passed; the player inventory lists the equipped rune stack and the drawn sword once, as the client shows"
     ],
-    "notes": "Steam pin of the public branch head observed 2026-12-08 (build published 2026-12-08, manifest dated 2026-12-03): tool app 4019830, Linux depot 3501791, build 27119874. The plugin resolves every engine address from this build's own `.sym` at load time. `verification.required` stays `contract` because hosted CI cannot run this pin: the plugin's unit and native connector suites run on every build, but a real boot needs a Dragonwilds Linux dedicated server (~5.4 GB Steam depot) that a hosted runner does not install. The runtime results from a manual run on a real server are listed under evidence."
+    "notes": "Steam pin of the public branch head observed 2026-12-08 (build published 2026-12-08, manifest dated 2026-12-03): tool app 4019830, Linux depot 3501791, build 27119874. Superseded as the default by linux-27267061; kept so a server still on this build gets a matching plugin. The plugin resolves every engine address from this build's own `.sym` at load time. `verification.required` stays `contract` because hosted CI cannot run this pin: the plugin's unit and native connector suites run on every build, but a real boot needs a Dragonwilds Linux dedicated server (~5.4 GB Steam depot) that a hosted runner does not install. The runtime results from a manual run on a real server are listed under evidence."
   },
   "inputs": {
     "server": {

@@ -324,6 +324,17 @@
         }
       ]
     },
+    "games/space-engineers": {
+      "release-type": "simple",
+      "component": "space-engineers",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/TakaroPlugin.cs"
+        }
+      ]
+    },
     "games/soulmask": {
       "release-type": "simple",
       "component": "soulmask",

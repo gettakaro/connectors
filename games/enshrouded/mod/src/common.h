@@ -13,7 +13,7 @@
 #elif defined(TAKARO_DEBUG_GAME_BUILD)
 #define TAKARO_PLUGIN_VERSION "0.0.0-debug-game-build-" TAKARO_DEBUG_GAME_BUILD
 #else
-#define TAKARO_PLUGIN_VERSION "0.12.1" // x-release-please-version
+#define TAKARO_PLUGIN_VERSION "0.13.0" // x-release-please-version
 #endif
 
 // Random per-process id (hex), so clients can tell a server restart from a cursor that merely lags.
@@ -69,3 +69,11 @@ bool JsonParse(const std::string& text, JsonValue& out);
 // else (not numeric, fractional, out of range, wrong JSON type).
 bool ParseItemLevel(const std::string& text, uint8_t& level);
 bool ParseItemLevel(const JsonValue* v, uint8_t& level);
+// Item rarity for give (console `give ... [level] [rarity]`): common, uncommon, rare, epic or legendary, any case, as
+// AdminInventoryCreateAction.rarity 0-4. Returns false on anything else.
+bool ParseItemRarity(const std::string& text, int& rarity);
+// Takaro giveItem `quality` (also sent by shop orders and modules): an item level 1-255, a rarity word, or both in any
+// order separated by spaces or a comma ("5 legendary"). Absent, null or blank = level 0 and rarity -1 (the item's
+// defaults). Returns false (level 0, rarity -1) on anything else, including a repeated level or rarity.
+bool ParseItemQuality(const std::string& text, uint8_t& level, int& rarity);
+bool ParseItemQuality(const JsonValue* v, uint8_t& level, int& rarity);

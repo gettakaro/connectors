@@ -37,6 +37,14 @@ namespace TakaroEmpyrion.Game
         public int MainThreadId { get; private set; }
         public long FramesSeen { get; private set; }
 
+        // Game-thread cost of this mod, logged at debug level once a minute: every queued work item and every
+        // Game_Event dispatch is timed on its own, so the median stays meaningful when the host preempts the thread.
+        static readonly TimeSpan CostWindow = TimeSpan.FromSeconds(60);
+        const int CostSamples = 4096;
+        readonly Stopwatch _costClock = Stopwatch.StartNew();
+        readonly List<long> _costSpans = new List<long>();
+        long _costFrames, _costItems, _costEvents, _costTicks;
+
         /// <summary>Unsolicited events (connect, chat, statistics, ...): eventId, data. Called on the game thread.</summary>
         public event Action<CmdId, object> UnsolicitedEvent;
 
@@ -108,9 +116,42 @@ namespace TakaroEmpyrion.Game
             _sw.Restart();
             while (_sw.Elapsed.TotalMilliseconds < FrameBudgetMs && _work.TryDequeue(out Action a))
             {
+                long start = Stopwatch.GetTimestamp();
                 try { a(); } catch (Exception e) { _log.Error("game-thread work threw: " + e); }
+                _costItems++;
+                RecordCost(Stopwatch.GetTimestamp() - start);
             }
             if ((FramesSeen & 63) == 0) ExpireTimeouts();
+            _costFrames++;
+            if (_costClock.Elapsed >= CostWindow) ReportCost();
+        }
+
+        void RecordCost(long ticks)
+        {
+            lock (_costSpans)
+            {
+                _costTicks += ticks;
+                if (_costSpans.Count < CostSamples) _costSpans.Add(ticks);
+            }
+        }
+
+        void ReportCost()
+        {
+            lock (_costSpans) ReportCostLocked();
+        }
+
+        void ReportCostLocked()
+        {
+            double us = 1000000.0 / Stopwatch.Frequency;
+            _costSpans.Sort();
+            Func<double, string> pct = q => _costSpans.Count == 0 ? "0" : (_costSpans[(int)((_costSpans.Count - 1) * q)] * us).ToString("0");
+            _log.Debug("game-thread cost over " + (int)_costClock.Elapsed.TotalSeconds + " s: frames " + _costFrames
+                + ", work items " + _costItems + ", game events " + _costEvents
+                + ", per call median " + pct(0.5) + " us, p95 " + pct(0.95) + " us, max " + pct(1)
+                + " us, sum " + (_costTicks * us / 1000).ToString("0.000") + " ms");
+            _costFrames = _costItems = _costEvents = _costTicks = 0;
+            _costSpans.Clear();
+            _costClock.Restart();
         }
 
         void ExpireTimeouts()
@@ -122,6 +163,17 @@ namespace TakaroEmpyrion.Game
 
         /// <summary>Game_Event: resolve a pending request by seqNr, else hand it to the event adapter.</summary>
         public void OnGameEvent(CmdId eventId, ushort seqNr, object data)
+        {
+            long start = Stopwatch.GetTimestamp();
+            try { Dispatch(eventId, seqNr, data); }
+            finally
+            {
+                Interlocked.Increment(ref _costEvents);
+                RecordCost(Stopwatch.GetTimestamp() - start);
+            }
+        }
+
+        void Dispatch(CmdId eventId, ushort seqNr, object data)
         {
             if (seqNr != 0 && _pending.TryRemove(seqNr, out Pending p))
             {

@@ -5,7 +5,7 @@ Linux or Windows. Players do not install anything, and there is no Workshop item
 
 ## Install
 
-You need: a Project Zomboid **42.22.2** dedicated server (Steam build 26486687) whose JVM start
+You need: a Project Zomboid **42.23.0** dedicated server (Steam build 27379959) whose JVM start
 you can change (an environment variable or the start script), and a Takaro game server of type
 **Generic** with its registration token.
 
@@ -13,7 +13,7 @@ you can change (an environment variable or the start script), and a Takaro game 
 
 From https://takaro.io/connectors/zomboid, download
 **`takaro-zomboid-agent-linux-<game build>-<version>.jar`** (for example
-`takaro-zomboid-agent-linux-42.22.2-<version>.jar`; it also works on Windows). Do not use the
+`takaro-zomboid-agent-linux-42.23.0-<version>.jar`; it also works on Windows). Do not use the
 `zomboid-dev` or `pr-…` pre-releases.
 
 ### 2. Install
@@ -64,7 +64,7 @@ the release built for the new game build.
 
 ## What works, what doesn't
 
-Checked on Project Zomboid 42.22.2 (3d39148846), 2026-11-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Project Zomboid 42.23.0 (bda9fe80f6), 2026-12-14. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -106,5 +106,11 @@ Checked on Project Zomboid 42.22.2 (3d39148846), 2026-11-11. ✅ works, ⚠️ w
   missing.
 - Item icons come only from a mod's loose `media/textures/Item_*.png` files; art packed into a
   `.pack` file is not read.
+- A brand-new world must finish its first start. From 42.23 the server spends about 40 s of
+  its first start writing the user database; if that start is killed early (some Docker images
+  boot the server once under a 60 s timeout to write default settings), the next start fails
+  with `Roles.getDefaultForAdmin()` is null. Create `Server/<name>.ini` and
+  `Server/<name>_SandboxVars.lua` before the first start, or delete `db/<name>.db` and start
+  again.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

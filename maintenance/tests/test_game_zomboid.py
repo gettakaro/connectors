@@ -34,7 +34,7 @@ VERSION = "1.0.2-dev.abc1234"
 JAR_NAME = f"takaro-zomboid-agent-{TARGET}-{VERSION}.jar"
 GAME_JAR = "java/projectzomboid.jar"
 # The release builds only non-retired targets; the legacy TakaroConnector alias points here.
-RELEASE_TARGET = "linux-42.22.2"
+RELEASE_TARGET = "linux-42.23.0"
 RELEASE_JAR = f"takaro-zomboid-agent-{RELEASE_TARGET}-{VERSION}.jar"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -729,6 +729,27 @@ def test_a_catalogue_entry_that_keeps_its_script_id_as_a_name_is_named_in_the_de
 
     assert problems == []
     assert detail["unnamed"]["count"] == 0, "a code without a dot is not a script id"
+
+
+def test_the_verify_cache_is_seeded_so_the_image_skips_its_timed_first_boot(tmp_path: Path) -> None:
+    from takaro_maint.games import zomboid
+
+    adapter = adapter_for(GAME)
+    resolved = {"runtime": {"container": {"env": {}}}}
+    mounts = adapter.container_mounts(resolved, tmp_path)
+    cache = tmp_path / ".takaro" / "runtime" / "cache"
+    assert f"{cache}:{zomboid.CACHE_DIR_IN_CONTAINER}" in mounts
+    name = adapter.runtime_env(resolved, {})["SERVER_NAME"]
+    ini = cache / "Server" / f"{name}.ini"
+    sandbox = cache / "Server" / f"{name}_SandboxVars.lua"
+    # The image's first-run test is exactly "both files exist".
+    assert ini.read_text(encoding="utf-8").startswith("[ServerConfig]\n")
+    assert sandbox.read_text(encoding="utf-8").startswith("SandboxVars = {")
+
+    # A cache that already holds a world keeps its own configuration.
+    ini.write_text("[ServerConfig]\nPVP=false\n", encoding="utf-8")
+    assert zomboid.seed_server_config(cache, name) == []
+    assert ini.read_text(encoding="utf-8") == "[ServerConfig]\nPVP=false\n"
 
 
 def test_runtime_identity_comes_from_the_target_check_line() -> None:

@@ -72,13 +72,14 @@ follow [INSTALL.md](INSTALL.md).
 
 ## What works, what doesn't
 
-Checked on server build 27119874, 2026-12-08. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on server build 27267061, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
 | Connection | ✅ | Reconnects; events from an outage are delivered afterwards. |
 | Player list | ✅ | Character name and EOS id. |
 | Player location | ✅ | |
+| Periodic player positions | ✅ | Current positions update automatically on protocol v1 with a declared three-second minimum; verified on server build 26574459. |
 | Teleport | ✅ | |
 | Player inventory | ✅ | |
 | Player levels and skills | ⚠️ | All skills with level, XP and progress, per character; client-reported, because the player's game keeps the character. |
@@ -95,7 +96,7 @@ Checked on server build 27119874, 2026-12-08. ✅ works, ⚠️ works with a lim
 | Shop | ✅ | |
 | Shut down the server | ✅ | Saves first. |
 | Player joined / left | ✅ | |
-| Chat messages | ✅ | |
+| Chat messages | ✅ | Includes the sender's current position when a readable pawn is available. |
 | Player death | ✅ | Names the creature. |
 | Entity killed | ✅ | |
 | Server log lines | ✅ | The world password is removed. |

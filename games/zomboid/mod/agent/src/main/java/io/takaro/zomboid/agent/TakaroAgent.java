@@ -35,6 +35,15 @@ public final class TakaroAgent {
             if (!TargetGuard.check()) {
                 return;
             }
+            // The launcher's probe JVMs (start-server.sh's `java -version`, pzexe's
+            // libjvm locator) never load the game, so no hook can bind in them. Installing
+            // ByteBuddy there anyway cost each about 1.5 s of the image's 60 s first boot,
+            // which a fresh world on 42.23 needs nearly all of to write its role tables.
+            if (!gameClassesVisible()) {
+                AgentLog.log("premain: no game classes on this JVM's class path (a launcher probe JVM);"
+                        + " nothing to install");
+                return;
+            }
             AgentLog.log("premain: java.version=" + System.getProperty("java.version")
                     + " vendor=" + System.getProperty("java.vm.vendor"));
             AgentLog.log("premain: jvm input args = "
@@ -112,6 +121,11 @@ public final class TakaroAgent {
         } catch (Throwable t) {
             AgentLog.error("premain failed", t);
         }
+    }
+
+    /** True when this JVM can load the game's server classes, i.e. it is the server JVM. */
+    static boolean gameClassesVisible() {
+        return ClassLoader.getSystemResource("zombie/network/GameServer.class") != null;
     }
 
     /** Entry point for dynamic attach; handy for debugging. */

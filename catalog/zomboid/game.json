@@ -17,7 +17,7 @@
         "channels": {
           "public": {"branch": "public"}
         },
-        "knownBranches": ["unstable", "regex:^[0-9]+\\.[0-9]+$", "regex:^legacy[0-9]+$", "regex:^b[0-9]+"]
+        "knownBranches": ["unstable", "regex:^[0-9]+\\.[0-9]+$", "regex:^legacy[0-9]+$", "regex:^b[0-9]+", "pre-release"]
       }
     }
   },
@@ -28,6 +28,6 @@
       "artifactPattern": "takaro-zomboid-agent-{target}-{version}.jar"
     }
   },
-  "legacyAssetAliases": {"TakaroConnector-{version}.jar": "linux-42.22.2/agent"},
+  "legacyAssetAliases": {"TakaroConnector-{version}.jar": "linux-42.23.0/agent"},
   "devServers": {"composeFile": "zomboid.yml"}
 }

@@ -135,6 +135,7 @@ class _Watch:
 
 class SteamProvider(Provider):
     id = "steam"
+    single_head_per_branch = True
 
     def fetch_input(
         self,

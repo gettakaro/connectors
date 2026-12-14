@@ -215,6 +215,9 @@ class GitHub:
     def issue_close(self, number: int, reason: str = "completed") -> dict[str, Any]:
         return self.issue_update(number, state="closed", state_reason=reason)
 
+    def issue_comment(self, number: int, body: str) -> dict[str, Any]:
+        return self.post(f"/repos/{self.repo}/issues/{number}/comments", {"body": body})
+
     def pulls_search(self, query: str) -> list[dict[str, Any]]:
         encoded = urllib.parse.quote(f"repo:{self.repo} is:pr {query}")
         payload = self.get(f"/search/issues?q={encoded}&per_page=100")

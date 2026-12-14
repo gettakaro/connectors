@@ -1,4 +1,5 @@
 #include "native_transport.h"
+#include "reconnect_policy.h"
 
 #include <libwebsockets.h>
 #include <openssl/x509_vfy.h>
@@ -25,8 +26,8 @@ NoticeSink sink;
 std::thread worker;
 std::atomic<bool> stopping{false};
 lws_context* context = nullptr; // read by Queue only while mu is held
-std::deque<Outbound> controls, criticalResponses, responses, events;
-size_t controlBytes = 0, criticalBytes = 0, responseBytes = 0, eventBytes = 0;
+std::deque<Outbound> controls, criticalResponses, responses, positions, events;
+size_t controlBytes = 0, criticalBytes = 0, responseBytes = 0, positionBytes = 0, eventBytes = 0;
 uint64_t rejected = 0, epoch = 0, nextWriteId = 0;
 uint64_t prunedEvents = 0, minDeliverableOutboxId = 0;
 std::atomic<size_t> transientBytes{0};
@@ -36,6 +37,10 @@ bool connected = false;
 std::string lastError;
 struct Target { std::string url; bool connect = true; uint64_t generation = 0; };
 Target target; // protected by mu; written by Retarget, applied by the service thread
+ReconnectPolicy policy; // protected by mu
+int64_t NowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+}
 bool Notify(NoticeType type, uint64_t atEpoch, uint64_t outboxId = 0, std::string text = {},
             uint64_t writeId = 0, bool pingAfterWrite = false) {
     // The bridge sink is a bounded, nonblocking queue insertion.
@@ -56,12 +61,17 @@ struct Session {
     bool open = false;
     bool timeoutSet = false;
     bool immediatePing = false;
+    bool identifySeen = false;
 };
 Session session;
 lws_sorted_usec_list serviceTimer;
 void ServiceTimer(lws_sorted_usec_list* sul) {
     lws_sul_schedule(context, 0, sul, ServiceTimer, LWS_US_PER_SEC);
 }
+// lws_service() sleeps until the next scheduled timer, so without this one a reconnect would wait
+// for the next 1 s service tick after its delay ran out. It only wakes the loop.
+lws_sorted_usec_list connectTimer;
+void ConnectTimer(lws_sorted_usec_list*) {}
 
 bool Pop(Outbound& out) {
     std::lock_guard<std::mutex> g(mu);
@@ -70,6 +80,7 @@ bool Pop(Outbound& out) {
     if (!controls.empty()) { q = &controls; bytes = &controlBytes; }
     else if (!criticalResponses.empty()) { q = &criticalResponses; bytes = &criticalBytes; }
     else if (!responses.empty()) { q = &responses; bytes = &responseBytes; }
+    else if (!positions.empty()) { q = &positions; bytes = &positionBytes; }
     else if (!events.empty()) { q = &events; bytes = &eventBytes; }
     if (!q) return false;
     out = std::move(q->front());
@@ -107,6 +118,14 @@ int Callback(lws* wsi, lws_callback_reasons reason, void* /*user*/, void* in, si
         }
         session.inbound.append(static_cast<const char*>(in), len);
         if (lws_is_final_fragment(wsi) && lws_remaining_packet_payload(wsi) == 0) {
+            // The reconnect policy needs the identify time even when the bridge drains this socket's
+            // Closed notice before its frames. A refused identify is closed at once by the bridge,
+            // so it never reaches the stable window.
+            if (!session.identifySeen && session.inbound.find("\"identifyResponse\"") != std::string::npos) {
+                session.identifySeen = true;
+                std::lock_guard<std::mutex> g(mu);
+                policy.OnIdentified(NowMs());
+            }
             if (!Notify(NoticeType::Frame, session.id, 0, std::move(session.inbound))) return -1;
             session.inbound.clear();
         }
@@ -185,6 +204,22 @@ int Callback(lws* wsi, lws_callback_reasons reason, void* /*user*/, void* in, si
         lws_callback_on_writable(wsi);
         return 0;
     }
+    case LWS_CALLBACK_WS_PEER_INITIATED_CLOSE: {
+        // Name the close in plugin.log: a Takaro-side close otherwise looks like any other drop.
+        std::string why = "Takaro closed the connection";
+        if (in && len >= 2) {
+            const auto* b = static_cast<const unsigned char*>(in);
+            why += " (code " + std::to_string((b[0] << 8) | b[1]);
+            if (len > 2) {
+                std::string reason(reinterpret_cast<const char*>(b) + 2, std::min<size_t>(len - 2, 120));
+                for (char& c : reason) if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) c = ' ';
+                why += ": " + reason; // the bridge redacts secrets before logging
+            }
+            why += ")";
+        }
+        Notify(NoticeType::Error, session.id, 0, std::move(why));
+        return 0;
+    }
     case LWS_CALLBACK_CLIENT_CONNECTION_ERROR:
         if (session.wsi && wsi != session.wsi) return 0;
         if (in) Notify(NoticeType::Error, session.id, 0, static_cast<const char*>(in));
@@ -197,8 +232,8 @@ int Callback(lws* wsi, lws_callback_reasons reason, void* /*user*/, void* in, si
         connected = false;
         // Every queued outbound frame belongs to the old connection. The bridge
         // retains event ownership and replays after the next identify.
-        controls.clear(); criticalResponses.clear(); responses.clear(); events.clear();
-        controlBytes = criticalBytes = responseBytes = eventBytes = 0;
+        controls.clear(); criticalResponses.clear(); responses.clear(); positions.clear(); events.clear();
+        controlBytes = criticalBytes = responseBytes = positionBytes = eventBytes = 0;
         closeRequest.reset();
         return 0;
     }
@@ -259,7 +294,13 @@ void Run() {
         if (target.generation) { cfg.url = target.url; cfg.connect = target.connect; appliedGeneration = target.generation; }
     }
     applyUrl(cfg.url, cfg.connect);
-    unsigned delay = cfg.reconnectBaseMs;
+    {
+        ReconnectPolicy::Params params;
+        params.baseMs = cfg.reconnectBaseMs;
+        params.maxMs = cfg.reconnectMaxMs;
+        std::lock_guard<std::mutex> g(mu);
+        policy = ReconnectPolicy(params, 0);
+    }
     auto nextConnect = Clock::now();
     bool awaiting = false, redialNow = false;
     while (!stopping) {
@@ -270,7 +311,7 @@ void Run() {
         }
         if (retarget) {
             applyUrl(retarget->url, retarget->connect);
-            delay = cfg.reconnectBaseMs;
+            { std::lock_guard<std::mutex> g(mu); policy.Reset(); }
             nextConnect = Clock::now();
             // The old socket's own CLOSED callback resets `session`; only then does the loop dial
             // again, so a late callback of the old socket can never touch the new connection.
@@ -289,18 +330,33 @@ void Run() {
             if (!session.wsi) Notify(NoticeType::Error, 0, 0, "Takaro connection initiation failed");
             awaiting = true;
         }
+        if (connectEnabled && !session.wsi) {
+            // Re-armed every pass: the timer can fire a little before nextConnect, and a missed
+            // dial would otherwise sleep until the next 1 s service tick.
+            const auto left = std::chrono::duration_cast<std::chrono::microseconds>(nextConnect - Clock::now()).count();
+            if (left > 0) lws_sul_schedule(local, 0, &connectTimer, ConnectTimer, static_cast<lws_usec_t>(left) + 1000);
+        }
         lws_service(local, 100);
         if (redialNow && !session.wsi) {
             nextConnect = Clock::now();
-            delay = cfg.reconnectBaseMs;
             awaiting = redialNow = false;
         } else if (awaiting && !session.wsi) {
+            bool established = false;
+            unsigned delay = 0, streak = 0;
+            {
+                std::lock_guard<std::mutex> g(mu);
+                delay = policy.NextDelayMs(NowMs(), &established);
+                streak = policy.Streak();
+            }
             nextConnect = Clock::now() + std::chrono::milliseconds(delay);
-            delay = std::min(cfg.reconnectMaxMs, delay * 2);
             awaiting = false;
+            if (cfg.log)
+                cfg.log(established ? "native: reconnecting to Takaro in " + std::to_string(delay) +
+                                          "ms (established connection lost)"
+                                    : "native: reconnecting to Takaro in " + std::to_string(delay) +
+                                          "ms (failure " + std::to_string(streak) + " in a row)");
         }
         if (session.open) {
-            delay = cfg.reconnectBaseMs;
             const auto now = Clock::now();
             if (!session.timeoutSet &&
                 ((session.pings.size() >= 2 && now - session.lastPing >= std::chrono::seconds(5)) ||
@@ -313,12 +369,13 @@ void Run() {
             if (session.immediatePing || Clock::now() - session.lastPing >= std::chrono::seconds(5))
                 lws_callback_on_writable(session.wsi);
             std::lock_guard<std::mutex> g(mu);
-            if (closeRequest || !controls.empty() || !criticalResponses.empty() || !responses.empty() || !events.empty())
+            if (closeRequest || !controls.empty() || !criticalResponses.empty() || !responses.empty() || !positions.empty() || !events.empty())
                 lws_callback_on_writable(session.wsi);
         }
     }
     { std::lock_guard<std::mutex> g(mu); context = nullptr; connected = false; }
     lws_sul_cancel(&serviceTimer);
+    lws_sul_cancel(&connectTimer);
     lws_context_destroy(local);
     session = Session{};
     transientBytes = 0;
@@ -339,8 +396,8 @@ void Stop() {
     { std::lock_guard<std::mutex> g(mu); if (context) lws_cancel_service(context); }
     if (worker.joinable()) worker.join();
     std::lock_guard<std::mutex> g(mu);
-    controls.clear(); criticalResponses.clear(); responses.clear(); events.clear();
-    controlBytes = criticalBytes = responseBytes = eventBytes = 0;
+    controls.clear(); criticalResponses.clear(); responses.clear(); positions.clear(); events.clear();
+    controlBytes = criticalBytes = responseBytes = positionBytes = eventBytes = 0;
     closeRequest.reset();
     connected = false;
     transientBytes = 0;
@@ -375,6 +432,7 @@ QueueResult Queue(Send send) {
     // The bridge reserves 16 MiB of the aggregate 32 MiB response budget.
     // Normal and critical responses share this transport half.
     case Kind::Response: q=&responses; bytes=&responseBytes; maxCount=128; maxBytes=16*1024*1024; break;
+    case Kind::Position: q=&positions; bytes=&positionBytes; maxCount=1; maxBytes=1024*1024; break;
     // The bridge's durable outbox owns the same immutable frame reference.
     // This logical byte tally limits staging, but the payload is not copied.
     case Kind::Event: q=&events; bytes=&eventBytes; maxCount=5000; maxBytes=32*1024*1024; break;
@@ -382,6 +440,7 @@ QueueResult Queue(Send send) {
     if ((send.kind == Kind::Response && n > 8*1024*1024) || n > maxBytes) {
         ++rejected; return {QueueStatus::TooLarge, {}};
     }
+    if (send.kind == Kind::Position) { q->clear(); *bytes = 0; }
     if (q->size() >= maxCount || *bytes + n > maxBytes ||
         ((send.kind == Kind::Response || send.kind == Kind::CriticalResponse) &&
          responseBytes + criticalBytes + n > 16*1024*1024)) {
@@ -416,8 +475,8 @@ bool Retarget(std::string url, bool connect) {
 }
 Stats Snapshot() {
     std::lock_guard<std::mutex> g(mu);
-    return {connected, epoch, controls.size()+criticalResponses.size()+responses.size()+events.size(),
-            controlBytes+criticalBytes+responseBytes+eventBytes, transientBytes.load(),
+    return {connected, epoch, controls.size()+criticalResponses.size()+responses.size()+positions.size()+events.size(),
+            controlBytes+criticalBytes+responseBytes+positionBytes+eventBytes, transientBytes.load(),
             rejected, prunedEvents, lastError};
 }
 } // namespace NativeTransport

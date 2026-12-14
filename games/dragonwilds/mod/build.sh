@@ -53,7 +53,14 @@ for f in src/*.cpp; do
   "$CXX" "${CXXFLAGS[@]}" -c "$f" -o "build/$(basename "${f%.cpp}").o"
 done
 echo "  LD  dist/libtakaro-dragonwilds.so"
-"$CXX" build/*.o "${LDFLAGS[@]}" -o dist/libtakaro-dragonwilds.so
+# main.o links last: the loader runs .init_array in link order, and main.cpp's constructor starts
+# the init thread. Linked earlier, that thread could use another file's globals (Sym's symbol
+# index, for one) before their constructors ran, and crash the server at start with SIGFPE.
+objs=()
+for o in build/*.o; do [ "$o" = build/main.o ] || objs+=("$o"); done
+objs+=(build/main.o)
+"$CXX" "${objs[@]}" "${LDFLAGS[@]}" -o dist/libtakaro-dragonwilds.so
+./tests/check-init-order.sh dist/libtakaro-dragonwilds.so
 strip --strip-unneeded dist/libtakaro-dragonwilds.so 2>/dev/null || true
 
 # Refuse to produce a .so that LD_PRELOAD cannot load: the dynamic loader fails the *whole
