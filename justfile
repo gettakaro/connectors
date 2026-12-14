@@ -58,7 +58,7 @@ build-release-valheim version out-dir='dist':
     ./games/valheim/scripts/build-release.sh {{version}} {{out-dir}}
 
 # Build the Team Fortress 2 connector release zip for one catalog target into <out-dir>
-build-release-tf2 version out-dir='dist' target='linux-27300933':
+build-release-tf2 version out-dir='dist' target='linux-27330483':
     ./games/tf2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Empyrion connector release zip for one catalog target into <out-dir>
@@ -100,6 +100,9 @@ build-release-arma3 version out-dir='dist' target='linux-25600558':
 # Package the StarRupture release zip
 build-release-starrupture version out-dir='dist' target='windows-27247824':
     ./games/starrupture/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+# Build the Space Engineers connector release zip for one catalog target into <out-dir>
+build-release-space-engineers version out-dir='dist' target='windows-26815074':
+    ./games/space-engineers/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # === Terraria Plugin ===
 

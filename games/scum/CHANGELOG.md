@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/gettakaro/connectors/compare/scum-v0.5.2...scum-v0.6.0) (2026-12-14)
+
+
+### Features
+
+* **scum:** push current player positions ([#946](https://github.com/gettakaro/connectors/issues/946)) ([6eef39b](https://github.com/gettakaro/connectors/commit/6eef39bfcc25eebd25a0dc772b968304dcb1472c))
+* **scum:** support Steam build 27055135 ([#1206](https://github.com/gettakaro/connectors/issues/1206)) ([d5b70a3](https://github.com/gettakaro/connectors/commit/d5b70a3b7e6a542a7171f8afdc8942e1dabd5497))
+
 ## [0.5.2](https://github.com/gettakaro/connectors/compare/scum-v0.5.1...scum-v0.5.2) (2026-12-06)
 
 

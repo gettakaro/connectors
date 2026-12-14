@@ -200,6 +200,7 @@ CONNECTOR_WORKFLOWS = (
     "palworld",
     "rust",
     "scum",
+    "space-engineers",
     "starrupture",
     "terraria",
     "tf2",

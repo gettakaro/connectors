@@ -1,0 +1,176 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-26815074",
+  "game": "space-engineers",
+  "platform": "windows",
+  "revision": "26815074",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-10",
+    "evidence": [
+      "games/space-engineers/capabilities.json (status and game API per action and event, checked by the contract tests)",
+      "games/space-engineers/scripts/test.sh (contract tests with a fake Takaro and a fake game)"
+    ],
+    "notes": "Space Engineers dedicated server, game version 1.211.019, Steam build 26815074 on the public branch, tested on Linux under Wine. The connector is a server plugin (Takaro.SpaceEngineers.dll, a VRage.Plugins.IPlugin) loaded by the stock dedicated server from the <Plugins> list in SpaceEngineers-Dedicated.cfg; the plugin holds the Takaro WebSocket itself. It compiles against the server's own Sandbox.Common.dll, Sandbox.Game.dll, SpaceEngineers.Game.dll, SpaceEngineers.ObjectBuilders.dll, VRage.dll, VRage.Game.dll, VRage.Library.dll, VRage.Math.dll, VRage.Network.dll, VRage.Input.dll, Newtonsoft.Json.dll, netstandard.dll and ProtoBuf.Net.Core.dll, fetched from the pinned depot manifest and checked by sha256. The plugin is plain .NET Framework 4.8 with no native code."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 298740,
+      "branch": "public",
+      "buildid": 26815074,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136,
+          "files": 8
+        },
+        "298741": {
+          "manifest": "5036187832897832030",
+          "size": 8654159637,
+          "files": 31470
+        }
+      },
+      "files": {
+        "DedicatedServer64/Newtonsoft.Json.dll": {
+          "sha256": "f0c07af0e84d4dd4da4bd7823ba4535bc0481b3bf623ed40b659b68147a6bb75",
+          "size": 721320
+        },
+        "DedicatedServer64/ProtoBuf.Net.Core.dll": {
+          "sha256": "feaabe31d3ef5fb01b83e4c39dfecea0aab168f611406844952cf98666c81563",
+          "size": 114688
+        },
+        "DedicatedServer64/Sandbox.Common.dll": {
+          "sha256": "0195389a150be466d1a7f87b14090fee5eb3629cc7514c63183d099f81ed0389",
+          "size": 110592
+        },
+        "DedicatedServer64/Sandbox.Game.dll": {
+          "sha256": "bb2966fcd557ffefa9ab061b8971dbd8129e3244aa29c1feda0f750d9d41d6f2",
+          "size": 11003904
+        },
+        "DedicatedServer64/SpaceEngineers.Game.dll": {
+          "sha256": "18c60ddc6db1aecf4ac3faa1c78a92aa951654abda725a8f44dfaedaf6ff7a43",
+          "size": 2984448
+        },
+        "DedicatedServer64/SpaceEngineers.ObjectBuilders.dll": {
+          "sha256": "6ea315c736571da0101432e88fb8f85eef306eae87b455153f24f6229efa9113",
+          "size": 4594176
+        },
+        "DedicatedServer64/SpaceEngineersDedicated.exe": {
+          "sha256": "70084b7303b194614887997b8bd5e6413afb27fffb460759033dfd20cb0aa729",
+          "size": 59904
+        },
+        "DedicatedServer64/VRage.Game.dll": {
+          "sha256": "1a05e5bb47ea3dd19830d6a7fda1fb880c7b3e471df6163d7dab4e5472222456",
+          "size": 4421120
+        },
+        "DedicatedServer64/VRage.Input.dll": {
+          "sha256": "4da17ea1445a7d3ca628d9510da32c050b49064d009878f1053d4a9538fb7ccf",
+          "size": 130560
+        },
+        "DedicatedServer64/VRage.Library.dll": {
+          "sha256": "74d11162d88b53f4ed7d8a001edf69f48ac79c8ce4d209c382e63828649ec37c",
+          "size": 552960
+        },
+        "DedicatedServer64/VRage.Math.dll": {
+          "sha256": "d5bb21cf1a2df85f1c3ea1c628e13c2d19c5bf7bdeb84ecf78bf0995e30c9282",
+          "size": 583680
+        },
+        "DedicatedServer64/VRage.Network.dll": {
+          "sha256": "c99b3d263d4e0e9eec9b582e3ce99089b3915805086b6c879880e5a4d813c39b",
+          "size": 10752
+        },
+        "DedicatedServer64/VRage.dll": {
+          "sha256": "b92cb88c4bbac80bbc217e7676d409d32fd2498e0ef1fd2542e6d2d7a697fbe9",
+          "size": 637952
+        },
+        "DedicatedServer64/netstandard.dll": {
+          "sha256": "774384e684b4f5d0d6d77668bb615578e682df17de501948c3f53d55220a0d25",
+          "size": 98048
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mono",
+      "tag": "6.12.0.182",
+      "digest": "sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/space-engineers/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "mono",
+      "tag": "6.12.0.182",
+      "digest": "sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5"
+    },
+    "references": [
+      "DedicatedServer64/Sandbox.Common.dll",
+      "DedicatedServer64/Sandbox.Game.dll",
+      "DedicatedServer64/SpaceEngineers.Game.dll",
+      "DedicatedServer64/SpaceEngineers.ObjectBuilders.dll",
+      "DedicatedServer64/VRage.dll",
+      "DedicatedServer64/VRage.Game.dll",
+      "DedicatedServer64/VRage.Library.dll",
+      "DedicatedServer64/VRage.Math.dll",
+      "DedicatedServer64/VRage.Network.dll",
+      "DedicatedServer64/VRage.Input.dll",
+      "DedicatedServer64/Newtonsoft.Json.dll",
+      "DedicatedServer64/netstandard.dll",
+      "DedicatedServer64/ProtoBuf.Net.Core.dll"
+    ],
+    "deps": {
+      "mscorlib.dll": {
+        "coordinate": "image-file:6.12.0.182:/usr/lib/mono/4.8-api/mscorlib.dll",
+        "sha256": "736e8a3068b2c5e21e31ed2d7fcd81a11958e885798cfdacb33b20662ce29b50",
+        "resolvedCoordinate": "docker.io/library/mono@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5#/usr/lib/mono/4.8-api/mscorlib.dll"
+      },
+      "System.dll": {
+        "coordinate": "image-file:6.12.0.182:/usr/lib/mono/4.8-api/System.dll",
+        "sha256": "6906a72d0c320697cac46820740fd67976e0b270378a772ea42968c463a2b8e5",
+        "resolvedCoordinate": "docker.io/library/mono@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5#/usr/lib/mono/4.8-api/System.dll"
+      },
+      "System.Core.dll": {
+        "coordinate": "image-file:6.12.0.182:/usr/lib/mono/4.8-api/System.Core.dll",
+        "sha256": "b06c0c07ffd912013cc35987d05ce9e6415cc04882b4b9b5c8ebf8a65fbea556",
+        "resolvedCoordinate": "docker.io/library/mono@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5#/usr/lib/mono/4.8-api/System.Core.dll"
+      },
+      "System.Xml.dll": {
+        "coordinate": "image-file:6.12.0.182:/usr/lib/mono/4.8-api/System.Xml.dll",
+        "sha256": "6c9bc7cb5aaeccdb77d51f5da6f9d3a95b1fe917efe2502b8ada7ee4cbf20dae",
+        "resolvedCoordinate": "docker.io/library/mono@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5#/usr/lib/mono/4.8-api/System.Xml.dll"
+      },
+      "facade-netstandard.dll": {
+        "coordinate": "image-file:6.12.0.182:/usr/lib/mono/4.5/Facades/netstandard.dll",
+        "sha256": "c184b0af39a91c7048a504bf41daf7693498be4cc96489e4a9ecda2fa9183fb8",
+        "resolvedCoordinate": "docker.io/library/mono@sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5#/usr/lib/mono/4.5/Facades/netstandard.dll"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-space-engineers-windows-26815074-{version}.zip",
+      "installDir": "Plugins"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "Plugins/Takaro/TakaroConfig.txt"
+  ],
+  "notes": "The release pipeline does not boot the Space Engineers server in a container: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. Takaro.SpaceEngineers.dll is compiled with the Mono C# compiler (csc -langversion:7.3 -deterministic) from the pinned mono image against the .NET Framework 4.8 reference assemblies of that image (mscorlib.dll, System.dll, System.Core.dll, System.Xml.dll) and the thirteen pinned server assemblies (all from depot 298741), each checked by sha256; the contract tests also use the image's netstandard facade. Depot 1004 is Valve's redistributable depot (steamclient), pinned because the tested install carried it. The operator's state (TakaroConfig.txt, players.json, bans.json and Logs/) lives in the Takaro folder of the server's data folder, outside the install; installDir Plugins is where takaro-maint deploy unpacks the zip, and the operator lists Plugins/Takaro/Takaro.SpaceEngineers.dll under <Plugins> in SpaceEngineers-Dedicated.cfg."
+}

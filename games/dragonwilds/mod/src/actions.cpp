@@ -1279,6 +1279,49 @@ Actions::Result Actions::PlayerLocation(const std::string& gameId) {
     });
 }
 
+Actions::Result Actions::PlayerPositions() {
+    struct Row { std::string gameId; double loc[3]; };
+    // The game thread only reads ids and pawn locations; names, linked accounts and the JSON
+    // are not needed for a position batch and stay off it.
+    auto rows = std::make_shared<std::vector<Row>>();
+    Actions::Result r = OnGameThread("player positions snapshot", [rows]() -> JobOut {
+        void* gs = GameStateOf(FindWorld());
+        if (!gs) return {200, "[]"};
+        int32_t arrOff = Off(gs, "PlayerArray");
+        if (arrOff < 0 || !MemReadable((const char*)gs + arrOff, 16)) return {200, "[]"};
+        TArray<void*> arr;
+        memcpy(&arr, (const char*)gs + arrOff, sizeof arr);
+        if (!arr.Data || arr.Num <= 0 || arr.Num > 256 || !MemReadable(arr.Data, (size_t)arr.Num * 8))
+            return {200, "[]"};
+        rows->reserve((size_t)arr.Num);
+        for (int32_t i = 0; i < arr.Num; i++) {
+            void* ps = arr.Data[i];
+            if (!ps || !MemReadable(ps, 0x40)) continue;
+            void* pawn = ReadPtrAt(ps, Off(ps, "PawnPrivate"));
+            if (!pawn) continue;
+            Row row;
+            double rot[3] = {0, 0, 0};
+            if (!PawnLocation(pawn, row.loc, rot)) continue;
+            row.gameId = PlayerStateGameId(ps);
+            if (row.gameId.empty()) continue;
+            rows->push_back(std::move(row));
+        }
+        return {200, "[]"};
+    });
+    if (r.status != 200) return r;
+    std::string out = "[";
+    std::set<std::string> seen;
+    for (const auto& row : *rows) {
+        if (!std::isfinite(row.loc[0]) || !std::isfinite(row.loc[1]) || !std::isfinite(row.loc[2])) continue;
+        if (!seen.insert(row.gameId).second) continue;
+        if (out.size() > 1) out += ',';
+        out += "{\"gameId\":" + JsonStr(row.gameId) + ",\"position\":{\"x\":" +
+               JsonNum(row.loc[0]) + ",\"y\":" + JsonNum(row.loc[1]) + ",\"z\":" +
+               JsonNum(row.loc[2]) + ",\"dimension\":\"overworld\"}}";
+    }
+    return {200, out + "]"};
+}
+
 Actions::Result Actions::PlayerInventory(const std::string& gameId) {
     return OnGameThread("GET /players/{id}/inventory", [gameId]() -> JobOut {
         PlayerInfo p;

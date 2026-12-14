@@ -26,7 +26,7 @@
             "branch": "public"
           }
         },
-        "knownBranches": [],
+        "knownBranches": ["dev", "x86-64", "prerelease", "network-test"],
         "readinessNote": "One Steam build id covers both platforms (shared content depot 4021, Linux depot 4023, Windows depot 4022). The connector is a server Lua addon that uses the game's documented Lua hooks, plus the GWSockets and enginespew binary modules, so a new build usually keeps working; a new build can still change the module interface, and every build needs a live retest before it is declared."
       }
     }
