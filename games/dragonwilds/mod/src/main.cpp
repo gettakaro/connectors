@@ -158,6 +158,8 @@ void* InitThread(void*) {
 
 }  // namespace
 
+// build.sh links main.o last, so this runs after every other file's static initializers and the
+// init thread never sees an unconstructed global (tests/check-init-order.sh enforces it).
 __attribute__((constructor)) static void TakaroPluginInit() {
     // Only attach to the dedicated server binary; steamcmd and helper processes must be untouched.
     const std::string& exe = ExePath();
