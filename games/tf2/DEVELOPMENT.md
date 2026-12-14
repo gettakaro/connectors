@@ -39,10 +39,10 @@ The zip mirrors the server's `tf/` folder (`addons/sourcemod/...` and `cfg/sourc
 ## Build
 
 ```bash
-games/tf2/scripts/build-release.sh 0.1.0 dist --target linux-27300933
-games/tf2/scripts/build-release.sh 0.1.0 dist --target windows-27300933
+games/tf2/scripts/build-release.sh 0.1.0 dist --target linux-27330483
+games/tf2/scripts/build-release.sh 0.1.0 dist --target windows-27330483
 # or through the maintenance tool, as CI does:
-maintenance/bin/takaro-maint build --game tf2 --target linux-27300933 --version 0.1.0 --out dist --toolchain container
+maintenance/bin/takaro-maint build --game tf2 --target linux-27330483 --version 0.1.0 --out dist --toolchain container
 ```
 
 Everything the build downloads is pinned in `catalog/tf2/targets/<platform>-<build>.json`: the
@@ -76,7 +76,7 @@ installed, and the `ws` npm package for the fake Takaro:
 ```bash
 npm install --prefix games/tf2/_data/harness ws@8
 TF2_SERVER_ROOT=/path/to/tf2-server \
-TF2_PACKAGE=games/tf2/_data/dist/<fp16>/takaro-tf2-linux-27300933-0.1.0.zip \
+TF2_PACKAGE=games/tf2/_data/dist/<fp16>/takaro-tf2-linux-27330483-0.1.0.zip \
   games/tf2/scripts/run-live-smoke.sh
 ```
 
