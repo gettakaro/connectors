@@ -8,7 +8,11 @@
   "support": {
     "status": "candidate",
     "since": "2026-12-14",
-    "evidence": [],
+    "evidence": [
+      "games/scum/README.md (What works, what doesn't)",
+      "games/scum/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)",
+      "e2e 2026-12-14 (gettakaro/connectors#1054, staging domain): CI release zip 0.5.2-dev.7650b7e of this target on a Windows server at build 27055135 (SCUMServer.exe sha256 matches the pin; LogInit Build ++scum+release-1.3.6-CL-182282, game version 1.3.6.4), the pinned UE4SS loads on the new executable, fresh registration with item (2865) and entity (65) catalogues synced without a manual trigger, real PC client 1.3.6.4.182282 through hosted Takaro - player-connected b8a3fb95-d06b-4a64-aff0-964e01a51edb (steamId and platformId on the wire, the tester's existing player), chat-message 03f78c85-8b7b-40e4-8ac5-9b884ef2aef1 (global), command-executed 9c8e3506-e346-444a-9601-eedc1c2ac43d and c9069410-7dbd-422c-aea6-4cd9c0da1ca1 (@settp and @tp), entity-killed e1b3629a-3199-49bf-910c-ba62fa54cb24 (Katana), player-death c4ffe766-c71f-4ef3-bd31-eac962225860, player-disconnected cc99befb-972b-4376-8222-90e2d99c8656 (kick) and 13d4d08c-2c18-482c-84de-0278d700f37a (logout), player-connected b3bf8f9e-1c63-47dc-a675-999a7e09de99 after a server restart; testReachability, getPlayers, player positions, sendMessage (global and whisper), executeConsoleCommand allowlist, giveItem, teleportPlayer, kick, ban (rejoin refused) and unban, shutdown and Discord both ways passed"
+    ],
     "notes": "Steam pin of the public branch head observed 2026-12-14: build 27055135, set live 2026-12-08."
   },
   "inputs": {
