@@ -17,8 +17,8 @@
       "source": "hytale-maven",
       "hashOrigin": "self-recorded",
       "path": "/release/com/hypixel/hytale/Server/0.7.7/Server-0.7.7.jar",
-      "sha256": "6f87420b524162d27dc7cd734e5575850e5dbf5eb94b659f17d6cac4df932d4d",
-      "size": 112456755,
+      "sha256": "2df4187154bb9a954bb3bd13bc500f955d3b786f5ca28fd82e2e0a48c61d9531",
+      "size": 112456758,
       "installPath": "HytaleServer.jar"
     }
   },
@@ -43,7 +43,7 @@
     "deps": {
       "hytale-server": {
         "coordinate": "com.hypixel.hytale:Server:0.7.7",
-        "sha256": "6f87420b524162d27dc7cd734e5575850e5dbf5eb94b659f17d6cac4df932d4d",
+        "sha256": "2df4187154bb9a954bb3bd13bc500f955d3b786f5ca28fd82e2e0a48c61d9531",
         "resolvedCoordinate": "https://maven.hytale.com/release/com/hypixel/hytale/Server/0.7.7/Server-0.7.7.jar"
       }
     }
