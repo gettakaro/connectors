@@ -97,6 +97,12 @@ jobs:
       space_engineers_released: ${{ steps.rp.outputs['games/space-engineers--release_created'] }}
       space_engineers_tag: ${{ steps.rp.outputs['games/space-engineers--tag_name'] }}
       space_engineers_version: ${{ steps.rp.outputs['games/space-engineers--version'] }}
+      bellwright_released: ${{ steps.rp.outputs['games/bellwright--release_created'] }}
+      bellwright_tag: ${{ steps.rp.outputs['games/bellwright--tag_name'] }}
+      bellwright_version: ${{ steps.rp.outputs['games/bellwright--version'] }}
+      soulmask_released: ${{ steps.rp.outputs['games/soulmask--release_created'] }}
+      soulmask_tag: ${{ steps.rp.outputs['games/soulmask--tag_name'] }}
+      soulmask_version: ${{ steps.rp.outputs['games/soulmask--version'] }}
     steps:
       # Author Release PRs as takaro-ci-bot[bot] instead of GITHUB_TOKEN. PRs/commits made
       # with GITHUB_TOKEN don't fire downstream events, so the required `conventional-title`
@@ -427,6 +433,28 @@ jobs:
     with:
       version: ${{ needs.release-please.outputs.space_engineers_version }}
       tag: ${{ needs.release-please.outputs.space_engineers_tag }}
+  release-bellwright:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.bellwright_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/bellwright.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.bellwright_version }}
+      tag: ${{ needs.release-please.outputs.bellwright_tag }}
+  release-soulmask:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.soulmask_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/soulmask.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.soulmask_version }}
+      tag: ${{ needs.release-please.outputs.soulmask_tag }}
 
   # takaro.io/connectors serves downloads from a committed snapshot of this repo's
   # releases, so the website only learns about a release when we tell it. This dispatch
@@ -462,6 +490,8 @@ jobs:
       - release-arma3
       - release-counter-strike2
       - release-space-engineers
+      - release-bellwright
+      - release-soulmask
     if: |
       always() && (
         (needs.release-ark.result == 'success' && needs.release-please.outputs.ark_released == 'true') ||
@@ -488,7 +518,9 @@ jobs:
         (needs.release-vrising.result == 'success' && needs.release-please.outputs.vrising_released == 'true') ||
         (needs.release-arma3.result == 'success' && needs.release-please.outputs.arma3_released == 'true') ||
         (needs.release-counter-strike2.result == 'success' && needs.release-please.outputs.counter_strike2_released == 'true') ||
-        (needs.release-space-engineers.result == 'success' && needs.release-please.outputs.space_engineers_released == 'true')
+        (needs.release-space-engineers.result == 'success' && needs.release-please.outputs.space_engineers_released == 'true') ||
+        (needs.release-bellwright.result == 'success' && needs.release-please.outputs.bellwright_released == 'true') ||
+        (needs.release-soulmask.result == 'success' && needs.release-please.outputs.soulmask_released == 'true')
       )
     runs-on: ubuntu-24.04
     steps:
@@ -531,7 +563,9 @@ jobs:
              || needs.release-please.outputs.vrising_tag
              || needs.release-please.outputs.arma3_tag
              || needs.release-please.outputs.counter_strike2_tag
-             || needs.release-please.outputs.space_engineers_tag }}
+             || needs.release-please.outputs.space_engineers_tag
+             || needs.release-please.outputs.bellwright_tag
+             || needs.release-please.outputs.soulmask_tag }}
         run: |
           gh api repos/gettakaro/static-sites/dispatches \
             -f event_type=connector-released \
