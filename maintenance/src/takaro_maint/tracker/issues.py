@@ -394,16 +394,18 @@ def retire_older_heads(
     *,
     publish: bool,
 ) -> list[int]:
-    """Close the open issues an observed Steam branch head has replaced.
+    """Close the open issues an observed branch head has replaced.
 
-    Steam serves one build per branch: once build N is the head, build N-1 can no longer be
-    downloaded, so its issue can never be turned into a target. Without this every build on a
-    busy branch leaves one more open issue behind. Only Steam revisions are compared: other
-    upstreams (Mojang, Hytale) keep every release downloadable, so an older release is still
-    a target someone may want. An issue that already reached a pull request or a release is
-    left to the lifecycle stage.
+    Only for a provider that declares ``single_head_per_branch``: its upstream serves one
+    build per branch, so once build N is the head, build N-1 can no longer be downloaded and
+    its issue can never be turned into a target. Without this every build on a busy branch
+    leaves one more open issue behind. Upstreams that keep older releases downloadable keep
+    their issues. An issue that already reached a pull request or a release is left to the
+    lifecycle stage.
     """
-    if observation.provider != "steam":
+    from ..providers import providers
+
+    if not getattr(providers().get(observation.provider), "single_head_per_branch", False):
         return []
     newer = _buildid(observation.rev)
     if newer is None:
@@ -429,7 +431,7 @@ def retire_older_heads(
         if publish:
             client.issue_comment(
                 issue_number,
-                f"Superseded by {reference}: Steam build {newer} is now the head of the "
+                f"Superseded by {reference}: build {newer} is now the head of the "
                 f"`{observation.branch}` branch, so build {older} can no longer be downloaded or targeted.",
             )
             client.issue_close(issue_number, "not_planned")

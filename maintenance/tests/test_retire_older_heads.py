@@ -1,4 +1,4 @@
-"""A newer Steam branch head closes the issues its older builds left open."""
+"""A newer branch head closes the issues its older builds left open."""
 
 from __future__ import annotations
 
@@ -75,8 +75,8 @@ def test_a_dry_run_writes_nothing() -> None:
         assert fake.writes == 0
 
 
-def test_only_steam_heads_retire_anything() -> None:
-    """Mojang and Hytale keep every release downloadable: an older release stays a target."""
+def test_only_single_head_providers_retire_anything() -> None:
+    """Mojang keeps every release downloadable: an older release stays a target."""
     with FakeGitHub() as fake:
         fake.issues = [_issue(1, "100", provider="mojang")]
         assert _retire(fake, _observation("200", provider="mojang"), "support", None) == []
