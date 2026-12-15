@@ -167,6 +167,25 @@ std::optional<std::chrono::system_clock::time_point> ParseTakaroUtcTimestamp(con
         std::chrono::milliseconds{millisValue};
 }
 
+std::optional<std::string> NormalizeTakaroUtcTimestamp(const std::string& value)
+{
+    if (value.size() < 20 || value.back() != 'Z') return std::nullopt;
+    const auto seconds = value.substr(0, 19);
+    std::string fraction;
+    if (value.size() > 20)
+    {
+        if (value[19] != '.') return std::nullopt;
+        fraction = value.substr(20, value.size() - 21);
+        if (fraction.empty() || fraction.size() > 9) return std::nullopt;
+        for (const char digit : fraction)
+            if (!std::isdigit(static_cast<unsigned char>(digit))) return std::nullopt;
+    }
+    fraction.resize(3, '0');
+    auto normalized = seconds + "." + fraction.substr(0, 3) + "Z";
+    if (!ParseTakaroUtcTimestamp(normalized)) return std::nullopt;
+    return normalized;
+}
+
 TakaroBanRegistry::TakaroBanRegistry(std::filesystem::path path, NowFunction now)
     : path_(std::move(path)), now_(std::move(now)) {}
 
@@ -255,8 +274,15 @@ TakaroModerationResult TakaroBanRegistry::Persist(const std::map<std::string, Ta
     return {true, {}};
 }
 
-TakaroModerationResult TakaroBanRegistry::Upsert(const TakaroBanDto& ban)
+TakaroModerationResult TakaroBanRegistry::Upsert(const TakaroBanDto& requested)
 {
+    auto ban = requested;
+    if (ban.expiresAt)
+    {
+        const auto normalized = NormalizeTakaroUtcTimestamp(*ban.expiresAt);
+        if (!normalized) return {false, "ban expiry must be an ISO-8601 UTC timestamp"};
+        ban.expiresAt = *normalized;
+    }
     if (!Healthy()) return {false, error_.empty() ? "ban registry is not initialized" : error_};
     if (Trim(ban.player.gameId).empty() || Trim(ban.player.name).empty())
         return {false, "ban player requires stable gameId and name"};
@@ -265,7 +291,7 @@ TakaroModerationResult TakaroBanRegistry::Upsert(const TakaroBanDto& ban)
     if (ban.expiresAt)
     {
         const auto expiry = ParseTakaroUtcTimestamp(*ban.expiresAt);
-        if (!expiry) return {false, "ban expiry must be normalized ISO-8601 UTC"};
+        if (!expiry) return {false, "ban expiry must be an ISO-8601 UTC timestamp"};
         if (*expiry <= now_()) return {false, "ban expiry must be in the future"};
     }
     auto replacement = bans_;
