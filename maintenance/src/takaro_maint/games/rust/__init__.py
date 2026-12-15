@@ -179,10 +179,8 @@ def _carbon_is_stale(dest: Path, target: Any) -> bool:
     if not rows:
         return True
     recorded = {str(row.get("path")) for row in ledger.data.get("inputs", [])}
-    for spec in target.record["inputs"].values():
-        install_path = str(spec.get("installPath") or "")
-        if spec.get("kind") == "http-file" and install_path.startswith(CARBON_HOOKS_DIR) and install_path not in recorded:
-            return True
+    if any(_is_hook_overlay(spec) and spec["installPath"] not in recorded for spec in target.record["inputs"].values()):
+        return True
     return bool(check_ledger(dest, target.record, target.fingerprint))
 
 
@@ -259,15 +257,17 @@ def _install_carbon(staging: Path, spec: dict[str, Any], source: dict[str, Any],
         config.write_text(json.dumps(CARBON_CONFIG_SEED, indent=2) + "\n", encoding="utf-8")
 
 
+def _is_hook_overlay(spec: dict[str, Any]) -> bool:
+    return spec.get("kind") == "http-file" and str(spec.get("installPath") or "").startswith(CARBON_HOOKS_DIR)
+
+
 def _hook_overlays(resolved: dict[str, Any]) -> list[tuple[str, dict[str, Any], str]]:
     """The pinned hook assemblies that replace the Carbon archive's, in a stable order."""
-    overlays = []
-    for name, spec in sorted(resolved["inputs"].items()):
-        install_path = str(spec.get("installPath") or "")
-        if spec.get("kind") != "http-file" or not install_path.startswith(CARBON_HOOKS_DIR):
-            continue
-        overlays.append((name, dict(spec), str(resolved["resolvedUrls"][name])))
-    return overlays
+    return [
+        (name, dict(spec), str(resolved["resolvedUrls"][name]))
+        for name, spec in sorted(resolved["inputs"].items())
+        if _is_hook_overlay(spec)
+    ]
 
 
 def _install_hook_overlays(staging: Path, overlays: list[tuple[str, dict[str, Any], str]], cache: Path) -> None:
