@@ -121,6 +121,7 @@
   "preserve": [
     "left4dead2/cfg/sourcemod/takaro_l4d2.cfg",
     "left4dead2/addons/sourcemod/data/takaro_l4d2_bans.txt",
+    "left4dead2/addons/sourcemod/data/takaro_l4d2_sessions.txt",
     "left4dead2/cfg/banned_user.cfg"
   ],
   "notes": "The plugin compiles once (SourceMod 1.13 spcomp64 inside the pinned Debian image, against the Linux extension includes), so the same .smx ships in both platform zips, which differ only in the extension binaries. A hosted runner cannot hold the Left 4 Dead 2 server, so release verification is contract level."

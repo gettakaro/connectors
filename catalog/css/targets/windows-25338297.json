@@ -127,6 +127,7 @@
   "preserve": [
     "cstrike/cfg/sourcemod/takaro_css.cfg",
     "cstrike/addons/sourcemod/data/takaro_css_bans.txt",
+    "cstrike/addons/sourcemod/data/takaro_css_sessions.txt",
     "cstrike/cfg/banned_user.cfg"
   ],
   "notes": "The plugin compiles once (SourceMod 1.13 spcomp64 inside the pinned Debian image, against the Linux extension includes), so the same .smx ships in both platform zips, which differ only in the extension binaries; this target also pins the Linux extension zips for those includes. A hosted runner cannot hold the Counter-Strike: Source server, so release verification is contract level."

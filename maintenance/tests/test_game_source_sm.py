@@ -86,6 +86,7 @@ def test_the_targets_claim_contract_and_keep_operator_state(game: str, target: s
     ]
     assert f"{folder}/cfg/sourcemod/takaro_{game}.cfg" in document["preserve"]
     assert f"{folder}/addons/sourcemod/data/takaro_{game}_bans.txt" in document["preserve"]
+    assert f"{folder}/addons/sourcemod/data/takaro_{game}_sessions.txt" in document["preserve"]
     text = (REPO_ROOT / ".github" / "workflows" / f"{game}.yml").read_text(encoding="utf-8")
     assert "runtime: false" in text
     assert f"scripts/release-params.sh {game}" in text
@@ -137,6 +138,7 @@ def _release_entries(game: str) -> dict[str, bytes]:
         f"{SM}/scripting/takaro_{game}.sp": b"src",
         f"{SM}/scripting/takaro_source_core.inc": b"core",
         f"{SM}/takaro-target.json": json.dumps({"connectorVersion": VERSION}).encode(),
+        f"{SM}/data/takaro_{game}_icon.png": b"png",
         f"cfg/sourcemod/takaro_{game}.cfg": f'takaro_{game}_registration_token ""\n'.encode(),
     }
 
@@ -185,6 +187,7 @@ def test_a_first_deploy_writes_the_config_template(tmp_path: Path, game: str) ->
         ({"addons/sourcemod/configs/admins_simple.ini": b'"STEAM_0:1:1" "99:z"'}, None),
         ({f"{SM}/plugins/other.smx": b"x"}, None),
         ({"BANS": b"76561198000000000"}, None),
+        ({"SESSIONS": b"76561198000000000\tname"}, None),
         ({}, "PLUGIN"),
     ],
 )
@@ -193,7 +196,8 @@ def test_deploy_refuses_a_zip_that_escapes_carries_state_or_is_incomplete(
 ) -> None:
     entries = _release_entries(game)
     for name, data in extra.items():
-        entries[f"{SM}/data/takaro_{game}_bans.txt" if name == "BANS" else name] = data
+        state = {"BANS": f"{SM}/data/takaro_{game}_bans.txt", "SESSIONS": f"{SM}/data/takaro_{game}_sessions.txt"}
+        entries[state.get(name, name)] = data
     if missing:
         del entries[f"{SM}/plugins/takaro_{game}.smx"]
     component = _component(game)

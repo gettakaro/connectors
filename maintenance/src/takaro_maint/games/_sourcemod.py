@@ -57,11 +57,16 @@ class SourceModAdapter(BaseAdapter):
             "addons/sourcemod/scripting/takaro_",
             "addons/sourcemod/licenses/",
             "addons/sourcemod/takaro-target.json",
+            f"addons/sourcemod/data/{self.plugin}_icon.png",
             f"cfg/sourcemod/{self.plugin}.cfg",
         )
-        #: Operator state: the config holding the registration token and the connector's ban ledger.
+        #: Operator state: the config holding the registration token, the connector's ban ledger and its
+        #: open-session file.
         self.operator_config = f"cfg/sourcemod/{self.plugin}.cfg"
-        self.state_files = (f"addons/sourcemod/data/{self.plugin}_bans.txt",)
+        self.state_files = (
+            f"addons/sourcemod/data/{self.plugin}_bans.txt",
+            f"addons/sourcemod/data/{self.plugin}_sessions.txt",
+        )
         self._version = re.compile(version_pattern)
 
     # -- description ----------------------------------------------------------
@@ -199,7 +204,8 @@ class SourceModAdapter(BaseAdapter):
                     continue
                 if not relative.startswith(self.allowed_prefixes):
                     raise ConflictError(
-                        f"{artifact.name} holds '{name}', which a {self.game_name} release never ships; nothing was extracted"
+                        f"{artifact.name} holds '{name}', which a {self.game_name} release never ships; "
+                        "nothing was extracted"
                     )
                 if relative in self.state_files:
                     raise ConflictError(f"{artifact.name} carries connector state '{name}'; nothing was extracted")
@@ -227,4 +233,3 @@ class SourceModAdapter(BaseAdapter):
             version = None
         if version:
             output.info(f"unpacked {self.plugin} {version} into {component['installDir']}/")
-
