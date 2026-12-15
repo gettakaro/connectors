@@ -46,6 +46,7 @@ TARGETED_BASELINE = (
     "palworld",
     "rust",
     "scum",
+    "space-engineers",
     "starrupture",
     "terraria",
     "tf2",
@@ -585,17 +586,23 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # i386 libraries like TF2's. Steam ships the V Rising server for Windows only, so its rig is a local Wine
     # server. The Arma 3 server depots need a Steam account that owns the game, which no unattended rig
     # has. CS2's Linux server runs from a local SteamCMD install with Metamod and CounterStrikeSharp,
-    # which no catalog input pins as a rig image yet. Keep those gaps visible
+    # which no catalog input pins as a rig image yet. Steam ships the Space Engineers dedicated server for
+    # Windows only and the connector has no dev-servers rig yet; a local Wine server covers live tests
+    # meanwhile. The Bellwright connector is a UE4SS mod for the Windows server only (Steam ships no Linux
+    # server), so its rig is a Windows server too, and the same holds for Soulmask. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
         "arma3",
+        "bellwright",
         "counter-strike2",
         "enshrouded",
         "gmod",
         "hytale",
         "palworld",
         "scum",
+        "soulmask",
+        "space-engineers",
         "starrupture",
         "tf2",
         "unturned",
