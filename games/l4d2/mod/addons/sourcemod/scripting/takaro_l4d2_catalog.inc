@@ -1,6 +1,5 @@
 // Left 4 Dead 2 catalogue: the items giveItem accepts (codes are the game's own `give` names) and the
-// entities entity-killed reports, each with the name players see. Kept free of JSON and game state so
-// games/l4d2/tests/takaro_l4d2_catalog_test.sp can test it directly.
+// entities entity-killed reports, each with the name players see.
 
 #if defined _takaro_l4d2_catalog_included
   #endinput
@@ -118,16 +117,36 @@ stock bool L4d2ZombieClassName(int zombieClass, char[] name, int maxlen)
 }
 
 // Common infected model (models/infected/common_male_ceda.mdl ...) -> display name.
-stock void L4d2CommonInfectedName(const char[] model, char[] name, int maxlen)
+// infected_death "gender" -> display name. The engine's gender values 11-17 are the uncommon
+// infected (Gender enum in the L4D2 SDK headers); every other value is a common infected.
+stock void L4d2InfectedGenderName(int gender, char[] name, int maxlen)
 {
-  static const char markers[][] = { "_ceda", "_clown", "_mud", "_riot", "_roadcrew", "_jimmy", "fallen_survivor" };
-  for (int i = 0; i < sizeof(markers); i++) {
-    if (StrContains(model, markers[i], false) != -1) {
-      strcopy(name, maxlen, g_L4d2EntityNames[9 + i]);
+  // Index into g_L4d2EntityNames: 9 ceda, 10 clown, 11 mud, 12 riot, 13 roadcrew, 14 jimmy, 15 fallen_survivor.
+  static const int genders[] = { 11, 12, 13, 14, 15, 16, 17 };
+  static const int entries[] = { 9, 11, 13, 15, 12, 10, 14 };
+  for (int i = 0; i < sizeof(genders); i++) {
+    if (gender == genders[i]) {
+      strcopy(name, maxlen, g_L4d2EntityNames[entries[i]]);
       return;
     }
   }
   strcopy(name, maxlen, g_L4d2EntityNames[8]);
+}
+
+// infected_death "weapon_id" for kills by a thrown or carried explosive, where the held weapon
+// is no longer the cause: WeaponID values from the L4D2 SDK headers -> catalog code.
+stock bool L4d2ThrownWeaponCode(int weaponId, char[] code, int maxlen)
+{
+  switch (weaponId) {
+    case 13: strcopy(code, maxlen, "molotov");
+    case 14: strcopy(code, maxlen, "pipe_bomb");
+    case 16: strcopy(code, maxlen, "gascan");
+    case 17: strcopy(code, maxlen, "propanetank");
+    case 18: strcopy(code, maxlen, "oxygentank");
+    case 21: strcopy(code, maxlen, "grenade_launcher");
+    default: return false;
+  }
+  return true;
 }
 
 // The player_death "weapon" string for kills without a held weapon -> display name.

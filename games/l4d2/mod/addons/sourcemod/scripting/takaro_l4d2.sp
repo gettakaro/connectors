@@ -34,7 +34,7 @@ void Adapter_OnMapStart()
 {
 }
 
-// Common and uncommon infected: infected_death { attacker (userid), infected_id (entity) }.
+// Common and uncommon infected: infected_death { attacker (userid), gender (uncommon type), weapon_id, headshot, blast, minigun }.
 void Event_InfectedDeath(Event event, const char[] name, bool dontBroadcast)
 {
   int attacker = GetClientOfUserId(event.GetInt("attacker"));
@@ -43,26 +43,22 @@ void Event_InfectedDeath(Event event, const char[] name, bool dontBroadcast)
   }
 
   char entity[64];
-  int infected = event.GetInt("infected_id");
-  char model[PLATFORM_MAX_PATH];
-  if (infected > MaxClients && IsValidEntity(infected)) {
-    GetEntPropString(infected, Prop_Data, "m_ModelName", model, sizeof(model));
-  }
-  L4d2CommonInfectedName(model, entity, sizeof(entity));
+  L4d2InfectedGenderName(event.GetInt("gender"), entity, sizeof(entity));
 
   char weaponCode[64];
+  if (!L4d2ThrownWeaponCode(event.GetInt("weapon_id"), weaponCode, sizeof(weaponCode))) {
+    ActiveWeaponCode(attacker, weaponCode, sizeof(weaponCode));
+  }
   char weapon[64];
-  ActiveWeaponCode(attacker, weaponCode, sizeof(weaponCode));
-  if (event.GetBool("blast")) {
-    strcopy(weapon, sizeof(weapon), "Explosion");
-  } else if (event.GetBool("minigun")) {
+  if (event.GetBool("minigun")) {
+    strcopy(weaponCode, sizeof(weaponCode), "prop_minigun");
     strcopy(weapon, sizeof(weapon), "Mounted Machine Gun");
   } else if (!L4d2ItemName(weaponCode, weapon, sizeof(weapon))) {
     strcopy(weapon, sizeof(weapon), "Unknown weapon");
   }
 
-  char detail[32];
-  Format(detail, sizeof(detail), "entity %d%s", infected, event.GetBool("headshot") ? ", headshot" : "");
+  char detail[48];
+  Format(detail, sizeof(detail), "%s%s", event.GetBool("headshot") ? "headshot" : "body shot", event.GetBool("blast") ? ", explosive" : "");
   EmitEntityKilled(attacker, entity, weapon, weaponCode, detail);
 }
 

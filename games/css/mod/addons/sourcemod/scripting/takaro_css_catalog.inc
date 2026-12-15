@@ -1,7 +1,6 @@
 // Counter-Strike: Source catalogue: the items giveItem accepts (codes are the classnames without the
 // weapon_/item_ prefix, plus "money") and the entities entity-killed reports, each with the name
-// players see. Kept free of JSON and game state so games/css/tests/takaro_css_catalog_test.sp can test
-// it directly.
+// players see.
 
 #if defined _takaro_css_catalog_included
   #endinput

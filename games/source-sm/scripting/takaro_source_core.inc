@@ -37,6 +37,8 @@
 #define TAKARO_PLUGIN_NAME "takaro_" ... TAKARO_GAME_ID
 #define TAKARO_CVAR(%1) TAKARO_PLUGIN_NAME ... "_" ... %1
 #define TAKARO_BANS_FILE "data/" ... TAKARO_PLUGIN_NAME ... "_bans.txt"
+// Players online right now, so the next start can close sessions a crash or hard kill left open.
+#define TAKARO_SESSIONS_FILE "data/" ... TAKARO_PLUGIN_NAME ... "_sessions.txt"
 
 ConVar g_CvarWsUrl;
 ConVar g_CvarServerName;
@@ -51,6 +53,7 @@ ConVar g_CvarShutdownEnabled;
 ConVar g_CvarProtocol;
 ConVar g_CvarServerChatName;
 ConVar g_CvarKeepAwake;
+ConVar g_CvarDebug;
 
 // A say waiting for the game to deliver it (see ConfirmsPlayerChat); saidAt < 0 means none.
 char g_PendingChatText[MAXPLAYERS + 1][512];
@@ -65,6 +68,8 @@ StringMap g_TakaroBans = null;
 StringMap g_TakaroBanAuthIds = null;
 StringMap g_TakaroBanReasons = null;
 StringMap g_TakaroBanExpiresAt = null;
+// gameId -> name of every human whose player-connected Takaro has and whose player-disconnected it has not.
+StringMap g_OpenSessions = null;
 StringMap g_TakaroBanNames = null;
 StringMap g_LastSeenNames = null; // SteamID64 -> last in-game name, for bans of offline players
 bool g_Connected = false;
@@ -120,6 +125,7 @@ public void OnPluginStart()
   g_CvarServerChatName = CreateConVar(TAKARO_CVAR("server_chat_name"), "", "Sender name for Takaro messages when Takaro sends none. Empty keeps [Takaro].");
 
   g_CvarKeepAwake = CreateConVar(TAKARO_CVAR("keep_awake"), "1", "Keep the server from hibernating while empty (sv_hibernate_when_empty 0). A hibernating server runs no plugin timers, so the Takaro connection would stall until a player joins.", _, true, 0.0, true, 1.0);
+  g_CvarDebug = CreateConVar(TAKARO_CVAR("debug"), "0", "Log every Takaro request action and the response it got, for troubleshooting.", _, true, 0.0, true, 1.0);
 
   AutoExecConfig(true, TAKARO_PLUGIN_NAME);
   g_CvarWsUrl.AddChangeHook(OnWsUrlChanged);
@@ -140,11 +146,15 @@ public void OnPluginStart()
   g_TakaroBanExpiresAt = new StringMap();
   g_TakaroBanNames = new StringMap();
   g_LastSeenNames = new StringMap();
+  g_OpenSessions = new StringMap();
 
   AddCommandListener(Command_Say, "say");
   AddCommandListener(Command_TeamSay, "say_team");
   HookUserMessage(GetUserMessageId("SayText2"), UserMsg_SayText2);
   HookEvent("player_death", Event_PlayerDeath, EventHookMode_Post);
+  // A map change runs OnClientDisconnect for every client although nobody left; the game's own
+  // player_disconnect event only fires when a player really leaves (quit, kick, ban, timeout).
+  HookEvent("player_disconnect", Event_PlayerDisconnect, EventHookMode_Pre);
   Adapter_OnPluginStart();
 
   RegServerCmd(TAKARO_PLUGIN_NAME ... "_reconnect", Command_Reconnect);
@@ -153,8 +163,10 @@ public void OnPluginStart()
   CreateTimer(1.0, Timer_CheckEventAck, _, TIMER_REPEAT);
   CreateTimer(0.25, Timer_PlayerPositions, _, TIMER_REPEAT);
   CreateTimer(0.1, Timer_Connection, _, TIMER_REPEAT);
+  CreateTimer(1.0, Timer_ExpireBans, _, TIMER_REPEAT);
 
   EmitLogEvent("info", TAKARO_GAME_NAME ... " Takaro connector loaded");
+  CloseStaleSessions();
 }
 
 public void OnConfigsExecuted()
@@ -201,6 +213,7 @@ public void OnPluginEnd()
   delete g_TakaroBanExpiresAt;
   delete g_TakaroBanNames;
   delete g_LastSeenNames;
+  delete g_OpenSessions;
 }
 
 public void OnMapStart()
@@ -243,6 +256,19 @@ public Action Timer_EmitBotConnected(Handle timer, any userid)
 void EmitPlayerConnected(int client)
 {
   CacheClientIdentity(client);
+  if (!IsFakeClient(client)) {
+    char gameId[64];
+    char name[MAX_NAME_LENGTH];
+    if (GetClientSteamId64(client, gameId, sizeof(gameId))) {
+      GetClientName(client, name, sizeof(name));
+      bool reconnect = g_OpenSessions.ContainsKey(gameId);
+      g_OpenSessions.SetString(gameId, name);
+      RecordSession(client);
+      if (reconnect) {
+        return; // back after a map change: the session never ended
+      }
+    }
+  }
   JSONObject data = new JSONObject();
   JSONObject player = BuildPlayerObject(client);
   data.Set("player", player);
@@ -265,15 +291,10 @@ public void OnClientDisconnect(int client)
   bool hadPlatform = g_PlayerPlatformIds.GetString(key, platformId, sizeof(platformId));
   bool hadName = g_PlayerNames.GetString(key, name, sizeof(name));
 
-  if (hadSteam && hadPlatform && hadName) {
-    JSONObject data = new JSONObject();
-    JSONObject player = new JSONObject();
-    SetPlayerIdentity(player, steamId, platformId);
-    player.SetString("name", name);
-    data.Set("player", player);
-    EmitGameEvent("player-disconnected", data);
-    delete data;
-    delete player;
+  // Steam players: Event_PlayerDisconnect, which a map change does not fire. Bots leave and come
+  // back as new bots on a map change, so theirs (and any player without a SteamID64) is sent here.
+  if (hadSteam && hadPlatform && hadName && (IsFakeClient(client) || !IsSteamId64(steamId))) {
+    EmitPlayerDisconnected(steamId, platformId, name);
   }
 
   g_PlayerSteamIds.Remove(key);
@@ -899,6 +920,10 @@ void HandleTakaroRequest(const JSON request)
     request.PtrTryGetString("/payload/action", action, sizeof(action));
   }
 
+  if (g_CvarDebug != null && g_CvarDebug.BoolValue) {
+    LogJsonDebug("request", requestId, action, request);
+  }
+
   if (action[0] == '\0') {
     SendErrorResponse(requestId, "missing-action", "Request has no action");
     return;
@@ -1211,7 +1236,9 @@ void HandleBanPlayer(const char[] requestId, const JSON request)
   char expiresAt[64];
   int minutes = ExtractBanMinutes(request, expiresAt, sizeof(expiresAt));
   if (minutes < 0) {
-    SendErrorResponse(requestId, "invalid-args", "banPlayer expiresAt must be ISO 8601 UTC, for example 2031-12-31T23:59:59Z.");
+    char message[192];
+    Format(message, sizeof(message), "banPlayer expiresAt must be a future ISO 8601 UTC time, for example 2031-12-31T23:59:59Z (got \"%s\").", expiresAt);
+    SendErrorResponse(requestId, "invalid-args", message);
     return;
   }
 
@@ -1391,7 +1418,28 @@ void HandleTeleportPlayer(const char[] requestId, const JSON request)
     return;
   }
 
-  TeleportEntity(client, target, NULL_VECTOR, NULL_VECTOR);
+  if (!IsPlayerAlive(client)) {
+    SendErrorResponse(requestId, "invalid-args", "The player is dead; teleport after they respawn");
+    return;
+  }
+  // A point outside the map leaves the player stuck in the void, so refuse it instead. A player's
+  // origin is at their feet and often sits in the floor brush, so a point 32 units higher counts too.
+  float above[3];
+  above = target;
+  above[2] += 32.0;
+  if (TR_PointOutsideWorld(target) && TR_PointOutsideWorld(above)) {
+    SendErrorResponse(requestId, "invalid-args", "The position is outside the map");
+    return;
+  }
+
+  TeleportEntity(client, target, NULL_VECTOR, view_as<float>({0.0, 0.0, 0.0}));
+
+  float now[3];
+  GetClientAbsOrigin(client, now);
+  if (GetVectorDistance(now, target) > 1.0) {
+    SendErrorResponse(requestId, "teleport-failed", "The game did not move the player to the position");
+    return;
+  }
 
   RespondNull(requestId);
 }
@@ -1446,12 +1494,28 @@ void RespondString(const char[] requestId, const char[] payload)
   delete response;
 }
 
+// Logs one wire frame for takaro_<game>_debug, cut to 1000 characters. ToString throws on a
+// short buffer, so the buffer is sized from GetSerializedSize.
+void LogJsonDebug(const char[] kind, const char[] requestId, const char[] action, JSON value)
+{
+  int size = value.GetSerializedSize();
+  char[] text = new char[size];
+  value.ToString(text, size);
+  if (size > 1000) {
+    text[1000] = '\0';
+  }
+  LogMessage("[Takaro] %s %s %s %s", kind, requestId, action, text);
+}
+
 void RespondSuccess(const char[] requestId, JSON payload)
 {
   JSONObject response = new JSONObject();
   response.SetString("type", "response");
   response.SetString("requestId", requestId);
   response.Set("payload", payload);
+  if (g_CvarDebug != null && g_CvarDebug.BoolValue) {
+    LogJsonDebug("response", requestId, "", payload);
+  }
   SendJson(response);
   delete response;
   delete payload;
@@ -2114,9 +2178,17 @@ int ExtractBanMinutes(const JSON request, char[] expiresAt, int maxlen)
   return minutes > 0 ? minutes : -1;
 }
 
+// Takaro sends a permanent ban as a far-future time (3021-01-01T00:00:00.000Z). Unix time in a
+// SourcePawn int ends in 2038, so every year from 2038 on counts as permanent.
 bool IsPermanentBan(const char[] expiresAt)
 {
-  return StrContains(expiresAt, "9999-") == 0;
+  if (strlen(expiresAt) < 4) {
+    return false;
+  }
+  char year[8];
+  strcopy(year, 5, expiresAt);
+  int value;
+  return StringToIntEx(year, value) == 4 && value >= 2038;
 }
 
 // Minutes until an ISO 8601 UTC time (Takaro sends "...T10:50:00.000Z"); a permanent ban never runs out.
@@ -2143,6 +2215,44 @@ int ParseIsoUtc(const char[] iso)
   char head[20];
   strcopy(head, sizeof(head), iso);
   return ParseTime(head, "%Y-%m-%dT%H:%M:%S");
+}
+
+// banid only takes whole minutes (rounded up), so the engine would hold a timed ban up to 59 s
+// past its expiresAt. Lift it at the exact time instead.
+public Action Timer_ExpireBans(Handle timer)
+{
+  StringMapSnapshot snapshot = g_TakaroBans.Snapshot();
+  bool changed = false;
+  int now = GetTime();
+  for (int i = 0; i < snapshot.Length; i++) {
+    char identity[64];
+    snapshot.GetKey(i, identity, sizeof(identity));
+    char expiresAt[64];
+    if (!g_TakaroBanExpiresAt.GetString(identity, expiresAt, sizeof(expiresAt)) || IsPermanentBan(expiresAt)) {
+      continue;
+    }
+    int expiresAtUnix = ParseIsoUtc(expiresAt);
+    if (expiresAtUnix <= 0 || expiresAtUnix > now) {
+      continue;
+    }
+
+    char authId[64];
+    if (g_TakaroBanAuthIds.GetString(identity, authId, sizeof(authId)) || SteamId64ToSteam2(identity, authId, sizeof(authId))) {
+      ServerCommand("removeid %s", authId);
+    }
+    g_TakaroBans.Remove(identity);
+    g_TakaroBanAuthIds.Remove(identity);
+    g_TakaroBanReasons.Remove(identity);
+    g_TakaroBanExpiresAt.Remove(identity);
+    g_TakaroBanNames.Remove(identity);
+    changed = true;
+    LogMessage("[Takaro] Timed ban of %s ended at %s and was lifted", identity, expiresAt);
+  }
+  delete snapshot;
+  if (changed) {
+    SaveBans();
+  }
+  return Plugin_Continue;
 }
 
 // The ban ledger is kept in data/takaro_<game>_bans.txt so listBans and the engine ban survive a restart
@@ -2488,4 +2598,155 @@ bool PolicyContainsPrefix(const char[] policy, const char[] command)
   }
 
   return false;
+}
+
+// Session file: one section per online human player, keyed by gameId, with platformId and name.
+// The server process can end without OnClientDisconnect (crash, kill, container stop); the next
+// start then sends the player-disconnected Takaro never got, so no session stays open.
+void RecordSession(int client)
+{
+  if (IsFakeClient(client)) {
+    return;
+  }
+  char key[16];
+  ClientKey(client, key, sizeof(key));
+  char gameId[64];
+  char platformId[80];
+  char name[MAX_NAME_LENGTH];
+  if (!g_PlayerSteamIds.GetString(key, gameId, sizeof(gameId))
+      || !g_PlayerPlatformIds.GetString(key, platformId, sizeof(platformId))
+      || !g_PlayerNames.GetString(key, name, sizeof(name))) {
+    return;
+  }
+
+  char path[PLATFORM_MAX_PATH];
+  BuildPath(Path_SM, path, sizeof(path), TAKARO_SESSIONS_FILE);
+  KeyValues kv = new KeyValues("sessions");
+  kv.ImportFromFile(path);
+  kv.JumpToKey(gameId, true);
+  kv.SetString("platformId", platformId);
+  kv.SetString("name", name);
+  kv.Rewind();
+  kv.ExportToFile(path);
+  delete kv;
+}
+
+void ForgetSession(const char[] gameId)
+{
+  char path[PLATFORM_MAX_PATH];
+  BuildPath(Path_SM, path, sizeof(path), TAKARO_SESSIONS_FILE);
+  KeyValues kv = new KeyValues("sessions");
+  if (kv.ImportFromFile(path) && kv.JumpToKey(gameId)) {
+    kv.DeleteThis();
+    kv.Rewind();
+    kv.ExportToFile(path);
+  }
+  delete kv;
+}
+
+bool IsGameIdInGame(const char[] gameId)
+{
+  for (int client = 1; client <= MaxClients; client++) {
+    if (!IsClientInGame(client) || IsFakeClient(client)) {
+      continue;
+    }
+    char id[64];
+    if (GetClientSteamId64(client, id, sizeof(id)) && StrEqual(id, gameId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void CloseStaleSessions()
+{
+  char path[PLATFORM_MAX_PATH];
+  BuildPath(Path_SM, path, sizeof(path), TAKARO_SESSIONS_FILE);
+  KeyValues kv = new KeyValues("sessions");
+  KeyValues kept = new KeyValues("sessions");
+  int closed = 0;
+  if (kv.ImportFromFile(path) && kv.GotoFirstSubKey()) {
+    do {
+      char gameId[64];
+      char platformId[80];
+      char name[MAX_NAME_LENGTH];
+      kv.GetSectionName(gameId, sizeof(gameId));
+      kv.GetString("platformId", platformId, sizeof(platformId));
+      kv.GetString("name", name, sizeof(name));
+      if (IsGameIdInGame(gameId)) {
+        kept.JumpToKey(gameId, true);
+        kept.SetString("platformId", platformId);
+        kept.SetString("name", name);
+        kept.GoBack();
+        continue;
+      }
+
+      JSONObject data = new JSONObject();
+      JSONObject player = new JSONObject();
+      SetPlayerIdentity(player, gameId, platformId);
+      player.SetString("name", name);
+      data.Set("player", player);
+      EmitGameEvent("player-disconnected", data);
+      delete data;
+      delete player;
+      closed++;
+    } while (kv.GotoNextKey());
+  }
+  delete kv;
+
+  kept.Rewind();
+  kept.ExportToFile(path);
+  delete kept;
+  if (closed > 0) {
+    LogMessage("[Takaro] Closed %d session(s) left open by the previous server run", closed);
+  }
+
+  // A plugin (re)load while players are on: record them, as their connect event ran before.
+  for (int client = 1; client <= MaxClients; client++) {
+    if (IsClientInGame(client) && !IsFakeClient(client) && IsClientAuthorized(client)) {
+      CacheClientIdentity(client);
+      RecordSession(client);
+      char gameId[64];
+      char name[MAX_NAME_LENGTH];
+      if (GetClientSteamId64(client, gameId, sizeof(gameId))) {
+        GetClientName(client, name, sizeof(name));
+        g_OpenSessions.SetString(gameId, name);
+      }
+    }
+  }
+}
+
+void EmitPlayerDisconnected(const char[] gameId, const char[] platformId, const char[] name)
+{
+  JSONObject data = new JSONObject();
+  JSONObject player = new JSONObject();
+  SetPlayerIdentity(player, gameId, platformId);
+  player.SetString("name", name);
+  data.Set("player", player);
+  EmitGameEvent("player-disconnected", data);
+  delete data;
+  delete player;
+}
+
+public Action Event_PlayerDisconnect(Event event, const char[] eventName, bool dontBroadcast)
+{
+  int client = GetClientOfUserId(event.GetInt("userid"));
+  if (client == 0 || IsFakeClient(client)) {
+    return Plugin_Continue;
+  }
+  char gameId[64];
+  if (!GetClientSteamId64(client, gameId, sizeof(gameId))) {
+    return Plugin_Continue;
+  }
+  char name[MAX_NAME_LENGTH];
+  if (!g_OpenSessions.GetString(gameId, name, sizeof(name))) {
+    return Plugin_Continue; // left before the connect was sent
+  }
+  g_OpenSessions.Remove(gameId);
+  ForgetSession(gameId);
+
+  char platformId[80];
+  Format(platformId, sizeof(platformId), "steam:%s", gameId);
+  EmitPlayerDisconnected(gameId, platformId, name);
+  return Plugin_Continue;
 }
