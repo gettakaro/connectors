@@ -28,6 +28,29 @@ test('variants that share a name get the part of the class name that differs', (
   assert.equal(out[0].amount, 1, 'other fields are kept');
 });
 
+test('animals that share a name are told apart by common species names, not Latin ones', () => {
+  const out = humanizeCatalogue([
+    { name: 'Doe', code: 'Animal_CapraHircusF' },
+    { name: 'Doe', code: 'Animal_CapreolusCapreolusF' },
+    { name: 'Reindeer', code: 'Animal_RangiferTarandus' },
+    { name: 'Reindeer', code: 'Animal_RangiferTarandusF' },
+    { name: 'Reindeer', code: 'Animal_RangiferTarandus_Xmas' },
+    { name: 'Cow', code: 'Animal_BosTaurusF_White' },
+    { name: 'Cow', code: 'Animal_BosTaurusF_Brown' },
+    { name: 'Hind', code: 'Animal_CervusElaphusF' },
+  ]);
+  assert.deepEqual(out.map((e) => e.name), [
+    'Doe (Goat)',
+    'Doe (Roe Deer)',
+    'Reindeer',
+    'Reindeer (Female)',
+    'Reindeer (Christmas)',
+    'Cow (White)',
+    'Cow (Brown)',
+    'Hind',
+  ]);
+});
+
 test('the base class keeps the plain name next to its variants', () => {
   const out = humanizeCatalogue([
     { name: 'Canned Pork', code: 'PorkCan' },

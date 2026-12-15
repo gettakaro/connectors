@@ -18,11 +18,26 @@ export interface CatalogueEntry {
 const UNTRANSLATED = /^\$UNT\$/;
 const STRING_KEY = /^[$#]?STR_/i;
 /** Class-name prefixes of the infected that mean something to a reader. */
-const TOKEN_WORDS: Record<string, string> = { zmbm: 'Male', zmbf: 'Female' };
+const TOKEN_WORDS: Record<string, string> = {
+  zmbm: 'Male',
+  zmbf: 'Female',
+  // Animals are named by species; where two species share a display name ("Doe"), the
+  // common species name tells them apart instead of the Latin one.
+  caprahircus: 'Goat',
+  capreoluscapreolus: 'Roe Deer',
+  xmas: 'Christmas',
+};
+/** A female animal class ends its species part in F: "Animal_BosTaurusF_White". */
+const FEMALE_SPECIES = /^([A-Z][a-z]+(?:[A-Z][a-z]+)+)F$/;
 
-/** "ZmbM_VillagerOld_Blue" -> ["ZmbM", "VillagerOld", "Blue"] */
+/** "ZmbM_VillagerOld_Blue" -> ["ZmbM", "VillagerOld", "Blue"]; "Animal_CapraHircusF" -> ["Animal", "CapraHircus", "Female"] */
 function codeTokens(code: string): string[] {
-  return code.split(/[_\s]+/).filter((t) => t !== '');
+  const tokens = code.split(/[_\s]+/).filter((t) => t !== '');
+  if (tokens[0]?.toLowerCase() !== 'animal') return tokens;
+  return tokens.flatMap((t, i) => {
+    const m = i === 1 ? FEMALE_SPECIES.exec(t) : null;
+    return m ? [m[1]!, 'Female'] : [t];
+  });
 }
 
 /** "VillagerOld" -> "Villager Old", "takiOilRigWorker" -> "Taki Oil Rig Worker", "ZmbM" -> "Male". */
