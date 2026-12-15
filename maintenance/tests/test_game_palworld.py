@@ -20,10 +20,10 @@ from takaro_maint.exit_codes import ConflictError, UsageError
 from takaro_maint.games import adapter_for
 
 GAME = "palworld"
-TARGET = "windows-25247047"
+TARGET = "windows-27199143"
 APP = 2394010
 DEPOT = "2394011"
-MANIFEST = "1836396121091905196"
+MANIFEST = "7577721935070555901"
 VERSION = "0.1.0-dev.abc1234"
 ARTIFACT = f"takaro-palworld-{TARGET}-{VERSION}.zip"
 MOD = "ue4ss/Mods/TakaroPalworld"
@@ -62,7 +62,7 @@ def test_catalog_validate_accepts_the_palworld_target(run: Any) -> None:
 def test_the_steam_pin_is_exact_and_anonymous() -> None:
     server = record()["inputs"]["server"]
 
-    assert (server["app"], server["branch"], server["buildid"], server["os"]) == (APP, "public", 25247047, "windows")
+    assert (server["app"], server["branch"], server["buildid"], server["os"]) == (APP, "public", 27199143, "windows")
     assert server["depots"][DEPOT]["manifest"] == MANIFEST
     assert server["credentials"] is None
     assert server["files"][f"{WIN64}/PalServer-Win64-Shipping-Cmd.exe"]["sha256"]
@@ -98,7 +98,7 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
 
     assert payload["artifactFileNames"]["mod"] == f"takaro-palworld-{TARGET}-{{version}}.zip"
     env = adapter_for(GAME).env(payload, "PALWORLD")
-    assert env["PALWORLD_STEAM_BUILDID"] == "25247047"
+    assert env["PALWORLD_STEAM_BUILDID"] == "27199143"
     assert env["PALWORLD_ARTIFACT_MOD"] == f"takaro-palworld-{TARGET}-{{version}}.zip"
     assert env["PALWORLD_DEP_UE4SS_URL"].endswith("/UE4SS_v3.0.1-1181-g83330635.zip")
     assert env["PALWORLD_DEP_MSVC_SYSROOT_COORDINATE"] == "microsoft:msvc-crt-14.44.17.14+winsdk:10.0.26100"
