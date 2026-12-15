@@ -53,6 +53,13 @@ CARBON_INPUT = "carbon"
 CARBON_ARCHIVE = "takaro/Carbon.Linux.Release.tar.gz"
 CARBON_CONFIG = "carbon/config.json"
 
+#: Where Carbon loads its hook assemblies from. A target may pin replacements for the ones
+#: the Carbon archive ships, as ``http-file`` inputs installed under this directory: with
+#: hook updates disabled (the config seed below) Carbon loads whatever is on disk, and the
+#: 2.0.270 archive's own Community/Oxide hook assemblies are refused by its loader
+#: ("Error while loading hooks from ..."), which silences every game hook.
+CARBON_HOOKS_DIR = "carbon/managed/hooks/"
+
 #: What the ledger re-hashes to prove a boot did not self-update Carbon underneath us:
 #: the two assemblies that are Carbon, the Doorstop loader that injects it, and the
 #: environment script the launcher sources.
@@ -171,6 +178,11 @@ def _carbon_is_stale(dest: Path, target: Any) -> bool:
     rows = [row for row in ledger.data.get("inputs", []) if str(row.get("name", "")).startswith(f"{CARBON_INPUT}:")]
     if not rows:
         return True
+    recorded = {str(row.get("path")) for row in ledger.data.get("inputs", [])}
+    for spec in target.record["inputs"].values():
+        install_path = str(spec.get("installPath") or "")
+        if spec.get("kind") == "http-file" and install_path.startswith(CARBON_HOOKS_DIR) and install_path not in recorded:
+            return True
     return bool(check_ledger(dest, target.record, target.fingerprint))
 
 
@@ -247,7 +259,31 @@ def _install_carbon(staging: Path, spec: dict[str, Any], source: dict[str, Any],
         config.write_text(json.dumps(CARBON_CONFIG_SEED, indent=2) + "\n", encoding="utf-8")
 
 
-def _append_carbon_rows(dest: Path, spec: dict[str, Any]) -> list[dict[str, Any]]:
+def _hook_overlays(resolved: dict[str, Any]) -> list[tuple[str, dict[str, Any], str]]:
+    """The pinned hook assemblies that replace the Carbon archive's, in a stable order."""
+    overlays = []
+    for name, spec in sorted(resolved["inputs"].items()):
+        install_path = str(spec.get("installPath") or "")
+        if spec.get("kind") != "http-file" or not install_path.startswith(CARBON_HOOKS_DIR):
+            continue
+        overlays.append((name, dict(spec), str(resolved["resolvedUrls"][name])))
+    return overlays
+
+
+def _install_hook_overlays(staging: Path, overlays: list[tuple[str, dict[str, Any], str]], cache: Path) -> None:
+    """Put the pinned hook assemblies over the archive's, inside the staged tree."""
+    for name, spec, url in overlays:
+        expect = net.Expectation(sha256=spec["sha256"], size=spec.get("size"))
+        blob = net.download(url, expect, cache)
+        target = staging / paths.safe_relative(str(spec["installPath"]), field=f"inputs.{name}.installPath")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(blob, target)
+        output.info(f"pinned hook assembly {spec['installPath']} ({str(spec['sha256'])[:16]}\u2026) over the archive's")
+
+
+def _append_carbon_rows(
+    dest: Path, spec: dict[str, Any], overlays: list[tuple[str, dict[str, Any], str]] | None = None
+) -> list[dict[str, Any]]:
     """Record the Carbon archive and its witnesses, so `ledger check` guards them too.
 
     This is a second write of an already-valid ledger rather than part of the Steam module's
@@ -274,6 +310,15 @@ def _append_carbon_rows(dest: Path, spec: dict[str, Any]) -> list[dict[str, Any]
                 "path": witness,
                 "sha256": digests["sha256"],
                 "size": int(digests["size"]),
+            }
+        )
+    for name, overlay, _url in overlays or []:
+        rows.append(
+            {
+                "name": f"{name}:{overlay['installPath']}",
+                "path": str(overlay["installPath"]),
+                "sha256": str(overlay["sha256"]),
+                "size": int(net.hash_file(dest / str(overlay["installPath"]))["size"]),
             }
         )
     data = dict(ledger.data)
@@ -455,8 +500,11 @@ class RustAdapter(BaseAdapter):
         source = _source_record(catalog, target.game, spec)
         dry_run = bool(getattr(args, "dry_run", False))
 
+        overlays = _hook_overlays(resolved)
+
         def post_install(staging: Path) -> None:
             _install_carbon(staging, spec, source, cache)
+            _install_hook_overlays(staging, overlays, cache)
 
         # The Steam half answers `already-installed` out of the declared depot files alone.
         # Carbon is not in the depot, so its rows are checked here before that answer is
@@ -475,7 +523,7 @@ class RustAdapter(BaseAdapter):
                 post_install=post_install,
             )
         if document["status"] == "installed":
-            document["inputs"] = _append_carbon_rows(dest, spec)
+            document["inputs"] = _append_carbon_rows(dest, spec, overlays)
         output.emit("install", True, **document)
         return OK
 
