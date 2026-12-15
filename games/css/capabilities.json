@@ -33,7 +33,8 @@
     "banPlayer": "live-supported",
     "unbanPlayer": "live-supported",
     "listBans": "live-supported",
-    "shutdown": "schema-fallback"
+    "shutdown": "schema-fallback",
+    "getGameIcon": "live-supported"
   },
   "events": {
     "log": "live-supported",

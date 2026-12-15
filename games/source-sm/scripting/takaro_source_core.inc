@@ -28,6 +28,12 @@
 #define MAX_SERVER_NAME_LENGTH 128
 #define MAX_COMMAND_POLICY_LENGTH 1024
 #define MAX_TAKARO_MESSAGE_LENGTH 8192
+// The game icon shipped in data/takaro_<game>_icon.png, base64-encoded for getGameIcon.
+#define TAKARO_ICON_FILE "data/" ... TAKARO_PLUGIN_NAME ... "_icon.png"
+#define TAKARO_ICON_MAX_BYTES 131072
+char g_IconBase64[TAKARO_ICON_MAX_BYTES / 3 * 4 + 8];
+char g_IconRevision[16];
+int g_IconBytes = 0;
 #define MAX_PLAYER_CACHE_VALUE 128
 #define OUTBOX_MAX_EVENTS 512
 #define OUTBOX_DATA_BYTES 4096
@@ -166,6 +172,7 @@ public void OnPluginStart()
   CreateTimer(1.0, Timer_ExpireBans, _, TIMER_REPEAT);
 
   EmitLogEvent("info", TAKARO_GAME_NAME ... " Takaro connector loaded");
+  LoadGameIcon();
   CloseStaleSessions();
 }
 
@@ -860,6 +867,13 @@ JSONArray BuildCapabilityManifest()
   if (ReadGameVersion(gameVersion, sizeof(gameVersion))) {
     profileParameters.SetString("version", gameVersion);
   }
+  if (g_IconBytes > 0) {
+    JSONObject icon = new JSONObject();
+    icon.SetString("revision", g_IconRevision);
+    icon.SetInt("size", g_IconBytes);
+    profileParameters.Set("icon", icon);
+    delete icon;
+  }
   profile.Set("parameters", profileParameters);
   capabilities.Push(profile);
   delete profileParameters;
@@ -931,6 +945,8 @@ void HandleTakaroRequest(const JSON request)
 
   if (StrEqual(action, "testReachability")) {
     RespondSuccess(requestId, HandleTestReachability());
+  } else if (StrEqual(action, "getGameIcon")) {
+    HandleGetGameIcon(requestId);
   } else if (StrEqual(action, "getPlayers")) {
     RespondSuccess(requestId, HandleGetPlayers());
   } else if (StrEqual(action, "getPlayer")) {
@@ -2749,4 +2765,122 @@ public Action Event_PlayerDisconnect(Event event, const char[] eventName, bool d
   Format(platformId, sizeof(platformId), "steam:%s", gameId);
   EmitPlayerDisconnected(gameId, platformId, name);
   return Plugin_Continue;
+}
+
+// Reads the shipped icon once at start. The revision is derived from the bytes, so Takaro only fetches the
+// icon again when the file changes.
+void LoadGameIcon()
+{
+  g_IconBytes = 0;
+  g_IconBase64[0] = '\0';
+  char path[PLATFORM_MAX_PATH];
+  BuildPath(Path_SM, path, sizeof(path), TAKARO_ICON_FILE);
+  int size = FileSize(path);
+  if (size <= 0 || size > TAKARO_ICON_MAX_BYTES) {
+    if (size > TAKARO_ICON_MAX_BYTES) {
+      LogError("[Takaro] %s is larger than %d bytes; the game icon is not sent", path, TAKARO_ICON_MAX_BYTES);
+    }
+    return;
+  }
+  File file = OpenFile(path, "rb");
+  if (file == null) {
+    return;
+  }
+  int[] bytes = new int[size];
+  int read = file.Read(bytes, size, 1);
+  delete file;
+  if (read != size) {
+    return;
+  }
+
+  static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  int out = 0;
+  for (int i = 0; i < size; i += 3) {
+    int b0 = bytes[i] & 0xFF;
+    int b1 = i + 1 < size ? bytes[i + 1] & 0xFF : 0;
+    int b2 = i + 2 < size ? bytes[i + 2] & 0xFF : 0;
+    g_IconBase64[out++] = alphabet[b0 >> 2];
+    g_IconBase64[out++] = alphabet[((b0 & 0x03) << 4) | (b1 >> 4)];
+    g_IconBase64[out++] = i + 1 < size ? alphabet[((b1 & 0x0F) << 2) | (b2 >> 6)] : '=';
+    g_IconBase64[out++] = i + 2 < size ? alphabet[b2 & 0x3F] : '=';
+  }
+  g_IconBase64[out] = '\0';
+  // Takaro checks the revision against the bytes: the first 12 hex characters of their sha256.
+  int digest[8];
+  Sha256(bytes, size, digest);
+  FormatEx(g_IconRevision, sizeof(g_IconRevision), "%08x%04x", digest[0], (digest[1] >>> 16) & 0xFFFF);
+  g_IconBytes = size;
+}
+
+void HandleGetGameIcon(const char[] requestId)
+{
+  if (g_IconBytes == 0) {
+    SendErrorResponse(requestId, "unsupported", "No game icon is installed (" ... TAKARO_ICON_FILE ... ").");
+    return;
+  }
+  JSONObject icon = new JSONObject();
+  icon.SetString("revision", g_IconRevision);
+  icon.SetString("data", g_IconBase64);
+  RespondSuccess(requestId, icon);
+}
+
+int Sha256Rotr(int x, int n)
+{
+  return (x >>> n) | (x << (32 - n));
+}
+
+// SHA-256 of bytes (each 0-255) into eight 32-bit words, for the icon revision.
+void Sha256(const int[] bytes, int size, int digest[8])
+{
+  static const int k[64] = {
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  };
+  digest[0] = 0x6a09e667; digest[1] = 0xbb67ae85; digest[2] = 0x3c6ef372; digest[3] = 0xa54ff53a;
+  digest[4] = 0x510e527f; digest[5] = 0x9b05688c; digest[6] = 0x1f83d9ab; digest[7] = 0x5be0cd19;
+
+  // message + 0x80 + zero padding + 64-bit big-endian bit length, in 64-byte blocks
+  int total = ((size + 9 + 63) / 64) * 64;
+  int w[64];
+  for (int block = 0; block < total; block += 64) {
+    for (int i = 0; i < 16; i++) {
+      int word = 0;
+      for (int j = 0; j < 4; j++) {
+        int index = block + i * 4 + j;
+        int value;
+        if (index < size) {
+          value = bytes[index] & 0xFF;
+        } else if (index == size) {
+          value = 0x80;
+        } else if (index >= total - 4) {
+          // the bit length; its high 32 bits are zero for any file under 512 MB
+          value = ((size << 3) >>> ((total - 1 - index) * 8)) & 0xFF;
+        } else {
+          value = 0;
+        }
+        word = (word << 8) | value;
+      }
+      w[i] = word;
+    }
+    for (int i = 16; i < 64; i++) {
+      int s0 = Sha256Rotr(w[i - 15], 7) ^ Sha256Rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      int s1 = Sha256Rotr(w[i - 2], 17) ^ Sha256Rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    int a = digest[0], b = digest[1], c = digest[2], d = digest[3];
+    int e = digest[4], f = digest[5], g = digest[6], h = digest[7];
+    for (int i = 0; i < 64; i++) {
+      int t1 = h + (Sha256Rotr(e, 6) ^ Sha256Rotr(e, 11) ^ Sha256Rotr(e, 25)) + ((e & f) ^ (~e & g)) + k[i] + w[i];
+      int t2 = (Sha256Rotr(a, 2) ^ Sha256Rotr(a, 13) ^ Sha256Rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+      h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+    }
+    digest[0] += a; digest[1] += b; digest[2] += c; digest[3] += d;
+    digest[4] += e; digest[5] += f; digest[6] += g; digest[7] += h;
+  }
 }

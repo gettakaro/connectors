@@ -15,7 +15,8 @@
 # cached under $TAKARO_MAINT_CACHE/source-sm.
 #
 # The zip holds addons/sourcemod/{plugins,extensions,scripting,licenses}, the config template
-# cfg/sourcemod/takaro_<game>.cfg and addons/sourcemod/takaro-target.json (the target identity).
+# cfg/sourcemod/takaro_<game>.cfg, addons/sourcemod/data/takaro_<game>_icon.png (the game icon) and
+# addons/sourcemod/takaro-target.json (the target identity).
 # The unit-test plugins (games/source-sm/tests/*_test.sp) are compiled next to it into the stage's
 # out/ folder and never shipped. Set SPCOMP to compile with a local SourceMod compiler instead of the
 # pinned image (development only).
@@ -163,6 +164,8 @@ for ext in ("websocket", "json"):
 files[f"{SM}/plugins/{plugin}.smx"] = open(os.path.join(stage, "out", f"{plugin}.smx"), "rb").read()
 for f in open(os.path.join(stage, "shipped-sources.txt")).read().split():
     files[f"{SM}/scripting/{f}"] = open(os.path.join(stage, "src", f), "rb").read()
+# The game's own icon (from the dedicated server's resource/game.ico), served by getGameIcon.
+files[f"{SM}/data/{plugin}_icon.png"] = open(os.path.join(project, "assets", "icon.png"), "rb").read()
 files[f"cfg/sourcemod/{plugin}.cfg"] = open(os.path.join(project, "mod", "cfg", "sourcemod", f"{plugin}.cfg"), "rb").read()
 for f in ("LICENSE-sm-ext-websocket.txt", "LICENSE-sm-ext-json.txt"):
     files[f"{SM}/licenses/{f}"] = open(os.path.join(downloads, f), "rb").read()

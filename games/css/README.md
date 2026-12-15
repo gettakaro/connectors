@@ -75,7 +75,7 @@ Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297,
 | Send a message | ✅ | To everyone or one player. |
 | Console commands | ✅ | Allowlisted commands only. |
 | Kick | ✅ | |
-| Ban and unban | ✅ | Needs real SteamIDs (no `-insecure`). |
+| Ban and unban | ✅ | Timed and permanent; needs real SteamIDs (no `-insecure`). |
 | Ban list | ✅ | |
 | Give an item | ✅ | Living players; money up to the game's 16000 cap. |
 | Shop | ✅ | |
@@ -87,7 +87,7 @@ Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297,
 | Server log lines | ⚠️ | Takaro does not keep them. |
 | Discord chat bridge | ✅ | Both ways. |
 | Modules | ✅ | |
-| Game name, version and icon | ⚠️ | Name and version; no icon yet. |
+| Game name, version and icon | ✅ | |
 
 ## Known issues
 

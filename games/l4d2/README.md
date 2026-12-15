@@ -76,7 +76,7 @@ Checked on Left 4 Dead 2 server version 2.2.4.3 (Steam build 26770943, Linux ser
 | Send a message | ✅ | To everyone or one player. |
 | Console commands | ✅ | Allowlisted commands only. |
 | Kick | ✅ | |
-| Ban and unban | ✅ | Needs real SteamIDs (no `-insecure`). |
+| Ban and unban | ✅ | Timed and permanent; needs real SteamIDs (no `-insecure`). |
 | Ban list | ✅ | |
 | Give an item | ✅ | Living survivors; up to 10 per give. |
 | Shop | ✅ | |
@@ -88,7 +88,7 @@ Checked on Left 4 Dead 2 server version 2.2.4.3 (Steam build 26770943, Linux ser
 | Server log lines | ⚠️ | Takaro does not keep them. |
 | Discord chat bridge | ✅ | Both ways. |
 | Modules | ✅ | |
-| Game name, version and icon | ⚠️ | Name and version; no icon yet. |
+| Game name, version and icon | ✅ | |
 
 ## Known issues
 

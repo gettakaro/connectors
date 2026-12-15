@@ -23,8 +23,16 @@ A game plugin `games/<id>/mod/addons/sourcemod/scripting/takaro_<id>.sp` defines
 (with the `x-release-please-version` marker), `TAKARO_GAME_ID "<id>"` and `TAKARO_GAME_NAME`,
 includes `takaro_source_core.inc` and implements every function in `takaro_source_adapter.inc`.
 Everything is named after the id: cvars `takaro_<id>_*`, `cfg/sourcemod/takaro_<id>.cfg`, the ban
-ledger `addons/sourcemod/data/takaro_<id>_bans.txt`. Use SourceMod core, game events and netprops
+ledger `addons/sourcemod/data/takaro_<id>_bans.txt`, the open-session file
+`addons/sourcemod/data/takaro_<id>_sessions.txt` (closes sessions after a crash) and the game icon
+`addons/sourcemod/data/takaro_<id>_icon.png`. Use SourceMod core, game events and netprops
 only: no gamedata signatures, SDKCall or DHooks, so a game update does not break the plugin.
+
+The game icon is `games/<id>/assets/icon.png`: the largest frame of the dedicated server's own
+`resource/game.ico`, as a 256 x 256 PNG of at most 128 KiB (Takaro ignores smaller icons; Counter-Strike:
+Source ships only 32 x 32, so its icon is that frame scaled up 8 times without smoothing). The core
+sends its size and revision (the first 12 hex characters of its sha256) in `game.profile` and the whole
+file on `getGameIcon`. Takaro never fetches a revision twice, so a new icon needs new bytes.
 
 Then add the game like any other connector: `catalog/<id>/` (game and targets), the maintenance
 adapter (`maintenance/src/takaro_maint/games/<id>/`, one line over `_sourcemod.py`), a workflow
