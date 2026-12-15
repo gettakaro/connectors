@@ -1,0 +1,69 @@
+{
+  "game": "Counter-Strike: Source",
+  "architecture": "in-game mod",
+  "runtime": "SourceMod SourcePawn plugin (shared Source core plus a game adapter)",
+  "distribution": "Drop-in zip per server OS (compiled SMX, ProjectSky websocket and json extensions, config)",
+  "gameInterfaces": [
+    "SourceMod API",
+    "Counter-Strike: Source game events and netprops",
+    "Counter-Strike: Source server console"
+  ],
+  "takaroConnection": "outbound_websocket",
+  "statusDefinitions": {
+    "live-supported": "Implemented in the SourceMod plugin and checked through Takaro with a real Steam client on a Counter-Strike: Source dedicated server.",
+    "schema-fallback": "Returns a Takaro-valid fallback or structured partial response because the SourceMod/Source server surface is configuration-dependent.",
+    "unsupported": "Returns an explicit structured unsupported response, or is intentionally not emitted by the server-side connector."
+  },
+  "functions": {
+    "getPlayer": "live-supported",
+    "getPlayers": "live-supported",
+    "getPlayerLocation": "live-supported",
+    "getPlayerInventory": "live-supported",
+    "giveItem": "live-supported",
+    "listItems": "live-supported",
+    "listEntities": "live-supported",
+    "listLocations": "live-supported",
+    "getMapInfo": "schema-fallback",
+    "getMapTile": "schema-fallback",
+    "executeConsoleCommand": "live-supported",
+    "sendMessage": "live-supported",
+    "teleportPlayer": "live-supported",
+    "testReachability": "live-supported",
+    "kickPlayer": "live-supported",
+    "banPlayer": "live-supported",
+    "unbanPlayer": "live-supported",
+    "listBans": "live-supported",
+    "shutdown": "schema-fallback"
+  },
+  "events": {
+    "log": "live-supported",
+    "player-connected": "live-supported",
+    "player-disconnected": "live-supported",
+    "chat-message": "live-supported",
+    "player-death": "live-supported",
+    "entity-killed": "live-supported",
+    "player-positions": "live-supported"
+  },
+  "knownGaps": [
+    "SourceMod 1.13 and MetaMod:Source 1.12 are required",
+    "Bots are not Takaro players unless takaro_css_include_bots is 1; a player killing a bot is reported as entity-killed (Terrorist Bot or Counter-Terrorist Bot), a killed hostage as Hostage",
+    "giveItem gives weapons and grenades (GivePlayerItem), kevlar, kevlar and helmet, the defuse kit and money; it works for living players only, at most 10 weapons per call",
+    "Money is capped at 16000, the game's own limit; a give past the cap fills up to it",
+    "getPlayerInventory reports carried weapons and grenades, armor, helmet, defuse kit and money",
+    "listLocations reads the running map: team spawns, bomb sites and hostages",
+    "getMapInfo returns a disabled MapInfoDTO and getMapTile a placeholder; Source maps have no map tiles",
+    "listBans reports connector bans (persisted in data/takaro_css_bans.txt) plus permanent bans in cfg/banned_user.cfg; Takaro cannot lift the latter",
+    "shutdown is off by default; server.shutdown is declared only when takaro_css_shutdown_enabled is 1",
+    "banPlayer and unbanPlayer require real SteamID64 identities; servers started with -insecure report SOURCE_* ids that cannot be banned",
+    "sendMessage shows the server chat name as a prefix in the chat line: Source has no separate sender field for server messages",
+    "The Windows server is not tested yet"
+  ],
+  "sourceRefs": [
+    "mod/addons/sourcemod/scripting/takaro_css.sp",
+    "mod/addons/sourcemod/scripting/takaro_css_catalog.inc",
+    "../source-sm/scripting/takaro_source_core.inc",
+    "../source-sm/scripting/takaro_source_adapter.inc",
+    "../source-sm/scripts/build-release.sh",
+    "../source-sm/tests/validate-static.mjs"
+  ]
+}

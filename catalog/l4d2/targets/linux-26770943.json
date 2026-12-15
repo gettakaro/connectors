@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-26770943",
+  "game": "l4d2",
+  "platform": "linux",
+  "revision": "26770943",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-15",
+    "evidence": [
+      "Built from games/source-sm with the Left 4 Dead 2 adapter; the plugin loads under SourceMod 1.13 on server version 2.2.4.3, identifies on protocol 1 and reports the game profile",
+      "games/source-sm/tests/validate-static.mjs l4d2 (contract level, every build: action, event, cvar and wire-shape checks over the plugin source)"
+    ],
+    "notes": "The connector is a SourceMod plugin (takaro_l4d2.smx) plus the ProjectSky websocket and json extensions; it holds the Takaro connection itself, no sidecar. It needs MetaMod:Source 1.12 and SourceMod 1.13 on the server; neither is shipped in the zip. The plugin uses SourceMod's game-event, netprop and SDK APIs only, no code addresses, so a new build usually keeps working, but every build needs a live retest before it is declared. Left 4 Dead 2 hibernates an empty server and a hibernating server runs no plugin timers; the plugin keeps it awake (takaro_l4d2_keep_awake)"
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 222860,
+      "branch": "public",
+      "buildid": 26770943,
+      "os": "linux",
+      "arch": "32",
+      "depots": {
+        "222861": {
+          "manifest": "4827977561765481436",
+          "size": 9549160153,
+          "files": 32568
+        },
+        "222863": {
+          "manifest": "6079433755941992120",
+          "size": 243428905,
+          "files": 140
+        }
+      },
+      "files": {
+        "bin/engine_srv.so": {
+          "sha256": "dcfac130e9ecce5b7af83aff6e143b63fccffbe180eea27eed2262251c703170",
+          "size": 4054889
+        },
+        "left4dead2/bin/server_srv.so": {
+          "sha256": "309867314bb22acbe23e37ec675fc4005e43cf02bce0b50e7fc0979ca02d27e4",
+          "size": 19254175
+        },
+        "left4dead2/steam.inf": {
+          "sha256": "d43eb3363ecba1a3c6aa552d19bb6984b89cea170ded9e881733406f173f1f4f",
+          "size": 424
+        },
+        "srcds_linux": {
+          "sha256": "d3cc380e3b9e6a69c57240fae477e4272e0811a10d4975b39078e513581f4490",
+          "size": 7881
+        },
+        "srcds_run": {
+          "sha256": "5b2251bd1c9f5957915b49694a41af77d3bb7a39b4e0c0215cb7dfb280a3e0c5",
+          "size": 9631
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/l4d2/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "debian",
+      "tag": "13.7",
+      "digest": "sha256:913f6706df59a68922d1dd08f78c2476560a8d367897200a6005b00e5f67c2d5"
+    },
+    "deps": {
+      "sourcemod": {
+        "coordinate": "alliedmodders:sourcemod-linux:1.13.0-git7477",
+        "sha256": "56171f6886ead1de187158f9e389938706d77aa4597145596fabe89b49d8e2a0",
+        "resolvedCoordinate": "https://sm.alliedmods.net/smdrop/1.13/sourcemod-1.13.0-git7477-linux.tar.gz"
+      },
+      "websocket-license": {
+        "coordinate": "ProjectSky:sm-ext-websocket-license:06e2cd0",
+        "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+        "resolvedCoordinate": "https://raw.githubusercontent.com/ProjectSky/sm-ext-websocket/06e2cd0/LICENSE"
+      },
+      "json-license": {
+        "coordinate": "ProjectSky:sm-ext-json-license:d404107",
+        "sha256": "077ad8edb7a80b509c31ff848c00595517078400455e2efaf45f28e996cc96e1",
+        "resolvedCoordinate": "https://raw.githubusercontent.com/ProjectSky/sm-ext-json/d404107/LICENSE"
+      },
+      "websocket-linux": {
+        "coordinate": "ProjectSky:sm-ext-websocket-linux:1.0.8-06e2cd0",
+        "sha256": "17fb87dfcb1d9785f991ae39c145d06fa6de9596e39c63d941c294c8f3e90c3c",
+        "resolvedCoordinate": "https://github.com/ProjectSky/sm-ext-websocket/releases/download/1.0.8/sm-ext-websocket-linux-sm1.13-06e2cd0.zip"
+      },
+      "json-linux": {
+        "coordinate": "ProjectSky:sm-ext-json-linux:1.1.5f-d404107",
+        "sha256": "146120ba50eaad6091edcd3b4e17bb4eb6ee0ac0c593cee5891cccb4f8d8a08a",
+        "resolvedCoordinate": "https://github.com/ProjectSky/sm-ext-json/releases/download/1.1.5f/sm-ext-json-linux-sm1.13-d404107.zip"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "plugin",
+      "artifact": "takaro-l4d2-linux-26770943-{version}.zip",
+      "installDir": "left4dead2"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "left4dead2/cfg/sourcemod/takaro_l4d2.cfg",
+    "left4dead2/addons/sourcemod/data/takaro_l4d2_bans.txt",
+    "left4dead2/cfg/banned_user.cfg"
+  ],
+  "notes": "The plugin compiles once (SourceMod 1.13 spcomp64 inside the pinned Debian image, against the Linux extension includes), so the same .smx ships in both platform zips, which differ only in the extension binaries. A hosted runner cannot hold the Left 4 Dead 2 server, so release verification is contract level."
+}

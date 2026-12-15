@@ -594,16 +594,20 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # which no catalog input pins as a rig image yet. Steam ships the Space Engineers dedicated server for
     # Windows only and the connector has no dev-servers rig yet; a local Wine server covers live tests
     # meanwhile. The Bellwright connector is a UE4SS mod for the Windows server only (Steam ships no Linux
-    # server), so its rig is a Windows server too, and the same holds for Soulmask. Keep those gaps visible
+    # server), so its rig is a Windows server too, and the same holds for Soulmask. Left 4 Dead 2 and
+    # Counter-Strike: Source run 32-bit srcds with MetaMod:Source and SourceMod like TF2, which no catalog
+    # input pins as a rig image yet; a local Linux server covers live tests meanwhile. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
         "arma3",
         "bellwright",
         "counter-strike2",
+        "css",
         "enshrouded",
         "gmod",
         "hytale",
+        "l4d2",
         "palworld",
         "scum",
         "soulmask",

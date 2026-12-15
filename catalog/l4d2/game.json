@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "l4d2",
+  "name": "Left 4 Dead 2",
+  "connector": "l4d2",
+  "platforms": [
+    "linux",
+    "windows"
+  ],
+  "defaultPlatform": "linux",
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "l4d2",
+        "app": 222860,
+        "os": "linux",
+        "depots": [
+          "222863"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": [],
+        "readinessNote": "One Steam build id covers both platforms (shared content depot 222861, Linux depot 222863, Windows depot 222862). The connector is a SourceMod plugin that uses game events, netprops and SDK calls by name, not code addresses, so a new build usually keeps working; a new build can still break MetaMod:Source or SourceMod, and every build needs a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/l4d2"
+  },
+  "componentRoles": {
+    "plugin": {
+      "description": "The SourceMod plugin takaro_l4d2.smx with the two ProjectSky extensions it needs (websocket, json) and its config template, unpacked into the server's left4dead2/ folder. It holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-l4d2-{target}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}
