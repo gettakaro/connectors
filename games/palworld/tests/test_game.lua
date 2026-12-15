@@ -542,6 +542,30 @@ t.test("inventory: every container's stacks, same item merged, names from the ca
   t.eq(g:get_player_inventory({ gameId = "76561198999999999" }).reason, "player is offline")
 end)
 
+t.test("inventory: an empty reading right after the spawn is 'not loaded', not [] (Takaro would record every item removed)", function()
+  local empty = { [UID] = { name = "Limon", pos = { -362179.4, 270846.5, 8577.6 }, inventory = {} } }
+  local w = online_world({ players = empty })
+  local g = adapter(w)
+  run(g, w, 5)
+  t.eq(g:get_player_inventory({ gameId = STEAM }).reason, "inventory is not loaded", "containers exist but are not filled yet")
+  w.clock = w.clock + game.INVENTORY_SETTLE_MS
+  local r = g:get_player_inventory({ gameId = STEAM })
+  t.eq(r.ok, true, "a settled character with nothing on it is a real empty inventory")
+  t.deep(r.value, {})
+  local w2 = online_world()
+  local g2 = adapter(w2)
+  run(g2, w2, 5)
+  t.eq(#g2:get_player_inventory({ gameId = STEAM }).value, 2, "items right after the spawn are answered at once")
+end)
+
+t.test("inventory: online on REST without a PlayerState yet is 'not loaded', only a player REST does not list is offline", function()
+  local w = online_world({ players = {} })
+  local g = adapter(w)
+  run(g, w, 5)
+  t.eq(g:get_player_inventory({ gameId = STEAM }).reason, "inventory is not loaded", "joining: REST lists the player, the engine has no state")
+  t.eq(g:get_player_inventory({ gameId = "76561198999999999" }).reason, "player is offline")
+end)
+
 t.test("giveItem: the game's AddItem_ServerInternal; unknown items, refusals and offline players fail", function()
   local w = online_world()
   local g = adapter(w)
