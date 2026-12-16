@@ -164,10 +164,10 @@ mod tests {
 
     #[test]
     fn steam_ids_round_trip() {
-        assert_eq!(steam64(40_470_147).as_deref(), Some("76561198000735875"));
-        assert_eq!(account("76561198000735875"), Some(40_470_147));
+        assert_eq!(steam64(12_345_678).as_deref(), Some("76561197972611406"));
+        assert_eq!(account("76561197972611406"), Some(12_345_678));
         assert_eq!(steam64(0), None);
-        assert_eq!(account("40470147"), None);
+        assert_eq!(account("12345678"), None);
         assert_eq!(account("not a number"), None);
         assert!(is_steam_id(&steam64(1).unwrap()));
     }
