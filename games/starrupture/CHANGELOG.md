@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/gettakaro/connectors/compare/starrupture-v0.1.0...starrupture-v0.1.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **starrupture:** accept a ban expiry without milliseconds ([#1215](https://github.com/gettakaro/connectors/issues/1215)) ([ab4ec17](https://github.com/gettakaro/connectors/commit/ab4ec17640712d38a96b61f549c2864d959adf91))
+
 ## 0.1.0 (2026-12-14)
 
 

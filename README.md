@@ -20,6 +20,8 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | SCUM | [`games/scum/`](games/scum/) | Lua + C++ (UE4SS mod inside `SCUMServer.exe`) | clang-cl cross-compile (`debian:13.7`) |
 | StarRupture | [`games/starrupture/`](games/starrupture/) | C++ (ModLoader plugin inside the dedicated server) | clang-cl cross-compile |
 | Team Fortress 2 | [`games/tf2/`](games/tf2/) | SourcePawn (SourceMod plugin + ProjectSky websocket/json extensions) | SourceMod 1.13 `spcomp64` (`debian:13.7`) |
+| Left 4 Dead 2 | [`games/l4d2/`](games/l4d2/) | SourcePawn (shared Source SourceMod plugin in [`games/source-sm/`](games/source-sm/) + ProjectSky websocket/json extensions) | SourceMod 1.13 `spcomp64` (`debian:13.7`) |
+| Counter-Strike: Source | [`games/css/`](games/css/) | SourcePawn (shared Source SourceMod plugin in [`games/source-sm/`](games/source-sm/) + ProjectSky websocket/json extensions) | SourceMod 1.13 `spcomp64` (`debian:13.7`) |
 | Empyrion - Galactic Survival | [`games/empyrion/`](games/empyrion/) | C# (mod loaded by the game's own mod loader) | Mono `csc` (`mono:6.12.0.182`) |
 | ARK: Survival Ascended | [`games/ark-ascended/`](games/ark-ascended/) | C++ (AsaApi plugin inside `ArkAscendedServer.exe`) | MSVC on `windows-2022` |
 | Hytale | [`games/hytale/`](games/hytale/) | Java (server plugin in `mods/`) | Maven (`maven:3.10.0-eclipse-temurin-25`) |
@@ -31,6 +33,7 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | Arma 3 | [`games/arma3/`](games/arma3/) | SQF (`-serverMod=` PBO) + Rust (server extension) | Cargo (`rust:1.90-bullseye`) |
 | Counter-Strike 2 | [`games/counter-strike2/`](games/counter-strike2/) | C# / .NET 10 (CounterStrikeSharp server plugin) | .NET SDK (`dotnet/sdk:10.0`) |
 | Space Engineers | [`games/space-engineers/`](games/space-engineers/) | C# (plugin loaded by the dedicated server's own plugin loader) | Mono `csc` (`mono:6.12.0.182`) |
+| Voxel Turf | [`games/voxelturf/`](games/voxelturf/) | Lua (server mod in `mods/takaro`) + Rust (relay next to the server) | Cargo (`rust:1.90-bullseye`) |
 
 Each connector is self-contained with its own Docker dev environment, build system, and scripts. See each connector's README for details.
 
@@ -100,6 +103,8 @@ just build-release-conan 1.0.0
 just build-release-terraria 0.1.0
 just build-release-valheim 2.0.0
 just build-release-tf2 0.1.0 dist windows-27330483
+just build-release-l4d2 0.1.0
+just build-release-css 0.1.0
 just build-release-empyrion 0.1.0
 TAKARO_ASA_DLL=TakaroAsa.dll just build-release-ark-ascended 0.1.0
 just build-release-hytale 0.1.0
@@ -111,6 +116,7 @@ just build-release-vrising 0.1.0
 just build-release-arma3 0.1.0
 just build-release-starrupture 0.1.0
 just build-release-space-engineers 0.1.0
+just build-release-voxelturf 0.1.0
 ```
 
 ## Connector Notes
@@ -125,6 +131,7 @@ just build-release-space-engineers 0.1.0
 - [`games/scum/`](games/scum/README.md) is a UE4SS mod inside the Windows dedicated server (Lua + a small C++ WebSocket DLL); the release zip bundles the pinned UE4SS build. No sidecar, players install nothing.
 - [`games/starrupture/`](games/starrupture/README.md) is a ModLoader plugin inside the Windows dedicated server that holds the Takaro connection itself. No sidecar, players install nothing.
 - [`games/tf2/`](games/tf2/README.md) is a SourceMod plugin inside the TF2 dedicated server (Linux or Windows), with the ProjectSky websocket and json extensions holding the Takaro connection. No sidecar, players install nothing.
+- [`games/l4d2/`](games/l4d2/README.md) and [`games/css/`](games/css/README.md) are SourceMod plugins inside the Left 4 Dead 2 and Counter-Strike: Source dedicated servers (tested on Linux), built from one game-neutral plugin core in [`games/source-sm/`](games/source-sm/) plus a small adapter per game, with the ProjectSky websocket and json extensions holding the Takaro connection. No sidecar, players install nothing.
 - [`games/empyrion/`](games/empyrion/README.md) is a C# mod loaded by the game's own mod loader in the Windows dedicated server. No sidecar, players install nothing.
 - [`games/ark-ascended/`](games/ark-ascended/README.md) is a C++ AsaApi plugin inside the Windows dedicated server; the release zip bundles the pinned AsaApi build. No sidecar, players install nothing.
 - [`games/palworld/`](games/palworld/README.md) is a UE4SS mod inside the Windows dedicated server (Lua + a small C++ DLL for the Takaro WebSocket and the server's own REST API on loopback); the release zip bundles the pinned UE4SS build. No sidecar, players install nothing.
@@ -136,6 +143,7 @@ just build-release-space-engineers 0.1.0
 - [`games/arma3/`](games/arma3/README.md) is a server mod (`@takaro`, loaded with `-serverMod=`): a small SQF addon plus a native extension for Linux and Windows that holds the Takaro WebSocket inside the server process. No sidecar, no BattlEye RCon, players install nothing.
 - [`games/counter-strike2/`](games/counter-strike2/README.md) is a CounterStrikeSharp plugin inside the CS2 dedicated server (tested on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 - [`games/space-engineers/`](games/space-engineers/README.md) is a .NET Framework server plugin (`Takaro.SpaceEngineers.dll`) loaded by the stock Space Engineers dedicated server from the `<Plugins>` list in `SpaceEngineers-Dedicated.cfg` (tested on Windows), holding the Takaro WebSocket itself. No sidecar, no Torch, players install nothing.
+- [`games/voxelturf/`](games/voxelturf/README.md) is a Lua mod in the Voxel Turf dedicated server's `mods/takaro` folder plus a small relay program (`takaro-voxelturf`, tested on Windows) that holds the Takaro WebSocket. The server's Lua has no network access, so the relay talks to the mod over the server's own external UDP interface on the same machine. Players install nothing.
 
 ## Documentation
 

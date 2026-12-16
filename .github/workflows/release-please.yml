@@ -103,6 +103,15 @@ jobs:
       soulmask_released: ${{ steps.rp.outputs['games/soulmask--release_created'] }}
       soulmask_tag: ${{ steps.rp.outputs['games/soulmask--tag_name'] }}
       soulmask_version: ${{ steps.rp.outputs['games/soulmask--version'] }}
+      l4d2_released: ${{ steps.rp.outputs['games/l4d2--release_created'] }}
+      l4d2_tag: ${{ steps.rp.outputs['games/l4d2--tag_name'] }}
+      l4d2_version: ${{ steps.rp.outputs['games/l4d2--version'] }}
+      css_released: ${{ steps.rp.outputs['games/css--release_created'] }}
+      css_tag: ${{ steps.rp.outputs['games/css--tag_name'] }}
+      css_version: ${{ steps.rp.outputs['games/css--version'] }}
+      voxelturf_released: ${{ steps.rp.outputs['games/voxelturf--release_created'] }}
+      voxelturf_tag: ${{ steps.rp.outputs['games/voxelturf--tag_name'] }}
+      voxelturf_version: ${{ steps.rp.outputs['games/voxelturf--version'] }}
     steps:
       # Author Release PRs as takaro-ci-bot[bot] instead of GITHUB_TOKEN. PRs/commits made
       # with GITHUB_TOKEN don't fire downstream events, so the required `conventional-title`
@@ -455,6 +464,39 @@ jobs:
     with:
       version: ${{ needs.release-please.outputs.soulmask_version }}
       tag: ${{ needs.release-please.outputs.soulmask_tag }}
+  release-l4d2:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.l4d2_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/l4d2.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.l4d2_version }}
+      tag: ${{ needs.release-please.outputs.l4d2_tag }}
+  release-css:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.css_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/css.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.css_version }}
+      tag: ${{ needs.release-please.outputs.css_tag }}
+  release-voxelturf:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.voxelturf_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/voxelturf.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.voxelturf_version }}
+      tag: ${{ needs.release-please.outputs.voxelturf_tag }}
 
   # takaro.io/connectors serves downloads from a committed snapshot of this repo's
   # releases, so the website only learns about a release when we tell it. This dispatch
@@ -492,6 +534,9 @@ jobs:
       - release-space-engineers
       - release-bellwright
       - release-soulmask
+      - release-l4d2
+      - release-css
+      - release-voxelturf
     if: |
       always() && (
         (needs.release-ark.result == 'success' && needs.release-please.outputs.ark_released == 'true') ||
@@ -520,7 +565,10 @@ jobs:
         (needs.release-counter-strike2.result == 'success' && needs.release-please.outputs.counter_strike2_released == 'true') ||
         (needs.release-space-engineers.result == 'success' && needs.release-please.outputs.space_engineers_released == 'true') ||
         (needs.release-bellwright.result == 'success' && needs.release-please.outputs.bellwright_released == 'true') ||
-        (needs.release-soulmask.result == 'success' && needs.release-please.outputs.soulmask_released == 'true')
+        (needs.release-soulmask.result == 'success' && needs.release-please.outputs.soulmask_released == 'true') ||
+        (needs.release-l4d2.result == 'success' && needs.release-please.outputs.l4d2_released == 'true') ||
+        (needs.release-css.result == 'success' && needs.release-please.outputs.css_released == 'true') ||
+        (needs.release-voxelturf.result == 'success' && needs.release-please.outputs.voxelturf_released == 'true')
       )
     runs-on: ubuntu-24.04
     steps:
@@ -565,7 +613,10 @@ jobs:
              || needs.release-please.outputs.counter_strike2_tag
              || needs.release-please.outputs.space_engineers_tag
              || needs.release-please.outputs.bellwright_tag
-             || needs.release-please.outputs.soulmask_tag }}
+             || needs.release-please.outputs.soulmask_tag
+             || needs.release-please.outputs.l4d2_tag
+             || needs.release-please.outputs.css_tag
+             || needs.release-please.outputs.voxelturf_tag }}
         run: |
           gh api repos/gettakaro/static-sites/dispatches \
             -f event_type=connector-released \

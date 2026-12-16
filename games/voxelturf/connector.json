@@ -1,0 +1,19 @@
+{
+  "name": "Voxel Turf",
+  "tagline": "Connector for Voxel Turf dedicated servers: a server mod plus a small relay program that holds the Takaro connection, because the game's scripts cannot open network connections.",
+  "assetMode": "all",
+  "requirements": [
+    "Voxel Turf dedicated server (Steam app 526340), tested on Windows",
+    "File access to the server folder and a way to keep the relay program running next to the server",
+    "Takaro registration token"
+  ],
+  "assets": [
+    {
+      "pattern": "takaro-voxelturf-*.zip",
+      "label": "Server mod and relay",
+      "requires": "Voxel Turf dedicated server",
+      "hint": "Stop the server, unzip into the server folder (next to vtserver.exe), copy takaro-relay\\TakaroConfig.txt.example to TakaroConfig.txt, paste the registration token, start takaro-relay\\takaro-voxelturf.exe, then start the server.",
+      "required": true
+    }
+  ]
+}
