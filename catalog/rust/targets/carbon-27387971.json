@@ -9,7 +9,7 @@
     "status": "candidate",
     "since": "2026-12-15",
     "evidence": [],
-    "notes": "Rust Dedicated Server public build 27387971 (2026-12-15 12:56 UTC) with Carbon production build v2.0.270 (GitHub release asset id 885339653, uploaded 2026-12-15 13:48 UTC). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned separately from Carbon's hook CDN for its protocol 2026.12.03.1 and installed over the archive's: the 2.0.270 archive ships hook assemblies its own loader refuses ('Error while loading hooks from ...'), and with hook updates disabled no game hook would fire."
+    "notes": "Rust Dedicated Server public build 27387971 (2026-12-15 12:56 UTC) with Carbon production build v2.0.271 (protocol 2026.12.03.1, commit f715215, GitHub release asset id 885593385, uploaded 2026-12-15 14:48 UTC; it replaced v2.0.270 an hour after that one shipped). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned separately from Carbon's hook CDN for its protocol 2026.12.03.1 and installed over the archive's: the 2.0.270 archive shipped hook assemblies its own loader refused ('Error while loading hooks from ...'), so with hook updates disabled no game hook fired; the 2.0.271 archive's Oxide hooks match the CDN's but its Community hooks still differ, so both stay pinned to the CDN bytes Carbon itself would fetch."
   },
   "inputs": {
     "server": {
@@ -72,10 +72,10 @@
       "repo": "CarbonCommunity/Carbon",
       "tag": "production_build",
       "asset": "Carbon.Linux.Release.tar.gz",
-      "assetId": 885339653,
-      "sha256": "b7413b0194400b240787e1031633713fb90f18a88cef26c285c57436599ced77",
-      "size": 21472613,
-      "updatedAt": "2026-12-15T13:48:38Z",
+      "assetId": 885593385,
+      "sha256": "8430ae34d1084d76d6fa6f71bae7d6671db6b8d0a5722e7920eb21aceea2a40a",
+      "size": 21470341,
+      "updatedAt": "2026-12-15T14:48:06Z",
       "installPath": "takaro/Carbon.Linux.Release.tar.gz"
     },
     "carbonHooksCommunity": {
