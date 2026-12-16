@@ -5,7 +5,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define PLUGIN_VERSION "0.1.0" // x-release-please-version
+#define PLUGIN_VERSION "0.1.1" // x-release-please-version
 #define TAKARO_GAME_ID "l4d2"
 #define TAKARO_GAME_NAME "Left 4 Dead 2"
 
