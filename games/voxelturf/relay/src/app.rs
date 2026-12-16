@@ -1,0 +1,446 @@
+//! Ties the parts together: what the game reports becomes state and Takaro events, what Takaro asks runs on workers.
+use crate::actions::{self, steam_of, Failure};
+use crate::bans::Bans;
+use crate::client::{Client, Handler, Options, ReplyTo};
+use crate::config::Config;
+use crate::link::Link;
+use crate::log::Log;
+use crate::players::Registry;
+use crate::profile::{Profile, VERSION};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::{Duration, Instant};
+
+const MAX_WORKERS: usize = 16;
+const HUNDRED_YEARS_MS: i64 = 100 * 365 * 86_400_000;
+
+pub struct App {
+    pub cfg: Config,
+    pub log: Arc<Log>,
+    pub players: Registry,
+    pub bans: Bans,
+    pub link: Arc<Link>,
+    pub profile: Profile,
+    client: OnceLock<Arc<Client>>,
+    me: OnceLock<Weak<App>>,
+    workers: AtomicUsize,
+    log_budget: Mutex<(Instant, u32, u32)>,
+    /// Unbans that could not reach the game yet: steamId -> name.
+    unbans: Mutex<BTreeMap<String, String>>,
+    /// Whether the game has the bans of bans.json in its own list since it last (re)connected.
+    bans_synced: Mutex<bool>,
+}
+
+type AfterReply = Box<dyn FnOnce(&App) + Send>;
+thread_local! {
+    static AFTER_REPLY: std::cell::RefCell<Option<AfterReply>> = const { std::cell::RefCell::new(None) };
+}
+
+impl App {
+    pub fn new(cfg: Config, data: Option<PathBuf>, link: Arc<Link>, log: Arc<Log>) -> Arc<App> {
+        let file = |name: &str| data.as_ref().map(|d| d.join(name));
+        let app = Arc::new(App {
+            players: Registry::new(file("players.json")),
+            bans: Bans::new(file("bans.json")),
+            link,
+            profile: Profile::default(),
+            client: OnceLock::new(),
+            me: OnceLock::new(),
+            workers: AtomicUsize::new(0),
+            log_budget: Mutex::new((Instant::now(), 0, 0)),
+            unbans: Mutex::default(),
+            bans_synced: Mutex::new(false),
+            cfg,
+            log,
+        });
+        let _ = app.me.set(Arc::downgrade(&app));
+        app
+    }
+
+    pub fn position(&self, pos: Option<[f64; 3]>) -> Value {
+        let Some([x, y, z]) = pos else { return Value::Null };
+        let r = |v: f64| (v * 100.0).round() / 100.0;
+        json!({"x": r(x), "y": r(y), "z": r(z)})
+    }
+
+    fn emit(&self, kind: &str, data: Value) {
+        if let Some(c) = self.client.get() {
+            c.event(kind, data);
+        }
+    }
+
+    fn spawn(&self, work: impl FnOnce(&App) + Send + 'static) {
+        let Some(app) = self.me.get().and_then(Weak::upgrade) else { return };
+        let _ = std::thread::Builder::new().name("takaro-work".into()).spawn(move || work(&app));
+    }
+
+    /// Runs after the reply to the current request has been queued.
+    pub fn after_reply(&self, work: impl FnOnce(&App) + Send + 'static) {
+        AFTER_REPLY.with(|a| *a.borrow_mut() = Some(Box::new(work)));
+    }
+
+    /// Connects to Takaro and starts the housekeeping thread.
+    pub fn start(self: &Arc<Self>) {
+        if self.cfg.registration_token.is_empty() {
+            self.log.warn("REGISTRATION_TOKEN is empty; a server Takaro does not know yet will be refused");
+        }
+        let mut identify = json!({
+            "identityToken": self.cfg.identity_token,
+            "name": self.cfg.server_name,
+            "game": "voxelturf",
+            "connector": {"name": "takaro-voxelturf", "version": VERSION},
+        });
+        if !self.cfg.registration_token.is_empty() {
+            identify["registrationToken"] = json!(self.cfg.registration_token);
+        }
+        let client = Client::new(Options::new(&self.cfg.ws_url, identify), self.log.clone());
+        if self.client.set(client.clone()).is_ok() {
+            if let Err(e) = client.start(self.clone()) {
+                self.log.error(&format!("cannot start the connection thread: {e}"));
+            }
+            let app = self.clone();
+            let _ = std::thread::Builder::new().name("takaro-house".into()).spawn(move || app.housekeeping());
+        }
+    }
+
+    pub fn client(&self) -> Option<&Arc<Client>> {
+        self.client.get()
+    }
+
+    // ------------------------------------------------------------------ from the game
+
+    /// One whole message from the game's Lua. Runs on the link thread, so slow work goes to a worker.
+    pub fn from_game(&self, command: &str, payload: &str) {
+        let v: Value = match payload {
+            "" => Value::Null,
+            p => match serde_json::from_str(p) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.log.warn(&format!("the game sent an unreadable '{command}': {e}"));
+                    return;
+                }
+            },
+        };
+        match command {
+            "hello" => self.hello(&v),
+            "players" => self.snapshot(&v),
+            "join" => self.joined(&v),
+            "leave" => self.left(&v),
+            "chat" => self.chat(&v),
+            "death" => self.death(&v),
+            "kill" => self.kill(&v),
+            "warn" => self.log.warn(&format!("game: {}", v.as_str().unwrap_or(""))),
+            _ => self.log.warn(&format!("the game sent an unknown '{command}'")),
+        }
+    }
+
+    /// The game (re)connected: settle who is online and put the bans in the game's list.
+    fn hello(&self, v: &Value) {
+        let version = v["version"].as_str().unwrap_or("?");
+        if version != VERSION {
+            self.log.warn(&format!("the takaro mod in the game is {version}, the relay is {VERSION}: install both from the same release"));
+        }
+        self.log.info(&format!("the game's takaro mod {version} is connected"));
+        self.snapshot(&v["players"]);
+        *self.bans_synced.lock().unwrap_or_else(|e| e.into_inner()) = false;
+        self.spawn(|app| app.sync_bans());
+    }
+
+    /// Rows of game.players: [id, name, x, y, z, hp, dead, world, level, experience].
+    pub fn update_positions(&self, rows: &Value) {
+        for r in rows.as_array().into_iter().flatten() {
+            let Some(id) = steam_of(&r[0]) else { continue };
+            if let (Some(x), Some(y), Some(z)) = (r[2].as_f64(), r[3].as_f64(), r[4].as_f64()) {
+                self.players.moved(&id, [x, y, z]);
+            }
+            if let Some(l) = r[8].as_i64() {
+                self.players.set_level(&id, l);
+            }
+        }
+    }
+
+    fn snapshot(&self, rows: &Value) {
+        let mut seen = Vec::new();
+        for r in rows.as_array().into_iter().flatten() {
+            let Some(id) = steam_of(&r[0]) else { continue };
+            let pos = match (r[2].as_f64(), r[3].as_f64(), r[4].as_f64()) {
+                (Some(x), Some(y), Some(z)) => Some([x, y, z]),
+                _ => None,
+            };
+            seen.push((id, r[1].as_str().unwrap_or("").to_string(), pos));
+        }
+        let (joined, left) = self.players.settle(&seen);
+        self.update_positions(rows);
+        for id in joined {
+            self.session_event("player-connected", &id);
+            self.check_ban(&id);
+        }
+        for id in left {
+            self.session_event("player-disconnected", &id);
+        }
+    }
+
+    fn session_event(&self, kind: &str, id: &str) {
+        let Some(p) = self.players.get(id) else { return };
+        let mut data = json!({"player": p.to_takaro()});
+        if p.pos.is_some() {
+            data["position"] = self.position(p.pos);
+        }
+        self.emit(kind, data);
+        self.spawn(|app| app.players.save());
+    }
+
+    fn joined(&self, r: &Value) {
+        let Some(id) = steam_of(&r[0]) else { return };
+        let pos = match (r[2].as_f64(), r[3].as_f64(), r[4].as_f64()) {
+            (Some(x), Some(y), Some(z)) => Some([x, y, z]),
+            _ => None,
+        };
+        let new = self.players.join(&id, r[1].as_str().unwrap_or(""), pos);
+        if let Some(l) = r[8].as_i64() {
+            self.players.set_level(&id, l);
+        }
+        if new {
+            self.session_event("player-connected", &id);
+        }
+        self.check_ban(&id);
+    }
+
+    fn left(&self, v: &Value) {
+        let Some(id) = steam_of(&v[0]) else { return };
+        if self.players.leave(&id) {
+            self.session_event("player-disconnected", &id);
+        }
+    }
+
+    /// A player banned in bans.json who still got in (the game's list was not synced yet) is removed again.
+    fn check_ban(&self, id: &str) {
+        if self.bans.active(id, crate::time::now_ms()).is_none() {
+            return;
+        }
+        let id = id.to_string();
+        self.spawn(move |app| {
+            if let Err(e) = app.enforce_ban(&id) {
+                app.log.warn(&format!("could not remove banned player {id}: {}", e.message));
+            }
+        });
+    }
+
+    pub fn enforce_ban(&self, id: &str) -> Result<Value, Failure> {
+        let Some(ban) = self.bans.active(id, crate::time::now_ms()) else { return Ok(Value::Null) };
+        // Takaro sends a permanent ban as one that ends in the year 3021.
+        let until = ban.expires.filter(|e| e - crate::time::now_ms() < HUNDRED_YEARS_MS);
+        let until = until.map_or(String::new(), |e| format!(" until {} UTC", crate::time::iso(e)[..16].replace('T', " ")));
+        let why = if ban.reason.is_empty() { String::new() } else { format!(": {}", ban.reason) };
+        actions::remove_player(self, id, &format!("Banned{until}{why}"))
+    }
+
+    pub fn queue_unban(&self, id: &str, name: &str) {
+        self.unbans.lock().unwrap_or_else(|e| e.into_inner()).insert(id.into(), name.into());
+    }
+
+    /// Puts every active ban in the game's own list, and lifts the ones that ran out or were lifted while it was away.
+    fn sync_bans(&self) {
+        if !self.link.connected() {
+            return;
+        }
+        let now = crate::time::now_ms();
+        let mut ok = true;
+        for row in self.bans.list(now).as_array().into_iter().flatten() {
+            let id = row["player"]["gameId"].as_str().unwrap_or("");
+            let Some(acc) = crate::players::account(id) else { continue };
+            let name = self.bans.active(id, now).map(|b| b.name).unwrap_or_default();
+            let reason = row["reason"].as_str().unwrap_or("Banned");
+            if let Err(e) = self.link.call("ban", json!([acc, name, reason])) {
+                self.log.warn(&format!("could not put the ban of {id} in the game's list: {}", e.message));
+                ok = false;
+            }
+        }
+        let pending: Vec<(String, String)> = std::mem::take(&mut *self.unbans.lock().unwrap_or_else(|e| e.into_inner())).into_iter().collect();
+        for (id, name) in pending {
+            let Some(acc) = crate::players::account(&id) else { continue };
+            if let Err(e) = self.link.call("unban", json!([acc, name.clone()])) {
+                self.log.warn(&format!("could not lift the ban of {id} in the game's list: {}", e.message));
+                self.queue_unban(&id, &name);
+                ok = false;
+            }
+        }
+        *self.bans_synced.lock().unwrap_or_else(|e| e.into_inner()) = ok;
+    }
+
+    /// ["global"|"whisper", ...]: [id, channel, text, recipientId|null]
+    fn chat(&self, v: &Value) {
+        let Some(id) = steam_of(&v[0]) else { return };
+        let Some(p) = self.players.get(&id).filter(|p| p.online) else { return };
+        let text = v[2].as_str().unwrap_or("");
+        if text.trim().is_empty() {
+            return;
+        }
+        let channel = if v[1].as_str() == Some("whisper") { "whisper" } else { "global" };
+        let mut data = json!({"player": p.to_takaro(), "channel": channel, "msg": text});
+        if channel == "whisper" {
+            if let Some(r) = steam_of(&v[3]).and_then(|r| self.players.get(&r)) {
+                data["recipient"] = r.to_takaro();
+            }
+        }
+        if p.pos.is_some() {
+            data["position"] = self.position(p.pos);
+        }
+        self.emit("chat-message", data);
+    }
+
+    /// [id, attackerId|null, x, y, z]
+    fn death(&self, v: &Value) {
+        let Some(id) = steam_of(&v[0]) else { return };
+        let Some(p) = self.players.get(&id).filter(|p| p.online) else { return };
+        let pos = [2, 3, 4].map(|i| v[i].as_f64().unwrap_or(0.0));
+        let mut data = json!({"player": p.to_takaro(), "position": self.position(Some(pos))});
+        if let Some(k) = steam_of(&v[1]).filter(|k| *k != id).and_then(|k| self.players.get(&k)) {
+            data["attacker"] = k.to_takaro();
+        }
+        self.emit("player-death", data);
+    }
+
+    /// [id, entity, weapon|null, x, y, z]
+    fn kill(&self, v: &Value) {
+        let Some(id) = steam_of(&v[0]) else { return };
+        let Some(p) = self.players.get(&id) else { return };
+        let pos = [3, 4, 5].map(|i| v[i].as_f64().unwrap_or(0.0));
+        let weapon = v[2].as_str().filter(|w| !w.is_empty()).unwrap_or("Fists");
+        self.emit(
+            "entity-killed",
+            json!({
+                "player": p.to_takaro(),
+                "entity": v[1].as_str().unwrap_or("NPC"),
+                "weapon": weapon,
+                "position": self.position(Some(pos)),
+            }),
+        );
+    }
+
+    /// Server log lines, at most LOG_LINES_PER_MINUTE (Takaro rate-limits them per server).
+    pub fn log_line(&self, line: &str) {
+        let line = line.trim();
+        if line.is_empty() || !self.cfg.forward_log || noise(line) {
+            return;
+        }
+        {
+            let mut b = self.log_budget.lock().unwrap_or_else(|e| e.into_inner());
+            if b.0.elapsed() >= Duration::from_secs(60) {
+                if b.2 > 0 {
+                    self.log.info(&format!("{} server log lines over the limit of {}/min were not sent", b.2, self.cfg.log_lines_per_minute));
+                }
+                *b = (Instant::now(), 0, 0);
+            }
+            if b.1 >= self.cfg.log_lines_per_minute {
+                b.2 += 1;
+                return;
+            }
+            b.1 += 1;
+        }
+        let msg: String = line.chars().take(2000).collect();
+        self.emit("log", json!({"msg": msg}));
+    }
+
+    /// Slow work: follows the server log, lifts bans that ran out, and marks everyone offline when the game is gone.
+    fn housekeeping(self: Arc<Self>) {
+        let mut tail = crate::logtail::LogTail::new(self.cfg.game_dir.join("logs").join("serverlog.txt"));
+        let mut was_connected = false;
+        let mut last_expiry = Instant::now();
+        loop {
+            std::thread::sleep(Duration::from_secs(1));
+            if self.cfg.forward_log {
+                for line in tail.poll() {
+                    self.log_line(&line);
+                }
+            }
+            let connected = self.link.connected();
+            if was_connected && !connected {
+                self.log.warn("the game stopped answering; everyone is offline until it is back");
+                for p in self.players.online() {
+                    if self.players.leave(&p.steam_id) {
+                        self.session_event("player-disconnected", &p.steam_id);
+                    }
+                }
+            }
+            was_connected = connected;
+            if connected && last_expiry.elapsed() >= Duration::from_secs(10) {
+                last_expiry = Instant::now();
+                self.expire_bans();
+                let synced = *self.bans_synced.lock().unwrap_or_else(|e| e.into_inner());
+                if !synced || !self.unbans.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+                    self.sync_bans();
+                }
+            }
+        }
+    }
+
+    /// Bans whose time is up leave bans.json and the game's list.
+    fn expire_bans(&self) {
+        let now = crate::time::now_ms();
+        for (id, ban) in self.bans.expired(now) {
+            if let Some(acc) = crate::players::account(&id) {
+                match self.link.call("unban", json!([acc, ban.name.clone()])) {
+                    Ok(_) => self.log.info(&format!("the ban of {id} ran out and was lifted")),
+                    Err(e) => {
+                        self.log.warn(&format!("could not lift the expired ban of {id}: {}", e.message));
+                        self.queue_unban(&id, &ban.name);
+                    }
+                }
+            }
+            let _ = self.bans.remove(&id);
+        }
+    }
+
+    // ------------------------------------------------------------------ to Takaro
+
+    pub fn capabilities(&self) -> Value {
+        let mut list: Vec<Value> = actions::ACTIONS
+            .iter()
+            .filter_map(|(_, c)| c.map(|c| if c == "players.progression" { json!({"name": c, "parameters": {"source": "server"}}) } else { json!({"name": c}) }))
+            .collect();
+        list.extend(actions::EVENTS.iter().map(|e| json!({"name": format!("events.{e}")})));
+        list.push(self.profile.capability());
+        Value::Array(list)
+    }
+}
+
+/// Lines the server writes all the time without anything happening: chunk loading, the "port unreachable" echo of the
+/// external API while the relay was away, vehicle spawn retries.
+fn noise(line: &str) -> bool {
+    const NOISE: &[&str] = &["Loading from disc:", "Rcv From Error 10054", "No valid vehicles to spawn", "Saving to disc:"];
+    NOISE.iter().any(|n| line.contains(n))
+}
+
+impl Handler for App {
+    fn capabilities(&self) -> Value {
+        App::capabilities(self)
+    }
+
+    fn request(&self, client: Arc<Client>, reply: ReplyTo, action: String, args: Value) {
+        if self.workers.fetch_add(1, SeqCst) >= MAX_WORKERS {
+            self.workers.fetch_sub(1, SeqCst);
+            client.reply(&reply, Err(Failure::new("internal", "too many requests at once")));
+            return;
+        }
+        self.spawn(move |app| {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| actions::run(app, &action, &args)))
+                .unwrap_or_else(|_| Err(Failure::new("internal", "the connector failed on this request")));
+            if let Err(e) = &result {
+                app.log.warn(&format!("{action} failed ({}): {}", e.code, e.message));
+            }
+            client.reply(&reply, result);
+            app.workers.fetch_sub(1, SeqCst);
+            if let Some(work) = AFTER_REPLY.with(|a| a.borrow_mut().take()) {
+                let until = Instant::now() + Duration::from_secs(2);
+                while !client.drained() && Instant::now() < until {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                work(app);
+            }
+        });
+    }
+}
