@@ -89,6 +89,9 @@ Set `takaro_css_debug 1` to log every Takaro request and the response the plugin
   back. Money is capped at 16000, the game's own limit. Living players only, at most 10 weapons per call.
 - `getPlayerInventory` lists `m_hMyWeapons` (grenade counts from `m_iAmmo`), armor, helmet, defuse
   kit and money.
+- `teleportPlayer` (shared core) moves the player to the lowest free spot at or just above the
+  target: Takaro stores whole-number positions, so a saved spot can sit inside the floor, and the
+  engine would put a stuck player back.
 - `listLocations` reads the running map: Terrorist and Counter-Terrorist spawns, the bomb site
   centres from `cs_player_manager` and hostages.
 - No gamedata signatures: everything goes through SourceMod core, game events and netprops.
