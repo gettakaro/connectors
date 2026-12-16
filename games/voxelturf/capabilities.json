@@ -83,8 +83,8 @@
     "getMapTile": {
       "status": "live-supported",
       "responseShape": "{mimeType,data}",
-      "reason": "tiles cut from the game's own minimap colours of the top block of every column, sampled chunk by chunk by the mod and kept on disk by the relay; one Dimension, the server's world",
-      "liveVerified": false
+      "reason": "tiles cut from the game's own minimap colours of the top block of every column, sampled chunk by chunk by the mod and kept on disk by the relay; one Dimension, the server's world, z right and x up like the game's map",
+      "liveVerified": true
     },
     "sendMessage": {
       "status": "live-supported",

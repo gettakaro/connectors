@@ -73,7 +73,7 @@ Checked on Voxel Turf 1.9.10 (Windows server), 2026-12-16. ✅ works, ⚠️ wor
 | Item list | ✅ | Every item with its name |
 | Entity list | ✅ | Bandit, CDF Officer, Civilian and Gangster |
 | Locations | ❌ | |
-| World map | ❌ | |
+| World map | ✅ | Drawn by the server, turned like the game's own map. A new world takes about 10 minutes with nobody online; new buildings show once a player has been near them |
 | Send a message | ✅ | To everyone or to one player |
 | Console commands | ✅ | Only commands in `CONSOLE_ALLOWLIST` |
 | Kick | ✅ | The player sees the reason in chat |
@@ -84,7 +84,7 @@ Checked on Voxel Turf 1.9.10 (Windows server), 2026-12-16. ✅ works, ⚠️ wor
 | Shut down the server | ✅ | Only with `ENABLE_DESTRUCTIVE_COMMANDS=true` |
 | Player joined / left | ✅ | |
 | Chat messages | ✅ | |
-| Player death | ✅ | The killer is named when it is another player |
+| Player death | ✅ | |
 | Entity killed | ⚠️ | Kills with guns, with the weapon; kills by explosives or vehicles can be missed |
 | Server log lines | ⚠️ | Only with `--outputToFile`; at most 60 lines a minute by default |
 | Discord chat bridge | ✅ | |

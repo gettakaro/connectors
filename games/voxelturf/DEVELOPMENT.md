@@ -11,18 +11,20 @@ mod/takaro/scripts/          the server mod, loaded after the game's own scripts
   takaro/link.lua            the relay link: numbered, acknowledged parts over UDP
   takaro/game.lua            one function per request (players, inventory, give, teleport, kick, unban, items, ...)
   takaro/main.lua            hooks: chat (processCommand), shots (GunItem_OnUseCommon), the 0.25 s scan for
-                             joins, leaves, deaths and mob kills
+                             joins, leaves, deaths and mob kills, the map sampler
 relay/                       takaro-voxelturf(.exe), Rust
   link.rs                    the mirror of link.lua
   client.rs                  Takaro WebSocket client, protocol v1, outbox for outages
   app.rs                     wires everything together; messages from the game become Takaro events
   actions.rs, args.rs        one handler per Takaro action
+  map.rs                     the world picture and its tiles
   players.rs, bans.rs, logtail.rs, profile.rs, config.rs
 tests/run.lua                the mod against a fake game API (LuaJIT)
 ```
 
 A message is `<command>|<payload>`; the mod answers requests with `res|<id>|ok|<json>` or `res|<id>|err|<text>`.
-Events from the mod: `join`, `leave`, `players` (every 5 s), `chat`, `death`, `kill`, `hello`.
+Events from the mod: `join`, `leave`, `players` (every 5 s), `chat`, `death`, `kill`, `hello`, `map` (one chunk's
+colours).
 
 ## Build and test
 
@@ -46,3 +48,9 @@ Everything runs in the image of `Dockerfile.builder`; no game files are needed.
   nothing of the attempt.
 - The game's chat font has no glyphs past Latin-1; `game.plain` writes arrows, dashes and curly quotes as ASCII.
 - The server runs with strict Lua: an error in a mod stops the server, so every entry point runs under `pcall`.
+- The map comes from the game itself: `Chunk:sampleMinimapTextures()` gives the minimap colour of every column
+  and `Chunk:sampleHeight()` the height for the relief. Chunks unload when nobody is near, so while the server is
+  empty the mod asks for the next undrawn chunk with `ChunkContainer:requestPreloadSingle` (a 1024 x 1024 world
+  takes about 10 minutes). With players online it only redraws loaded chunks, every 10 minutes at most. The relay
+  keeps the picture in `takaro-data/map/` and cuts the tiles. The game's own map has z to the right and x up; the
+  tiles and the declared axes follow it.
