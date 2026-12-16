@@ -57,9 +57,10 @@ link.onMessage = function(command, payload)
 	if command == "req" then request(payload) end
 end
 
--- A new relay: tell it who is here, so it can settle what it missed.
+-- A new relay: tell it who is here, so it can settle what it missed. It may also have lost its map, so the map
+-- starts over (the crawl runs again while nobody is online).
 link.onRelay = function()
-	T.mapSeen = {}
+	T.mapSeen, T.crawl = {}, nil
 	emit("hello", { version = T.VERSION, players = game.players(), world = game.worldInfo() })
 end
 

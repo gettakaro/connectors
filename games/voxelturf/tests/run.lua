@@ -353,6 +353,17 @@ test("the map: loaded chunks first, then a crawl over the rest of the world", fu
 		assert(p[1] > -64 and p[1] < 64 and p[2] > -32 and p[2] < 32, "inside the world")
 	end
 	chunks[1], chunks[2] = nil, nil
+	table.remove(players, 1)
+	for _ = 1, 40 do tick(0.3) drain() end
+	before = #preloads
+	tick(0.3) tick(0.3)
+	eq(#preloads, before, "the crawl ends after three passes")
+	fromRelay("H R3")
+	drain()
+	tick(0.3) tick(0.3) drain()
+	assert(#preloads > before, "a new relay, which may have lost its map, starts the crawl again")
+	table.insert(players, 1, limon)
+	tick(0.3) drain()
 end)
 
 test("long answers travel in parts and are put together", function()
