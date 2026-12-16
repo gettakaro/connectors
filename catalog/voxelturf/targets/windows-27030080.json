@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "id": "windows-27030080",
+  "game": "voxelturf",
+  "platform": "windows",
+  "revision": "27030080",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-16",
+    "evidence": [
+      "games/voxelturf/capabilities.json (status and game API per action and event)",
+      "games/voxelturf/tests/run.lua (the Lua mod against a fake game, every build)"
+    ],
+    "notes": "Voxel Turf Dedicated Server 1.9.10, Steam build 27030080 on the public branch. The depot manifests and file hashes were recorded from a server installed by Steam from this build."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 526340,
+      "branch": "public",
+      "buildid": 27030080,
+      "os": "windows",
+      "arch": "64",
+      "depots": {
+        "1004": {
+          "manifest": "7604377918839582995",
+          "size": 67863136
+        },
+        "526342": {
+          "manifest": "906097086686347295",
+          "size": 37638082
+        }
+      },
+      "files": {
+        "vtserver.exe": {
+          "sha256": "f90bae0fa8196868d659542a5a0fcf2e54c097cd024962b8831719b59062b21f",
+          "size": 9683968
+        },
+        "steam_api64.dll": {
+          "sha256": "a44e5537939ae4eebc69000589aa9b2437a667813a1657cc779198bae9b815a9",
+          "size": 298856
+        },
+        "scripts/server/server_commands.lua": {
+          "sha256": "6150597ec4482086b466473149295b3d6409807115b9f16cd364d8b43d36c43c",
+          "size": 51034
+        }
+      },
+      "credentials": {
+        "accountEnv": "STEAM_USER"
+      }
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "rust",
+      "tag": "1.90-bullseye",
+      "digest": "sha256:cfb3f582db21e4b4168bffa96397db118d288f1c55026cf016911e147476184e"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/voxelturf/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "rust",
+      "tag": "1.90-bullseye",
+      "digest": "sha256:cfb3f582db21e4b4168bffa96397db118d288f1c55026cf016911e147476184e"
+    },
+    "deps": {
+      "rustls": {
+        "coordinate": "crates.io:rustls:0.23.48",
+        "sha256": "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8",
+        "resolvedCoordinate": "https://static.crates.io/crates/rustls/rustls-0.23.48.crate"
+      },
+      "tungstenite": {
+        "coordinate": "crates.io:tungstenite:0.24.0",
+        "sha256": "18e5b8366ee7a95b16d32197d0b2604b43a0be89dc5fac9f8e96ccafbaedda8a",
+        "resolvedCoordinate": "https://static.crates.io/crates/tungstenite/tungstenite-0.24.0.crate"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-voxelturf-27030080-{version}.zip",
+      "installDir": "TakaroVoxelTurf"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "savegames/",
+    "settings/",
+    "mods/",
+    "TakaroVoxelTurf/"
+  ],
+  "notes": "One zip holds the Lua mod (mods/takaro) and the relay for Windows and Linux (takaro-relay), both built in the image of games/voxelturf/Dockerfile.builder, whose base is the toolchain pinned here. Steam serves the dedicated server only to an account that owns Voxel Turf, so release verification is contract level. takaro-maint deploy unpacks to TakaroVoxelTurf/ and keeps a takaro_settings.lua and TakaroConfig.txt that are already there; cargo checks every crate against Cargo.lock, and the two that carry the Takaro connection are recorded here."
+}

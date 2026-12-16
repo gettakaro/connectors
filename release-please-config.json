@@ -389,6 +389,11 @@
           "path": "mod/addons/sourcemod/scripting/takaro_css.sp"
         }
       ]
+    },
+    "games/voxelturf": {
+      "release-type": "simple",
+      "component": "voxelturf",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

@@ -33,6 +33,7 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | Arma 3 | [`games/arma3/`](games/arma3/) | SQF (`-serverMod=` PBO) + Rust (server extension) | Cargo (`rust:1.90-bullseye`) |
 | Counter-Strike 2 | [`games/counter-strike2/`](games/counter-strike2/) | C# / .NET 10 (CounterStrikeSharp server plugin) | .NET SDK (`dotnet/sdk:10.0`) |
 | Space Engineers | [`games/space-engineers/`](games/space-engineers/) | C# (plugin loaded by the dedicated server's own plugin loader) | Mono `csc` (`mono:6.12.0.182`) |
+| Voxel Turf | [`games/voxelturf/`](games/voxelturf/) | Lua (server mod in `mods/takaro`) + Rust (relay next to the server) | Cargo (`rust:1.90-bullseye`) |
 
 Each connector is self-contained with its own Docker dev environment, build system, and scripts. See each connector's README for details.
 
@@ -115,6 +116,7 @@ just build-release-vrising 0.1.0
 just build-release-arma3 0.1.0
 just build-release-starrupture 0.1.0
 just build-release-space-engineers 0.1.0
+just build-release-voxelturf 0.1.0
 ```
 
 ## Connector Notes
@@ -141,6 +143,7 @@ just build-release-space-engineers 0.1.0
 - [`games/arma3/`](games/arma3/README.md) is a server mod (`@takaro`, loaded with `-serverMod=`): a small SQF addon plus a native extension for Linux and Windows that holds the Takaro WebSocket inside the server process. No sidecar, no BattlEye RCon, players install nothing.
 - [`games/counter-strike2/`](games/counter-strike2/README.md) is a CounterStrikeSharp plugin inside the CS2 dedicated server (tested on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 - [`games/space-engineers/`](games/space-engineers/README.md) is a .NET Framework server plugin (`Takaro.SpaceEngineers.dll`) loaded by the stock Space Engineers dedicated server from the `<Plugins>` list in `SpaceEngineers-Dedicated.cfg` (tested on Windows), holding the Takaro WebSocket itself. No sidecar, no Torch, players install nothing.
+- [`games/voxelturf/`](games/voxelturf/README.md) is a Lua mod in the Voxel Turf dedicated server's `mods/takaro` folder plus a small relay program (`takaro-voxelturf`, tested on Windows) that holds the Takaro WebSocket. The server's Lua has no network access, so the relay talks to the mod over the server's own external UDP interface on the same machine. Players install nothing.
 
 ## Documentation
 
