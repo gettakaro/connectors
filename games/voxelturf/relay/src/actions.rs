@@ -47,6 +47,7 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
     ("unbanPlayer", Some("moderation.unban")),
     ("listBans", Some("moderation.listBans")),
     ("shutdown", Some("server.shutdown")),
+    ("getMapTile", None),
     ("getGameIcon", None),
 ];
 
@@ -84,9 +85,19 @@ pub fn run(app: &App, action: &str, raw: &Value) -> Answer {
         "unbanPlayer" => unban(app, &a),
         "listBans" => Ok(app.bans.list(crate::time::now_ms())),
         "shutdown" => shutdown(app),
+        "getMapTile" => map_tile(app, &a),
         "getGameIcon" => Ok(app.profile.icon_answer()),
         other => Err(Failure::new("unsupported", &format!("unknown action '{other}'"))),
     }
+}
+
+fn map_tile(app: &App, a: &Args) -> Answer {
+    let (Some(z), Some(x), Some(y)) = (a.num("zoom").or_else(|| a.num("z")), a.num("x"), a.num("y")) else {
+        return Err(Failure::args("getMapTile takes { dimension, zoom, x, y }"));
+    };
+    let png = app.map.tile(a.str("dimension").as_deref(), z as i64, x as i64, y as i64)?;
+    use base64::Engine;
+    Ok(json!({"mimeType": "image/png", "data": base64::engine::general_purpose::STANDARD.encode(png)}))
 }
 
 fn reachability(app: &App) -> Value {
@@ -326,4 +337,22 @@ fn console(app: &App, command: &str) -> Value {
 /// The SteamID64 of a game player id, for the game's messages.
 pub fn steam_of(v: &Value) -> Option<String> {
     v.as_u64().or_else(|| v.as_f64().filter(|f| *f >= 1.0).map(|f| f as u64)).and_then(steam64)
+}
+
+#[cfg(test)]
+mod coverage {
+    use std::collections::BTreeSet;
+
+    /// capabilities.json says live-supported for exactly the actions and events the relay declares to Takaro.
+    #[test]
+    fn capabilities_json_matches_the_code() {
+        let caps: serde_json::Value = serde_json::from_str(include_str!("../../capabilities.json")).unwrap();
+        let supported = |kind: &str| -> BTreeSet<String> {
+            caps[kind].as_object().unwrap().iter().filter(|(_, v)| v["status"] == "live-supported").map(|(k, _)| k.clone()).collect()
+        };
+        let actions: BTreeSet<String> = super::ACTIONS.iter().map(|(a, _)| a.to_string()).collect();
+        let events: BTreeSet<String> = super::EVENTS.iter().map(|e| e.to_string()).collect();
+        assert_eq!(supported("actions"), actions);
+        assert_eq!(supported("events"), events);
+    }
 }

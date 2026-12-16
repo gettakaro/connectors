@@ -16,8 +16,9 @@ IDENTITY_TOKEN=
 # Takaro connection. Only change it if Takaro told you to.
 TAKARO_WS_URL=wss://connect.takaro.io/
 
-# The Voxel Turf server folder (where vtserver and mods/ are). Relative to this file; "." when the relay sits there.
-GAME_DIR=.
+# The Voxel Turf server folder (where vtserver.exe and mods/ are). Relative to this file: ".." when the relay sits in
+# <server>/takaro-relay, as the release zip unpacks it.
+GAME_DIR=..
 
 # The server's port (--port when you start it; the game's default is 5728) and the address of the server.
 GAME_PORT=5728
