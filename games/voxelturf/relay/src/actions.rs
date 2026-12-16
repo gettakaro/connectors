@@ -266,8 +266,8 @@ fn ban(app: &App, a: &Args) -> Answer {
     app.bans.add(&id, Ban { name: name.clone(), reason: reason.clone(), expires }).map_err(|_| unsaved())?;
     app.log.info(&format!("banned {id} until {}", expires.map_or("forever".into(), crate::time::iso)));
     // The game's own ban list only takes bans from a player of higher rank, so the relay keeps the ban and turns the
-    // player away itself: now if online, and at every join until the ban ends.
-    if app.link.connected() {
+    // player away itself: now if online, and at every join until the ban ends. Takaro bans offline players too.
+    if app.link.connected() && app.players.get(&id).is_some_and(|p| p.online) {
         app.enforce_ban(&id)?;
     }
     Ok(Value::Null)
