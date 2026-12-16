@@ -92,6 +92,9 @@ Set `takaro_l4d2_debug 1` to log every Takaro request and the response the plugi
   and answers an error when the item did not arrive. Living survivors only, at most 10 per call.
 - `getPlayerInventory` lists weapon slots 0-5 (primary, secondary, throwable, medkit, pills, carried
   item); dual pistols count 2.
+- `teleportPlayer` (shared core) moves the player to the lowest free spot at or just above the
+  target: Takaro stores whole-number positions, so a saved spot can sit inside the floor, and the
+  engine would put a stuck player back.
 - `listLocations` reads the running map: `info_player_start` (survivor start), checkpoint doors,
   `info_changelevel` (end saferoom) and `trigger_finale`.
 - An empty Left 4 Dead 2 server hibernates and then runs no plugin timers, so the connection would

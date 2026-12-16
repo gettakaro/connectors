@@ -1448,16 +1448,43 @@ void HandleTeleportPlayer(const char[] requestId, const JSON request)
     return;
   }
 
-  TeleportEntity(client, target, NULL_VECTOR, view_as<float>({0.0, 0.0, 0.0}));
+  // Takaro stores positions as whole numbers, so a saved spot (a teleports module waypoint) can sit a
+  // fraction of a unit inside the floor. The engine then finds the player stuck on its next movement
+  // tick and puts them back where they were, after this action already answered success. Lift the
+  // point until the player's hull fits; the player drops back onto the floor.
+  float spot[3];
+  FindFreeTeleportSpot(client, target, spot);
+  TeleportEntity(client, spot, NULL_VECTOR, view_as<float>({0.0, 0.0, 0.0}));
 
   float now[3];
   GetClientAbsOrigin(client, now);
-  if (GetVectorDistance(now, target) > 1.0) {
+  if (GetVectorDistance(now, spot) > 1.0) {
     SendErrorResponse(requestId, "teleport-failed", "The game did not move the player to the position");
     return;
   }
 
   RespondNull(requestId);
+}
+
+// Writes to spot the lowest point at most 32 units above target where the client's hull is free,
+// or target itself when none is.
+void FindFreeTeleportSpot(int client, const float target[3], float spot[3])
+{
+  float mins[3], maxs[3];
+  GetClientMins(client, mins);
+  GetClientMaxs(client, maxs);
+  spot = target;
+  for (int step = 0; step <= 8; step++) {
+    spot[2] = target[2] + float(step) * 4.0;
+    TR_TraceHullFilter(spot, spot, mins, maxs, MASK_PLAYERSOLID, TraceIgnoreEntity, client);
+    if (!TR_DidHit() && !TR_StartSolid()) return;
+  }
+  spot = target;
+}
+
+public bool TraceIgnoreEntity(int entity, int contentsMask, any ignored)
+{
+  return entity != ignored;
 }
 
 void HandleKickPlayer(const char[] requestId, const JSON request)
