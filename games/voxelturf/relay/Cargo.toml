@@ -18,6 +18,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 webpki-roots = "0.26"
+png = "0.17"
 base64 = "0.22"
 ring = "0.17"
 

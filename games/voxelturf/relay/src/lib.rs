@@ -9,6 +9,7 @@ pub mod config;
 pub mod link;
 pub mod log;
 pub mod logtail;
+pub mod map;
 pub mod players;
 pub mod profile;
 pub mod time;

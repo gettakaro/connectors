@@ -6,6 +6,7 @@ use crate::config::Config;
 use crate::link::Link;
 use crate::log::Log;
 use crate::players::Registry;
+use crate::map::Map;
 use crate::profile::{Profile, VERSION};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -24,6 +25,7 @@ pub struct App {
     pub bans: Bans,
     pub link: Arc<Link>,
     pub profile: Profile,
+    pub map: Map,
     client: OnceLock<Arc<Client>>,
     me: OnceLock<Weak<App>>,
     workers: AtomicUsize,
@@ -47,6 +49,7 @@ impl App {
             bans: Bans::new(file("bans.json")),
             link,
             profile: Profile::default(),
+            map: Map::new(data.as_ref().map(|d| d.join("map")).filter(|d| std::fs::create_dir_all(d).is_ok()), log.clone()),
             client: OnceLock::new(),
             me: OnceLock::new(),
             workers: AtomicUsize::new(0),
@@ -66,7 +69,11 @@ impl App {
     pub fn position(&self, pos: Option<[f64; 3]>) -> Value {
         let Some([x, y, z]) = pos else { return Value::Null };
         let r = |v: f64| (v * 100.0).round() / 100.0;
-        json!({"x": r(x), "y": r(y), "z": r(z)})
+        let mut p = json!({"x": r(x), "y": r(y), "z": r(z)});
+        if let Some(d) = self.map.dimension() {
+            p["dimension"] = json!(d);
+        }
+        p
     }
 
     fn emit(&self, kind: &str, data: Value) {
@@ -135,6 +142,7 @@ impl App {
             "chat" => self.chat(&v),
             "death" => self.death(&v),
             "kill" => self.kill(&v),
+            "map" => self.map_area(&v),
             "warn" => self.log.warn(&format!("game: {}", v.as_str().unwrap_or(""))),
             _ => self.log.warn(&format!("the game sent an unknown '{command}'")),
         }
@@ -147,6 +155,14 @@ impl App {
             self.log.warn(&format!("the takaro mod in the game is {version}, the relay is {VERSION}: install both from the same release"));
         }
         self.log.info(&format!("the game's takaro mod {version} is connected"));
+        let w = &v["world"];
+        if let (Some(name), Some(x0), Some(x1), Some(z0), Some(z1)) = (w["name"].as_str(), w["xmin"].as_i64(), w["xmax"].as_i64(), w["zmin"].as_i64(), w["zmax"].as_i64()) {
+            if self.map.select(name, x0, x1, z0, z1) {
+                if let Some(c) = self.client.get() {
+                    c.send_capabilities(self.capabilities());
+                }
+            }
+        }
         self.snapshot(&v["players"]);
         *self.bans_synced.lock().unwrap_or_else(|e| e.into_inner()) = false;
         self.spawn(|app| app.sync_bans());
@@ -298,6 +314,13 @@ impl App {
         self.emit("chat-message", data);
     }
 
+    /// [x0, z0, xs, zs, "rrggbb" per block]: the top-block colours of one sampled chunk.
+    fn map_area(&self, v: &Value) {
+        if let (Some(x0), Some(z0), Some(xs), Some(zs), Some(hex)) = (v[0].as_i64(), v[1].as_i64(), v[2].as_u64(), v[3].as_u64(), v[4].as_str()) {
+            self.map.area(x0, z0, xs as usize, zs as usize, hex);
+        }
+    }
+
     /// [id, attackerId|null, x, y, z]
     fn death(&self, v: &Value) {
         let Some(id) = steam_of(&v[0]) else { return };
@@ -355,6 +378,7 @@ impl App {
         let mut tail = crate::logtail::LogTail::new(self.cfg.game_dir.join("logs").join("serverlog.txt"));
         let mut was_connected = false;
         let mut last_expiry = Instant::now();
+        let mut last_map = Instant::now();
         loop {
             std::thread::sleep(Duration::from_secs(1));
             if self.cfg.forward_log {
@@ -372,6 +396,10 @@ impl App {
                 }
             }
             was_connected = connected;
+            if last_map.elapsed() >= Duration::from_secs(30) {
+                last_map = Instant::now();
+                self.map.flush();
+            }
             if connected && last_expiry.elapsed() >= Duration::from_secs(10) {
                 last_expiry = Instant::now();
                 self.expire_bans();
@@ -408,6 +436,7 @@ impl App {
             .filter_map(|(_, c)| c.map(|c| if c == "players.progression" { json!({"name": c, "parameters": {"source": "server"}}) } else { json!({"name": c}) }))
             .collect();
         list.extend(actions::EVENTS.iter().map(|e| json!({"name": format!("events.{e}")})));
+        list.extend(self.map.capability());
         list.push(self.profile.capability());
         Value::Array(list)
     }
