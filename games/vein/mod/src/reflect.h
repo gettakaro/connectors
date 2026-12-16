@@ -99,8 +99,11 @@ void* FindProperty(void* structPtr, const std::string& name);
 int32_t PropertyOffset(void* prop);
 std::string PropertyTypeName(void* prop);
 
-// UClass* from a resolved `X::StaticClass` symbol; nullptr when unresolved.
+// UClass* from a resolved `X::StaticClass` symbol, else from the class's /Script path (the thunk is
+// inlined on newer builds); nullptr when neither finds it.
 void* StaticClass(const char* symName);
+// UClass* for "AFoo::StaticClass" looked up as /Script/{Vein,Engine,CoreUObject}.Foo.
+void* ClassByScriptPath(const char* symName);
 // StaticFindObject(nullptr, FTopLevelAssetPath{pkg, name}, false)
 void* FindObjectByPath(const std::string& package, const std::string& name);
 

@@ -34,7 +34,9 @@ std::atomic<uint64_t> g_firstTickMs{0};
 std::atomic<uint64_t> g_jobsRun{0};
 std::atomic<uint64_t> g_jobsTimedOut{0};
 std::atomic<uint64_t> g_maxDrainMs{0};
-bool g_installed = false;
+std::atomic<bool> g_installed{false};
+// Written by Init and RetryInstall (init thread), read by StatsJson (diagnostics threads).
+Mutex g_howLock;
 std::string g_how = "not installed";
 
 // LANE L9: per-tick budget for the job queue. Jobs that do not fit wait for the next tick; one job
@@ -175,6 +177,9 @@ size_t SwapLiveEngine(const char* symName, void* detour, size_t& slotOut, std::s
     if (!engine || !MemReadable(engine, sizeof(void*))) return 0;
     void* vt = *(void* const*)engine;
     if (!vt || !MemReadable(vt, 8 * 512)) return 0;
+    // Still the class vtable here (nothing has swapped it yet): the ProcessEvent hooks need its slot
+    // and a binary without exported vtables offers no other place to measure it.
+    Resolve::MeasureProcessEventSlotLive(engine, "GEngine");
     auto* words = (const uint64_t*)vt;
     size_t hits = 0, slot = SIZE_MAX;
     for (size_t i = 0; i < 512; i++) {
@@ -196,18 +201,18 @@ size_t SwapLiveEngine(const char* symName, void* detour, size_t& slotOut, std::s
     return 1;
 }
 
-bool InstallOne(size_t idx) {
+bool InstallOne(size_t idx, bool liveOnly) {
     const char* symName = g_tick[idx].symbol;
     uint64_t addr = Resolve::Addr(symName);
     if (!addr) {
-        PluginLog("gamethread: %s unresolved", symName);
+        if (!liveOnly) PluginLog("gamethread: %s unresolved", symName);
         return false;
     }
     // The original is the symbol itself: every swapped slot held exactly that address.
     g_tick[idx].orig = (FnTick)(uintptr_t)addr;
     size_t slot = SIZE_MAX;
     std::string tables;
-    size_t n = SwapEverywhere(symName, kDetours[idx], slot, tables);
+    size_t n = liveOnly ? 0 : SwapEverywhere(symName, kDetours[idx], slot, tables);
     std::string via = "exported vtables";
     if (!n) {
         n = SwapLiveEngine(symName, kDetours[idx], slot, tables);
@@ -220,25 +225,65 @@ bool InstallOne(size_t idx) {
     g_tick[idx].fired = Hooks::FiredCounter(symName);
     PluginLog("gamethread: %s hooked in %zu vtable(s) at slot %zu via %s (%s)", symName, n, slot, via.c_str(),
               tables.c_str());
+    Guard g(g_howLock);
+    if (g_how == "not installed") g_how.clear();
     g_how += std::string(g_how.empty() ? "" : "; ") + symName + " x" + std::to_string(n) + " slot " +
              std::to_string(slot) + " via " + via + " [" + tables + "]";
     return true;
+}
+
+std::string HowCopy() {
+    Guard g(g_howLock);
+    return g_how;
+}
+
+void ReportInstalled() {
+    std::string how;
+    {
+        Guard g(g_howLock);
+        how = g_how;
+    }
+    PluginState::Get().SetCapability("gameThread", "degraded", "hook installed, waiting for the first tick");
+    PluginLog("gamethread: installed (%s)", how.c_str());
 }
 
 }  // namespace
 
 void GameThread::Init() {
     if (g_installed) return;
-    g_how.clear();
-    for (size_t i = 0; i < kTickCount; i++) g_installed = InstallOne(i) || g_installed;
-    if (g_how.empty()) g_how = "not installed";
-    if (!g_installed) {
-        PluginState::Get().SetCapability("gameThread", "degraded", "no engine Tick vtable slot could be hooked");
-        PluginLog("gamethread: NOT installed - all UObject work will return 503");
-    } else {
-        PluginState::Get().SetCapability("gameThread", "degraded", "hook installed, waiting for the first tick");
-        PluginLog("gamethread: installed (%s)", g_how.c_str());
+    {
+        Guard g(g_howLock);
+        g_how.clear();
     }
+    bool any = false;
+    for (size_t i = 0; i < kTickCount; i++) any = InstallOne(i, false) || any;
+    if (!any) {
+        {
+            Guard g(g_howLock);
+            g_how = "not installed";
+        }
+        // A binary without exported vtables (VEIN 0.026) leaves the live GEngine object as the only
+        // route, and it does not exist yet while the library loads. RetryInstall binds it later.
+        PluginState::Get().SetCapability("gameThread", "degraded",
+                                         "no engine Tick vtable slot hooked yet; the live engine is retried");
+        PluginLog("gamethread: not installed yet - retrying on the live engine object; UObject work returns 503 "
+                  "until then");
+        return;
+    }
+    g_installed = true;
+    ReportInstalled();
+}
+
+bool GameThread::Installed() { return g_installed; }
+
+bool GameThread::RetryInstall() {
+    if (g_installed) return true;
+    bool any = false;
+    for (size_t i = 0; i < kTickCount && !any; i++) any = InstallOne(i, true);
+    if (!any) return false;
+    g_installed = true;
+    ReportInstalled();
+    return true;
 }
 
 bool GameThread::Alive() {
@@ -307,7 +352,7 @@ std::string GameThread::StatsJson() {
         Guard g(g_q);
         queued = g_jobs.size();
     }
-    return "{\"installed\":" + std::string(g_installed ? "true" : "false") + ",\"how\":" + JsonStr(g_how) +
+    return "{\"installed\":" + std::string(g_installed ? "true" : "false") + ",\"how\":" + JsonStr(HowCopy()) +
            ",\"alive\":" + (Alive() ? "true" : "false") + ",\"tickCount\":" + std::to_string(ticks) +
            ",\"tickThreadId\":" + std::to_string(g_tickTid.load()) +
            ",\"tickThreadChanges\":" + std::to_string(g_tickChanges.load()) +
