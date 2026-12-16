@@ -57,6 +57,9 @@ impl App {
             log,
         });
         let _ = app.me.set(Arc::downgrade(&app));
+        if let Some(v) = std::fs::read_to_string(app.cfg.game_dir.join("docs/CHANGES.txt")).ok().as_deref().and_then(crate::profile::game_version) {
+            app.profile.set_game_version(&v);
+        }
         app
     }
 
