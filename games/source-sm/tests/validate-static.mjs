@@ -134,6 +134,8 @@ for (const kind of ["Item", "Entity"]) {
   }
 }
 assert(!/Left4DHooks|left4dhooks|GameData\(|LoadGameConfigFile|SDKCall\(|DHook/.test(all), "the plugin must use SourceMod core only: no gamedata signatures, SDKCall or DHooks");
+// Takaro positions are whole numbers, so a saved spot can sit inside the floor: teleport must lift it to a free hull.
+assert(/FindFreeTeleportSpot\(client, target, spot\);\s*TeleportEntity\(client, spot,/.test(core), "teleportPlayer must move the player to a free hull spot (FindFreeTeleportSpot), not the raw target");
 
 // -- actions and events ------------------------------------------------------------------------
 const actions = [
