@@ -63,7 +63,7 @@ Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297,
 | What | | Notes |
 |---|---|---|
 | Connection | ✅ | |
-| Player list | ✅ | SteamID64, IP and ping. |
+| Player list | ✅ | SteamID64 and ping. |
 | Player location | ✅ | |
 | Teleport | ✅ | |
 | Player inventory | ✅ | Weapons, grenades, armor, defuse kit and money. |
@@ -93,5 +93,7 @@ Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297,
 
 - Bots are not Takaro players by default; killing one counts as an entity kill.
 - Money given by Takaro stops at 16000, the game's own limit.
+- A player carries one weapon per slot. A weapon given for a slot that is already full (for example a
+  second pistol) is dropped at the player's feet.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

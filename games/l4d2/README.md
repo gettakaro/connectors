@@ -64,7 +64,7 @@ Checked on Left 4 Dead 2 server version 2.2.4.3 (Steam build 26770943, Linux ser
 | What | | Notes |
 |---|---|---|
 | Connection | ✅ | |
-| Player list | ✅ | SteamID64, IP and ping. |
+| Player list | ✅ | SteamID64 and ping. |
 | Player location | ✅ | |
 | Teleport | ✅ | |
 | Player inventory | ✅ | The survivor's weapon slots. |
