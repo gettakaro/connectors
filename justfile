@@ -64,7 +64,7 @@ build-release-tf2 version out-dir='dist' target='linux-27330483':
 build-release-l4d2 version out-dir='dist' target='linux-26770943':
     ./games/l4d2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
-build-release-css version out-dir='dist' target='linux-25338297':
+build-release-css version out-dir='dist' target='linux-27426644':
     ./games/css/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Empyrion connector release zip for one catalog target into <out-dir>
