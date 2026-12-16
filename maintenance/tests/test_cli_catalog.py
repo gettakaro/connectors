@@ -330,6 +330,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-25708939": "no repinner for platform 'linux'",
         "linux-25969514": "no repinner for platform 'linux'",
         "linux-27351025": "no repinner for platform 'linux'",
+        "linux-27432625": "no repinner for platform 'linux'",
         "linux-25738716": "no repinner for platform 'linux'",
         "linux-25792439": "no repinner for platform 'linux'",
         "linux-26552396": "no repinner for platform 'linux'",
@@ -570,7 +571,7 @@ def test_an_alias_is_refused_when_its_platform_has_several_live_builds(run: Any,
 
 
 def test_an_alias_to_a_role_the_target_does_not_build_is_refused(run: Any, catalog_copy: Path) -> None:
-    _set_aliases(catalog_copy, "vein", {"takaro-vein-sidecar.zip": "linux-27351025/sidecar"})
+    _set_aliases(catalog_copy, "vein", {"takaro-vein-sidecar.zip": "linux-27432625/sidecar"})
 
     code, payload, _ = run("catalog", "validate", repo=catalog_copy)
 
@@ -579,7 +580,7 @@ def test_an_alias_to_a_role_the_target_does_not_build_is_refused(run: Any, catal
 
 
 def test_an_alias_to_the_only_live_build_is_allowed(run: Any, catalog_copy: Path) -> None:
-    _set_aliases(catalog_copy, "vein", {"takaro-vein-plugin.tar.gz": "linux-27351025/plugin"})
+    _set_aliases(catalog_copy, "vein", {"takaro-vein-plugin.tar.gz": "linux-27432625/plugin"})
 
     code, payload, _ = run("catalog", "validate", repo=catalog_copy)
 
