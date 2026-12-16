@@ -68,7 +68,7 @@ build-release-css version out-dir='dist' target='linux-25338297':
     ./games/css/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Empyrion connector release zip for one catalog target into <out-dir>
-build-release-empyrion version out-dir='dist' target='windows-26660180':
+build-release-empyrion version out-dir='dist' target='windows-27413867':
     ./games/empyrion/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Package the ARK: Survival Ascended release zip around an MSVC-built TakaroAsa.dll (TAKARO_ASA_DLL)
