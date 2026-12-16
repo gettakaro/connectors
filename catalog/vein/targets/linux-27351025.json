@@ -8,7 +8,10 @@
   "support": {
     "status": "candidate",
     "since": "2026-12-16",
-    "evidence": [],
+    "evidence": [
+      "VEIN public build 27351025 (game version 0.026, Unreal Engine 5.8.4) pinned from Steam app metadata: depot 2131402 manifest 1066859706386265371; server binary and .sym hashes recorded and matched on a SteamCMD install of the same build.",
+      "Plugin built from this tree (takaro-vein-plugin-linux-27351025-0.12.0.tar.gz sha256 f3c8613b6c0cb20570e60c07c80073e3688c42de280034ab87c371784fefd396) and deployed to a dev server on this build: 99/118 symbols (10/10 required), 7/7 boot reflection validations, every capability ok, identified with Takaro and reachable; games/vein/scripts/smoke-server.py --expected-build 27351025 passed without a player. Real-client proof is still pending."
+    ],
     "notes": "Candidate for VEIN public build 27351025. The Steam server and client build IDs differ; compare the reported VEIN game version before joining. listLocations has no Takaro route and log is wire-only."
   },
   "inputs": {
