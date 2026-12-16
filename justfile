@@ -61,6 +61,12 @@ build-release-valheim version out-dir='dist':
 build-release-tf2 version out-dir='dist' target='linux-27330483':
     ./games/tf2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+build-release-l4d2 version out-dir='dist' target='linux-26770943':
+    ./games/l4d2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
+build-release-css version out-dir='dist' target='linux-25338297':
+    ./games/css/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # Build the Empyrion connector release zip for one catalog target into <out-dir>
 build-release-empyrion version out-dir='dist' target='windows-26660180':
     ./games/empyrion/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
