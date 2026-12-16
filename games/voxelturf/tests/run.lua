@@ -122,7 +122,35 @@ end
 local EC = {}
 function EC:getNEntities() return #mobs end
 function EC:get(i) return mobs[i + 1] end
-local World = { getEntityContainer = function() return EC end }
+-- The game samples 32 x 32 columns per chunk. Each fake chunk's colours and heights follow from its corner, so a test can check them.
+local chunks, preloads = {}, {}
+local function newChunk(x0, z0)
+	local C = { x0 = x0, z0 = z0 }
+	function C:getX() return self.x0 end
+	function C:getZ() return self.z0 end
+	function C:sampleMinimapTextures()
+		local S = { x = x0, z = z0, xs = 32, zs = 32 }
+		function S:getR(x, z, sx, sz) assert(sx and sz, "subpixel") return 200 end
+		function S:getG(x, z) return x0 == 0 and 100 or 10 end
+		function S:getB(x, z) return 50 end
+		return S
+	end
+	function C:sampleHeight()
+		return { getValueAt = function(_, x, z) assert(z, "x and z") return 40 end }
+	end
+	return C
+end
+local CC = {}
+function CC:getNChunks() return #chunks end
+function CC:get(i) return chunks[i + 1] end
+function CC:requestPreloadSingle(x, z) preloads[#preloads + 1] = { x, z } end
+local World = {
+	getEntityContainer = function() return EC end,
+	getChunkContainer = function() return CC end,
+	getName = function() return "world0" end,
+	getXmin = function() return -64 end, getXmax = function() return 64 end,
+	getZmin = function() return -32 end, getZmax = function() return 32 end,
+}
 function NH:getMultiverse() return { getNWorlds = function() return 1 end, FullSave = function() end, getWorld = function(_, w) return World end } end
 function NH:setMessageOfTheDay() end
 function NH:flagShutdown() end
@@ -242,6 +270,7 @@ test("answers the relay's hello and says who is online", function()
 	local msgs = drain()
 	local hello = assert(find(msgs, "hello|"), "hello message")
 	local v = env.TakaroJson.decode(hello:sub(7))
+	eq(v.world.name, "world0", "hello names the world"); eq(v.world.xmin, -64, "and its bounds")
 	eq(v.players[1][1], 40470147, "player id")
 	eq(v.players[1][9], 3, "level")
 end)
@@ -295,6 +324,35 @@ test("give fills stacks and reports what fitted", function()
 	id = request("inventory", { 40470147 })
 	inv = env.TakaroJson.decode(find(drain(), "res|" .. id .. "|ok|"):sub(#("res|" .. id .. "|ok|") + 1))
 	for _, row in ipairs(inv) do assert(row[1] ~= 0, "the remover is not listed") end
+end)
+
+test("the map: loaded chunks first, then a crawl over the rest of the world", function()
+	local limon = table.remove(players, 1)
+	tick(0.3)
+	chunks[1], chunks[2] = newChunk(0, 0), newChunk(-64, -32)
+	drain()
+	local maps = {}
+	for _ = 1, 8 do
+		tick(0.3)
+		for _, m in ipairs(drain()) do if m:sub(1, 4) == "map|" then maps[#maps + 1] = env.TakaroJson.decode(m:sub(5)) end end
+	end
+	eq(#maps, 2, "each loaded chunk drawn once")
+	local m = maps[1][1] == 0 and maps[1] or maps[2]
+	eq(m[3], 32); eq(m[4], 32); eq(#m[5], 32 * 32 * 6, "one colour per block")
+	eq(m[5]:sub(1, 6), "c86432", "the game's minimap colour, flat ground unshaded")
+	assert(#preloads > 0, "the crawl asks the game for the chunks nobody loaded")
+	local before = #preloads
+	table.insert(players, 1, limon)
+	tick(0.3)
+	before = #preloads
+	tick(0.3) tick(0.3) tick(0.3)
+	eq(#preloads, before, "no crawl while a player is online")
+	drain()
+	for _, p in ipairs(preloads) do
+		assert(not (p[1] == 16 and p[2] == 16), "a drawn chunk is not requested again")
+		assert(p[1] > -64 and p[1] < 64 and p[2] > -32 and p[2] < 32, "inside the world")
+	end
+	chunks[1], chunks[2] = nil, nil
 end)
 
 test("long answers travel in parts and are put together", function()

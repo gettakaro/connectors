@@ -167,6 +167,17 @@ function G.kick(args)
 	return true
 end
 
+-- The world players play in (the server's world 0) and its bounds in blocks, for the map.
+function G.world()
+	return NH():getMultiverse():getWorld(0)
+end
+
+function G.worldInfo()
+	local W = G.world()
+	if not W then return json.null end
+	return { name = W:getName(), xmin = W:getXmin(), xmax = W:getXmax(), zmin = W:getZmin(), zmax = W:getZmax() }
+end
+
 -- args: [playerId, name or ""]
 function G.unban(args)
 	local id = tonumber(args[1])

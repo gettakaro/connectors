@@ -100,8 +100,9 @@ impl Map {
         Some(json!({"name": "map", "parameters": {"dimensions": [{
             "id": w.id,
             "name": w.name,
-            "axes": {"horizontal": {"field": "x", "direction": "right"}, "vertical": {"field": "z", "direction": "down"}},
-            "bounds": {"horizontal": span(w.xmin), "vertical": span(w.zmin)},
+            // the game's own map: z runs to the right, x runs up
+            "axes": {"horizontal": {"field": "z", "direction": "right"}, "vertical": {"field": "x", "direction": "up"}},
+            "bounds": {"horizontal": span(w.zmin), "vertical": span(w.xmin)},
             "source": {"type": "tiled", "tileSize": TILE, "minZoom": 0, "maxZoom": w.max_zoom()},
         }]}}))
     }
@@ -183,18 +184,19 @@ impl Map {
 }
 
 /// One tile: every pixel is the average of the blocks it covers, or one block drawn larger when zoomed in.
+/// Drawn like the game's own map: z to the right, x up (the top row is the highest x).
 fn cut(w: &World, zoom: u32, tx: usize, ty: usize) -> Vec<u8> {
     // Blocks per tile side at this zoom, and per pixel (in 1/256 to allow two pixels per block).
     let per_tile = w.side >> zoom;
     let mut out = vec![0u8; TILE * TILE * 3];
     for py in 0..TILE {
         for px in 0..TILE {
-            let b0x = tx * per_tile + px * per_tile / TILE;
-            let b0z = ty * per_tile + py * per_tile / TILE;
+            let b0z = tx * per_tile + px * per_tile / TILE;
+            let down = ty * per_tile + py * per_tile / TILE;
             let n = (per_tile / TILE).max(1);
             let (mut sum, mut count) = ([0u32; 3], 0u32);
             for bz in b0z..b0z + n {
-                for bx in b0x..b0x + n {
+                for bx in w.side - down - n..w.side - down {
                     let i = bz * w.side + bx;
                     if w.known[i] {
                         for c in 0..3 {
@@ -249,24 +251,34 @@ mod tests {
         let cap = m.capability().unwrap();
         let d = &cap["parameters"]["dimensions"][0];
         assert_eq!(d["bounds"]["horizontal"], json!({"min": -512, "max": 512}));
+        assert_eq!(d["axes"]["horizontal"]["field"], "z");
+        assert_eq!(d["axes"]["vertical"], json!({"field": "x", "direction": "up"}));
         assert_eq!(d["source"]["maxZoom"], 3, "1024 blocks at two pixels per block is 8 tiles");
-        // one red chunk in the north-west corner (z low = top of the picture), one blue in the south-east
+        // like the game's map: z to the right, x up. Red is the lowest x and z (bottom left), blue the highest
+        // (top right), green a strip at the lowest z and the highest x (top left).
         m.area(-512, -512, 32, 32, &"ff0000".repeat(32 * 32));
         m.area(480, 480, 32, 32, &"0000ff".repeat(32 * 32));
+        m.area(508, -512, 4, 8, &"00ff00".repeat(4 * 8));
         m.flush();
         let t = m.tile(Some("world0"), 0, 0, 0).unwrap();
-        assert_eq!(pixel(&t, 2, 2), [255, 0, 0], "north-west is red");
-        assert_eq!(pixel(&t, 253, 253), [0, 0, 255], "south-east is blue");
+        assert_eq!(pixel(&t, 2, 253), [255, 0, 0], "low x and z: bottom left");
+        assert_eq!(pixel(&t, 253, 2), [0, 0, 255], "high x and z: top right");
+        assert_eq!(pixel(&t, 0, 0), [0, 255, 0], "high x, low z: top left");
         assert_eq!(pixel(&t, 128, 128), UNKNOWN, "the rest is unexplored");
-        let deep = m.tile(None, 3, 0, 0).unwrap();
-        assert_eq!(pixel(&deep, 63, 63), [255, 0, 0], "two pixels per block at the deepest zoom");
-        assert_eq!(pixel(&deep, 64, 64), UNKNOWN);
+        let deep = m.tile(None, 3, 0, 7).unwrap();
+        assert_eq!(pixel(&deep, 63, 192), [255, 0, 0], "two pixels per block at the deepest zoom");
+        assert_eq!(pixel(&deep, 64, 191), UNKNOWN);
+        let corner = m.tile(None, 3, 0, 0).unwrap();
+        assert_eq!(pixel(&corner, 15, 0), [0, 255, 0], "z -505 is the 8th block from the left");
+        assert_eq!(pixel(&corner, 16, 0), UNKNOWN);
+        assert_eq!(pixel(&corner, 0, 7), [0, 255, 0], "x 508 is the 4th block from the top");
+        assert_eq!(pixel(&corner, 0, 8), UNKNOWN);
         assert_eq!(m.tile(None, 4, 0, 0).unwrap_err().code, "invalid_args");
         assert_eq!(m.tile(Some("world1"), 0, 0, 0).unwrap_err().code, "not_found");
         // a restart keeps what was drawn
         let again = Map::new(Some(dir.clone()), Arc::new(Log::new(None, false)));
         again.select("world0", -512, 512, -512, 512);
-        assert_eq!(pixel(&again.tile(None, 0, 0, 0).unwrap(), 2, 2), [255, 0, 0]);
+        assert_eq!(pixel(&again.tile(None, 0, 0, 0).unwrap(), 2, 253), [255, 0, 0]);
         assert!(!again.select("world0", -512, 512, -512, 512), "the same world again changes nothing");
         let _ = std::fs::remove_dir_all(dir);
     }

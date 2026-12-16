@@ -59,7 +59,8 @@ end
 
 -- A new relay: tell it who is here, so it can settle what it missed.
 link.onRelay = function()
-	emit("hello", { version = T.VERSION, players = game.players() })
+	T.mapSeen = {}
+	emit("hello", { version = T.VERSION, players = game.players(), world = game.worldInfo() })
 end
 
 -- ------------------------------------------------------------------ player scan: joins, leaves, deaths, kills
@@ -222,6 +223,84 @@ local function scan()
 	scanMobs(now)
 end
 
+-- ------------------------------------------------------------------ world map
+--
+-- The game draws a minimap colour for the top block of every column (Chunk:sampleMinimapTextures, made for server
+-- maps). One chunk a step: first loaded chunks not drawn lately (where players are and build), else, while nobody is
+-- online, the next chunk of a crawl over the whole world, which asks the game to load it. Only while the link has room.
+
+T.MAP_STEP = 0.25       -- seconds between map steps
+T.MAP_REFRESH = 600     -- a loaded chunk is drawn again after this many seconds
+T.mapAt, T.mapIdx = 0, 0
+T.mapSeen = {}          -- "x:z" -> time drawn
+T.crawl = nil           -- { x, z } next chunk corner of the crawl; false when the crawl is done
+
+local function hex2(v)
+	v = math.floor(v + 0.5)
+	if v < 0 then v = 0 elseif v > 255 then v = 255 end
+	return string.format("%02x", v)
+end
+
+local function drawChunk(C, t)
+	local S, H = C:sampleMinimapTextures(), C:sampleHeight()
+	local x0, z0, xs, zs = S.x, S.z, S.xs, S.zs
+	local out = {}
+	for z = 0, zs - 1 do
+		for x = 0, xs - 1 do
+			-- relief: lighter where the ground rises towards the north-west, darker where it falls away
+			local h = H:getValueAt(x, z)
+			local d = (h - H:getValueAt(x > 0 and x - 1 or x, z)) + (h - H:getValueAt(x, z > 0 and z - 1 or z))
+			local f = 1 + math.max(-0.3, math.min(0.3, d * 0.08))
+			out[#out + 1] = hex2(S:getR(x, z, 1, 1) * f) .. hex2(S:getG(x, z, 1, 1) * f) .. hex2(S:getB(x, z, 1, 1) * f)
+		end
+	end
+	T.mapSeen[x0 .. ":" .. z0] = t
+	T.mapW, T.mapD = xs, zs
+	emit("map", { x0, z0, xs, zs, table.concat(out) }, "map")
+end
+
+local function mapStep(t)
+	if not link.connected() or #link.queue > 4 then return end
+	local W = game.world()
+	if not W then return end
+	local CC = W:getChunkContainer()
+	local n = CC:getNChunks()
+	for _ = 1, math.min(n, 64) do
+		T.mapIdx = (T.mapIdx + 1) % n
+		local C = CC:get(T.mapIdx)
+		if C then
+			local seen = T.mapSeen[C:getX() .. ":" .. C:getZ()]
+			if not seen or t - seen > T.MAP_REFRESH then
+				drawChunk(C, t)
+				return
+			end
+		end
+	end
+	-- Loading chunks costs the server time: the crawl runs only while nobody is online.
+	if T.crawl == false or next(T.online) ~= nil then return end
+	local xmin, xmax, zmin, zmax = W:getXmin(), W:getXmax(), W:getZmin(), W:getZmax()
+	-- the crawl steps by the size of the areas the game samples (drawChunk learns it)
+	local c = T.crawl or { x = xmin, z = zmin, pass = 1 }
+	c.w, c.d = T.mapW or 32, T.mapD or 32
+	T.crawl = c
+	while true do
+		while c.z < zmax do
+			local key = c.x .. ":" .. c.z
+			local x, z = c.x, c.z
+			c.x = c.x + c.w
+			if c.x >= xmax then c.x, c.z = xmin, c.z + c.d end
+			if not T.mapSeen[key] then
+				CC:requestPreloadSingle(x + c.w / 2, z + c.d / 2)
+				return
+			end
+		end
+		-- the game does not always load a chunk on the first request (at the world's edge); ask again, twice at most
+		if c.pass >= 3 then break end
+		c.x, c.z, c.pass = xmin, zmin, c.pass + 1
+	end
+	T.crawl = false
+end
+
 local function poll()
 	local t = now()
 	if t >= T.scanAt then
@@ -233,6 +312,10 @@ local function poll()
 		guard("snapshot", function() emit("players", game.players(), "tick") end)
 	end
 	guard("shutdown", game.pollShutdown)
+	if t >= T.mapAt then
+		T.mapAt = t + T.MAP_STEP
+		guard("map", mapStep, t)
+	end
 	link.flush()
 	if math.floor(t) % 30 == 0 then link.sweep() end
 end
