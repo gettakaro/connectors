@@ -424,6 +424,10 @@ test("joins, leaves, deaths and kills are reported once", function()
 	assert(find(drain(), 'leave|[333,"Bo"]'), "leave")
 end)
 
+test("symbols the chat font lacks are written as text", function()
+	eq(env.TakaroGame.plain("level up 7 \226\134\146 15 \226\128\148 ok\226\128\166"), "level up 7 -> 15 - ok...", "plain")
+end)
+
 test("chat and whispers are reported, then the game handles them", function()
 	players[2] = newPlayer(444, "Cy")
 	tick() drain()

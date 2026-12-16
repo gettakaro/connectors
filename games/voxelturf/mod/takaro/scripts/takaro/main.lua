@@ -147,7 +147,7 @@ local function scanPlayers(now)
 	for _, P in ipairs(died) do
 		local x, y, z = P:getPos(0), P:getPos(1), P:getPos(2)
 		local by = attacker("p" .. P:getId(), x, y, z, P:getId(), now)
-		emit("death", { P:getId(), by and by:getId() or json.null, x, y, z })
+		emit("death", { P:getId(), by and by:getId() or json.null, game.round2(x), game.round2(y), game.round2(z) })
 	end
 end
 
@@ -162,7 +162,7 @@ end
 local function mobKill(key, by, kind, weapon, x, y, z, now)
 	if T.reported[key] then return end
 	T.reported[key] = now
-	emit("kill", { by, kind, weapon, x, y, z })
+	emit("kill", { by, kind, weapon, game.round2(x), game.round2(y), game.round2(z) })
 end
 
 -- Mobs of the worlds players are in. Most kills are seen at the shot (below); this catches the rest: a mob that is

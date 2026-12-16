@@ -7,7 +7,8 @@ local G = TakaroGame
 local json = TakaroJson
 
 local function NH() return turf.NetworkHandler.getInstance() end
-local function round2(v) return math.floor(v * 100 + 0.5) / 100 end
+function G.round2(v) return math.floor(v * 100 + 0.5) / 100 end
+local round2 = G.round2
 
 -- The online player with this account id, or nil.
 function G.find(id)
@@ -120,11 +121,23 @@ function G.teleport(args)
 	return { round2(P:getPos(0)), round2(P:getPos(1)), round2(P:getPos(2)) }
 end
 
+-- The game's chat font has no glyphs past Latin-1: write the symbols Takaro modules use as plain text.
+local PLAIN = {
+	{ "\226\134\146", "->" }, { "\226\134\144", "<-" }, { "\226\128\148", "-" }, { "\226\128\147", "-" },
+	{ "\226\128\156", '"' }, { "\226\128\157", '"' }, { "\226\128\152", "'" }, { "\226\128\153", "'" },
+	{ "\226\128\166", "..." },
+}
+function G.plain(text)
+	for _, r in ipairs(PLAIN) do text = text:gsub(r[1], r[2]) end
+	return text
+end
+
 -- args: [text, playerId or null, sender or null]
 function G.say(args)
-	local text, to, sender = tostring(args[1] or ""), args[2], args[3]
+	local text, to, sender = G.plain(tostring(args[1] or "")), args[2], args[3]
 	if text == "" then error("empty message", 0) end
 	if sender == json.null then sender = nil end
+	if sender then sender = G.plain(tostring(sender)) end
 	if to ~= nil and to ~= json.null then
 		local P = need(to)
 		local line = sender and (sender .. ": " .. text) or text
