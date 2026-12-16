@@ -596,7 +596,8 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # meanwhile. The Bellwright connector is a UE4SS mod for the Windows server only (Steam ships no Linux
     # server), so its rig is a Windows server too, and the same holds for Soulmask. Left 4 Dead 2 and
     # Counter-Strike: Source run 32-bit srcds with MetaMod:Source and SourceMod like TF2, which no catalog
-    # input pins as a rig image yet; a local Linux server covers live tests meanwhile. Keep those gaps visible
+    # input pins as a rig image yet; a local Linux server covers live tests meanwhile. The Voxel Turf dedicated
+    # server needs a Steam account that owns the game and runs on a Windows rig. Keep those gaps visible
     # and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
@@ -615,6 +616,7 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
         "starrupture",
         "tf2",
         "unturned",
+        "voxelturf",
         "vrising",
     ]
 

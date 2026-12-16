@@ -208,6 +208,7 @@ CONNECTOR_WORKFLOWS = (
     "tf2",
     "unturned",
     "valheim",
+    "voxelturf",
     "vrising",
     "zomboid",
 )
