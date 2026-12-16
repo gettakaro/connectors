@@ -290,6 +290,11 @@ test("give fills stacks and reports what fitted", function()
 	id = request("inventory", { 40470147 })
 	inv = env.TakaroJson.decode(find(drain(), "res|" .. id .. "|ok|"):sub(#("res|" .. id .. "|ok|") + 1))
 	for _, row in ipairs(inv) do if row[1] == 12000 then eq(row[3], 1, "a loaded pistol counts as one") end end
+	-- the block remover (id 0) every player carries is a tool, not an item
+	for i = 0, 9 do local sl = players[1].inv.slots[i] if sl.qty == 0 then sl.type = 0; sl.qty = 1; break end end
+	id = request("inventory", { 40470147 })
+	inv = env.TakaroJson.decode(find(drain(), "res|" .. id .. "|ok|"):sub(#("res|" .. id .. "|ok|") + 1))
+	for _, row in ipairs(inv) do assert(row[1] ~= 0, "the remover is not listed") end
 end)
 
 test("long answers travel in parts and are put together", function()

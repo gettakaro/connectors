@@ -62,8 +62,9 @@ function G.inventory(args)
 	local out = json.array({})
 	for s = 0, INV:getSize() - 1 do
 		local slot = INV:get(s)
-		if slot and not slot:isEmpty() then
-			local id = slot:getType()
+		local id = slot and not slot:isEmpty() and slot:getType()
+		-- id 0 is the block remover every player carries: a tool, not an item, and not in the catalogue
+		if id and id ~= 0 then
 			local it = IT:get(id)
 			-- A gun's quantity is the rounds in its magazine; the slot still holds one gun.
 			local amount = (it and it:isGun()) and 1 or slot:getQuantity()
