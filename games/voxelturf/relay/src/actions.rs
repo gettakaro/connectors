@@ -52,8 +52,14 @@ pub const ACTIONS: &[(&str, Option<&str>)] = &[
 
 pub const EVENTS: &[&str] = &["player-connected", "player-disconnected", "chat-message", "player-death", "entity-killed", "log"];
 
-/// What a player can kill that the game counts: other players are player-death events, these are entity-killed.
-pub const ENTITIES: &[(&str, &str, &str)] = &[("bandit", "Bandit", "hostile"), ("npc", "NPC", "friendly")];
+/// The people a player can kill besides other players (those are player-death events), as the connector names them in
+/// entity-killed: the game's own kinds of AI characters.
+pub const ENTITIES: &[(&str, &str, &str)] = &[
+    ("bandit", "Bandit", "hostile"),
+    ("cdf", "CDF Officer", "hostile"),
+    ("civilian", "Civilian", "friendly"),
+    ("gangster", "Gangster", "hostile"),
+];
 
 const MAX_GIVE: f64 = 10_000.0;
 

@@ -45,7 +45,7 @@ end
 
 local players = {}
 local function newPlayer(id, name)
-	local P = { id = id, name = name, x = 1.5, y = 2.25, z = 3, dead = false, kills = 0, bandits = 0, level = 3, xp = 120, inv = newInventory(), voice = true }
+	local P = { id = id, name = name, x = 1.5, y = 2.25, z = 3, dead = false, damage = 0, level = 3, xp = 120, inv = newInventory(), voice = true }
 	function P:getId() return self.id end
 	function P:getName() return self.name end
 	function P:getPos(i) return ({ self.x, self.y, self.z })[i + 1] end
@@ -57,7 +57,8 @@ local function newPlayer(id, name)
 		local me = self
 		return { isDead = function() return me.dead end, level = self.level, experience = self.xp }
 	end
-	function P:getCredentials() return { kills = self.kills, nBanditKills = self.bandits, accountId = self.id } end
+	function P:getCredentials() return { damageCaused = self.damage, accountId = self.id } end
+	function P:getPosv() return { x = self.x, y = self.y, z = self.z } end
 	function P:teleportv(v) self.x, self.y, self.z = v.x, v.y, v.z end
 	function P:isVoice() return self.voice end
 	function P:isHOp() return false end
@@ -72,6 +73,9 @@ PlayerContainer = {}
 function PlayerContainer:getNPlayers() return #players end
 function PlayerContainer:get(i) return players[i + 1] end
 function PlayerContainer:getMaxPlayers() return 8 end
+function PlayerContainer:getPlayerById(id)
+	for _, p in ipairs(players) do if p.id == id then return p end end
+end
 function PlayerContainer:save() end
 function PlayerContainer:getIndexByNameCi(n)
 	for i, p in ipairs(players) do if p.name:lower() == n:lower() then return i - 1 end end
@@ -102,7 +106,24 @@ function NH:kickPlayer(name) kicked[#kicked + 1] = name return true end
 function NH:banPlayer(name, id, reason, by) banned[#banned + 1] = { name, id, reason } return "banned" end
 function NH:unbanPlayer(name, id) unbanned[#unbanned + 1] = { name, id } return "unbanned" end
 function NH:getUptimeInSeconds() return 42 end
-function NH:getMultiverse() return { getNWorlds = function() return 1 end, FullSave = function() end } end
+local mobs = {}
+local function newMob(id, kind, x, y, z)
+	local E = { id = id, kind = kind, hp = 50, x = x, y = y, z = z }
+	function E:getId() return self.id end
+	function E:isMob() return true end
+	function E:getHp() return self.hp end
+	function E:getRpgStats() local me = self return { isDead = function() return me.hp <= 0 end } end
+	function E:getPos() local me = self return { x = function() return me.x end, y = function() return me.y end, z = function() return me.z end } end
+	function E:wrangleIsThisBandit() return self.kind == "bandit" end
+	function E:wrangleIsThisCdf() return self.kind == "cdf" end
+	function E:isAiCivilian() return self.kind == "civ" end
+	return E
+end
+local EC = {}
+function EC:getNEntities() return #mobs end
+function EC:get(i) return mobs[i + 1] end
+local World = { getEntityContainer = function() return EC end }
+function NH:getMultiverse() return { getNWorlds = function() return 1 end, FullSave = function() end, getWorld = function(_, w) return World end } end
 function NH:setMessageOfTheDay() end
 function NH:flagShutdown() end
 
@@ -131,6 +152,13 @@ local gameMessages, gameCommands = 0, {}
 env.onExternalMessage = function() gameMessages = gameMessages + 1 end
 env.externalPoll = function() end
 env.processCommand = function(nh, P, command, argv, raw) gameCommands[#gameCommands + 1] = command end
+local gameShots = 0
+env.GunItem_OnUseCommon = function(pid, posv, InvObj, result) gameShots = gameShots + 1 end
+local function shoot(P, target)
+	local result = {}
+	if target.isMob then result.hitEntity = target else result.hitPlayer = target end
+	env.GunItem_OnUseCommon(P:getId(), P:getPosv(), P:getInventory(), result, {}, P, nil, {}, World, nil, 3)
+end
 
 local function loadMod()
 	local list = assert(io.open(MOD .. "scripts/server_scripts.txt")):read("*a")
@@ -323,20 +351,49 @@ test("joins, leaves, deaths and kills are reported once", function()
 	assert(find(msgs, "join|[333,"), "join")
 	tick()
 	eq(find(drain(), "join|"), nil, "join only once")
-	-- Limon kills Bo
+	-- Limon shoots Bo dead with the pistol in slot 0
+	players[1].inv:give(12000, 1)
+	shoot(players[1], bo)
+	eq(gameShots, 1, "the game's gun script still runs")
 	bo.dead = true
-	players[1].kills = 1
 	tick()
 	msgs = drain()
-	eq(find(msgs, "death|"), "death|[333,40470147,1.5,2.25,3]", "death with attacker")
+	eq(find(msgs, "death|"), "death|[333,40470147,1.5,2.25,3]", "death with the shooter as attacker")
 	eq(find(msgs, "kill|"), nil, "a player kill is not an entity kill")
 	tick()
 	eq(find(drain(), "death|"), nil, "death only once")
-	-- a bandit
-	players[1].bandits = 1
+	-- a death nobody caused
+	bo.dead = false tick() drain()
+	bo.dead = true tick()
+	eq(find(drain(), "death|"), "death|[333,null,1.5,2.25,3]", "death without attacker")
+	-- a bandit, shot by Limon
+	local bandit = newMob(77, "bandit", 10, 11, 12)
+	mobs[1] = bandit
+	tick() drain()
+	shoot(players[1], bandit)
+	bandit.hp = 0
 	tick()
 	msgs = drain()
 	assert(find(msgs, 'kill|[40470147,"Bandit"'), "bandit kill: " .. table.concat(msgs, " / "))
+	tick()
+	eq(find(drain(), "kill|"), nil, "kill only once")
+	-- a civilian that dies with no player near or shooting: no kill
+	local civ = newMob(78, "civ", 500, 11, 500)
+	mobs[2] = civ
+	tick() drain()
+	civ.hp = 0
+	tick()
+	eq(find(drain(), "kill|"), nil, "no kill without a killer")
+	-- a CDF officer killed by explosives: the player whose damage just rose, nearby
+	local cop = newMob(79, "cdf", 2, 3, 4)
+	mobs[3] = cop
+	tick() drain()
+	players[1].damage = players[1].damage + 100
+	tick() drain()
+	cop.hp = 0
+	tick()
+	assert(find(drain(), 'kill|[40470147,"CDF Officer"'), "explosive kill credited by damage")
+	mobs = {}
 	table.remove(players, 2)
 	tick()
 	assert(find(drain(), 'leave|[333,"Bo"]'), "leave")

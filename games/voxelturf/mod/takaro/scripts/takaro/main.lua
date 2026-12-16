@@ -7,7 +7,7 @@ local json, link, game = TakaroJson, TakaroLink, TakaroGame
 T.VERSION = "0.1.0" -- x-release-please-version
 T.SCAN = 0.25            -- seconds between player scans
 T.SNAPSHOT = 5           -- seconds between full player lists for the relay
-T.online = {}            -- id -> { name, dead, kills }
+T.online = {}            -- id -> { name, dead, damage, hitAt }
 T.scanAt, T.snapshotAt = 0, 0
 T.errors = 0
 
@@ -63,31 +63,78 @@ link.onRelay = function()
 end
 
 -- ------------------------------------------------------------------ player scan: joins, leaves, deaths, kills
+--
+-- The game has no Lua hook for a leave, a death or a kill, so the scan compares what it sees with the last scan.
+-- A kill is credited to the player whose shot hit the victim last (the game's gun script, GunItem_OnUseCommon, is
+-- wrapped below). Explosives and fists do not pass that script: then the player whose damage counter
+-- (credentials.damageCaused) rose in the last seconds and who is closest is the attacker.
 
-local function credentials(P)
+T.DAMAGE_WINDOW = 3     -- seconds a player's damage stays "recent"
+T.KILL_RANGE = 200      -- blocks between the attacker and the victim at most
+T.HIT_WINDOW = 5        -- seconds a shot that hit stays the likely cause of a death
+T.hits = {}             -- "p<playerId>" or "e<world>:<entityId>" -> { by = playerId, weapon, at }
+T.mobs = {}             -- entity key -> true while the mob is alive
+T.mobsReady = false     -- the first mob scan only learns who is there
+
+local function damageOf(P)
 	local c = P:getCredentials()
-	return c.kills or 0, c.nBanditKills or 0
+	return c.damageCaused or 0
 end
 
-local function scan()
+local function weaponOf(P)
+	local slot = P:getInventory():get(P:getInventorySlot())
+	if slot and not slot:isEmpty() then
+		local it = turf.NetworkHandler.getInstance():getItemTypeContainer():get(slot:getType())
+		local name = it and it:getName()
+		if name and name ~= "" and name ~= "Remove" then return name end
+	end
+	return "Fists"
+end
+
+local function dist2(ax, ay, az, bx, by, bz)
+	return (ax - bx) ^ 2 + (ay - by) ^ 2 + (az - bz) ^ 2
+end
+
+-- The online player (other than `except`) who shot the victim last, or else who dealt damage most recently near
+-- the given point. Returns the player and the weapon name.
+local function attacker(key, x, y, z, except, now)
+	local hit = T.hits[key]
+	T.hits[key] = nil
+	if hit and now - hit.at <= T.HIT_WINDOW and hit.by ~= except then
+		local P = turf.NetworkHandler.getInstance():getPlayerContainer():getPlayerById(hit.by)
+		if P then return P, hit.weapon end
+	end
+	local best, bestD
 	local PC = turf.NetworkHandler.getInstance():getPlayerContainer()
-	local seen, died, killers = {}, {}, {}
+	for i = 0, PC:getNPlayers() - 1 do
+		local P = PC:get(i)
+		local o = P and T.online[P:getId()]
+		if o and P:getId() ~= except and o.hitAt and now - o.hitAt <= T.DAMAGE_WINDOW then
+			local d = dist2(x, y, z, P:getPos(0), P:getPos(1), P:getPos(2))
+			if d <= T.KILL_RANGE ^ 2 and (not bestD or d < bestD) then best, bestD = P, d end
+		end
+	end
+	return best, best and weaponOf(best)
+end
+
+local function scanPlayers(now)
+	local PC = turf.NetworkHandler.getInstance():getPlayerContainer()
+	local seen, died = {}, {}
 	for i = 0, PC:getNPlayers() - 1 do
 		local P = PC:get(i)
 		if P then
 			local id = P:getId()
-			local kills, bandits = credentials(P)
 			local dead = P:getRpgStats():isDead() and true or false
-			local before = T.online[id]
+			local damage = damageOf(P)
+			local o = T.online[id]
 			seen[id] = true
-			if not before then
-				T.online[id] = { name = P:getName(), dead = dead, kills = kills, bandits = bandits }
+			if not o then
+				T.online[id] = { name = P:getName(), dead = dead, damage = damage }
 				emit("join", game.row(P))
 			else
-				if dead and not before.dead then died[#died + 1] = P end
-				local more = (kills - before.kills) + (bandits - before.bandits)
-				if more > 0 then killers[#killers + 1] = { P = P, n = more, bandits = bandits - before.bandits } end
-				before.dead, before.kills, before.bandits, before.name = dead, kills, bandits, P:getName()
+				if damage > o.damage then o.hitAt = now end
+				if dead and not o.dead then died[#died + 1] = P end
+				o.dead, o.damage, o.name = dead, damage, P:getName()
 			end
 		end
 	end
@@ -97,34 +144,69 @@ local function scan()
 			emit("leave", { id, p.name })
 		end
 	end
-	-- A player's death in the same scan as another player's kill: that player is the attacker.
 	for _, P in ipairs(died) do
-		local attacker = json.null
-		for k, kill in ipairs(killers) do
-			if kill.P:getId() ~= P:getId() and kill.n > 0 then
-				attacker = kill.P:getId()
-				kill.n = kill.n - 1
-				break
+		local x, y, z = P:getPos(0), P:getPos(1), P:getPos(2)
+		local by = attacker("p" .. P:getId(), x, y, z, P:getId(), now)
+		emit("death", { P:getId(), by and by:getId() or json.null, x, y, z })
+	end
+end
+
+local function kindOf(E)
+	if E:wrangleIsThisBandit() then return "Bandit" end
+	if E:wrangleIsThisCdf() then return "CDF Officer" end
+	if E:isAiCivilian() then return "Civilian" end
+	return "Gangster"
+end
+
+-- Mobs of the worlds players are in: a mob that is dead now, or gone with no health left, was killed.
+local function scanMobs(now)
+	local N = turf.NetworkHandler.getInstance()
+	local PC = N:getPlayerContainer()
+	if PC:getNPlayers() == 0 then
+		T.mobs, T.mobsReady = {}, false
+		return
+	end
+	local worlds = {}
+	for i = 0, PC:getNPlayers() - 1 do
+		local P = PC:get(i)
+		if P then worlds[P:getWorldId()] = true end
+	end
+	local alive, killed = {}, {}
+	for w in pairs(worlds) do
+		local W = N:getMultiverse():getWorld(w)
+		local EC = W and W:getEntityContainer()
+		if EC then
+			for i = 0, EC:getNEntities() - 1 do
+				local E = EC:get(i)
+				if E and E:isMob() then
+					local id = "e" .. w .. ":" .. E:getId()
+					local dead = E:getHp() <= 0 or E:getRpgStats():isDead()
+					if not dead then
+						alive[id] = true
+					elseif T.mobs[id] and T.mobsReady then
+						killed[#killed + 1] = { E = E, id = id }
+					end
+				end
 			end
 		end
-		local row = game.row(P)
-		emit("death", { row[1], attacker, row[3], row[4], row[5] })
 	end
-	-- Kills left over were not players: mobs, bandits, police.
-	for _, kill in ipairs(killers) do
-		for _ = 1, kill.n do
-			local P = kill.P
-			local entity = kill.bandits > 0 and "Bandit" or "NPC"
-			kill.bandits = math.max(0, kill.bandits - 1)
-			local weapon = json.null
-			local slot = P:getInventory():get(P:getInventorySlot())
-			if slot and not slot:isEmpty() then
-				local it = turf.NetworkHandler.getInstance():getItemTypeContainer():get(slot:getType())
-				weapon = it and it:getName() or json.null
-			end
-			emit("kill", { P:getId(), entity, weapon, game.row(P)[3], game.row(P)[4], game.row(P)[5] })
-		end
+	T.mobs, T.mobsReady = alive, true
+	for _, k in ipairs(killed) do
+		local E = k.E
+		local v = E:getPos()
+		local x, y, z = v:x(), v:y(), v:z()
+		local P, weapon = attacker(k.id, x, y, z, nil, now)
+		if P then emit("kill", { P:getId(), kindOf(E), weapon, x, y, z }) end
 	end
+	for key, hit in pairs(T.hits) do
+		if now - hit.at > T.HIT_WINDOW then T.hits[key] = nil end
+	end
+end
+
+local function scan()
+	local now = turf.omp_get_wtime()
+	scanPlayers(now)
+	scanMobs(now)
 end
 
 local function poll()
@@ -140,6 +222,27 @@ local function poll()
 	guard("shutdown", game.pollShutdown)
 	link.flush()
 	if math.floor(t) % 30 == 0 then link.sweep() end
+end
+
+-- ------------------------------------------------------------------ shots
+
+-- Every player gun shot passes GunItem_OnUseCommon after the game applied the damage; remember who hit whom.
+local gameGunOnUse = GunItem_OnUseCommon
+if gameGunOnUse then
+	function GunItem_OnUseCommon(pid, posv, InvObj, result, rays, P, M, G, W, ...)
+		local r = gameGunOnUse(pid, posv, InvObj, result, rays, P, M, G, W, ...)
+		guard("shot", function()
+			if not P or not result then return end
+			local now = turf.omp_get_wtime()
+			local weapon = weaponOf(P)
+			if result.hitPlayer then
+				T.hits["p" .. result.hitPlayer:getId()] = { by = P:getId(), weapon = weapon, at = now }
+			elseif result.hitEntity then
+				T.hits["e" .. P:getWorldId() .. ":" .. result.hitEntity:getId()] = { by = P:getId(), weapon = weapon, at = now }
+			end
+		end)
+		return r
+	end
 end
 
 -- ------------------------------------------------------------------ chat

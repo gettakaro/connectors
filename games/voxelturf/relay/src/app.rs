@@ -314,7 +314,7 @@ impl App {
             "entity-killed",
             json!({
                 "player": p.to_takaro(),
-                "entity": v[1].as_str().unwrap_or("NPC"),
+                "entity": v[1].as_str().unwrap_or("Gangster"),
                 "weapon": weapon,
                 "position": self.position(Some(pos)),
             }),
