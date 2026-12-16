@@ -166,23 +166,6 @@ function G.kick(args)
 	return true
 end
 
--- args: [playerId, name or "", reason]. The game's own ban list, by id and name; then the player is removed.
-function G.ban(args)
-	local id = tonumber(args[1])
-	if not id then error("bad player id", 0) end
-	local name = args[2]
-	if name == nil or name == json.null then name = "" end
-	local P = G.find(id)
-	if P then name = P:getName() end
-	local reason = tostring(args[3] or "Banned")
-	local said = NH():banPlayer(tostring(name), id, reason, "Takaro")
-	if G.find(id) then
-		NH():messageSM("Banned: " .. reason, id)
-		NH():kickPlayer(G.find(id):getName())
-	end
-	return said or true
-end
-
 -- args: [playerId, name or ""]
 function G.unban(args)
 	local id = tonumber(args[1])
@@ -253,7 +236,7 @@ end
 G.calls = {
 	players = function() return G.players() end,
 	inventory = G.inventory, give = G.give, teleport = G.teleport, say = G.say,
-	kick = G.kick, ban = G.ban, unban = G.unban, items = function() return G.items() end,
+	kick = G.kick, unban = G.unban, items = function() return G.items() end,
 	status = function() return G.status() end, save = function() return G.save() end, motd = G.motd,
 	shutdown = function() return G.shutdown() end,
 }

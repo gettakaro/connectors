@@ -137,7 +137,7 @@ impl App {
         }
     }
 
-    /// The game (re)connected: settle who is online and put the bans in the game's list.
+    /// The game (re)connected: settle who is online and lift bans that were lifted while it was away.
     fn hello(&self, v: &Value) {
         let version = v["version"].as_str().unwrap_or("?");
         if version != VERSION {
@@ -175,8 +175,10 @@ impl App {
         let (joined, left) = self.players.settle(&seen);
         self.update_positions(rows);
         for id in joined {
+            if self.turned_away(&id) {
+                continue;
+            }
             self.session_event("player-connected", &id);
-            self.check_ban(&id);
         }
         for id in left {
             self.session_event("player-disconnected", &id);
@@ -203,10 +205,22 @@ impl App {
         if let Some(l) = r[8].as_i64() {
             self.players.set_level(&id, l);
         }
+        if self.turned_away(&id) {
+            return;
+        }
         if new {
             self.session_event("player-connected", &id);
         }
-        self.check_ban(&id);
+    }
+
+    /// A banned player who joins is removed again. Takaro hears nothing of the attempt: no connect, no disconnect.
+    fn turned_away(&self, id: &str) -> bool {
+        if self.bans.active(id, crate::time::now_ms()).is_none() {
+            return false;
+        }
+        self.players.leave(id);
+        self.check_ban(id);
+        true
     }
 
     fn left(&self, v: &Value) {
@@ -216,7 +230,7 @@ impl App {
         }
     }
 
-    /// A player banned in bans.json who still got in (the game's list was not synced yet) is removed again.
+    /// Removes a player banned in bans.json from the game, off the link's thread.
     fn check_ban(&self, id: &str) {
         if self.bans.active(id, crate::time::now_ms()).is_none() {
             return;
@@ -242,23 +256,12 @@ impl App {
         self.unbans.lock().unwrap_or_else(|e| e.into_inner()).insert(id.into(), name.into());
     }
 
-    /// Puts every active ban in the game's own list, and lifts the ones that ran out or were lifted while it was away.
+    /// Lifts bans in the game's own list (an admin's /ban) that Takaro lifted, also while the game was away.
     fn sync_bans(&self) {
         if !self.link.connected() {
             return;
         }
-        let now = crate::time::now_ms();
         let mut ok = true;
-        for row in self.bans.list(now).as_array().into_iter().flatten() {
-            let id = row["player"]["gameId"].as_str().unwrap_or("");
-            let Some(acc) = crate::players::account(id) else { continue };
-            let name = self.bans.active(id, now).map(|b| b.name).unwrap_or_default();
-            let reason = row["reason"].as_str().unwrap_or("Banned");
-            if let Err(e) = self.link.call("ban", json!([acc, name, reason])) {
-                self.log.warn(&format!("could not put the ban of {id} in the game's list: {}", e.message));
-                ok = false;
-            }
-        }
         let pending: Vec<(String, String)> = std::mem::take(&mut *self.unbans.lock().unwrap_or_else(|e| e.into_inner())).into_iter().collect();
         for (id, name) in pending {
             let Some(acc) = crate::players::account(&id) else { continue };
@@ -341,8 +344,7 @@ impl App {
             }
             b.1 += 1;
         }
-        let msg: String = line.chars().take(2000).collect();
-        self.emit("log", json!({"msg": msg}));
+        self.emit("log", json!({"msg": log_text(line)}));
     }
 
     /// Slow work: follows the server log, lifts bans that ran out, and marks everyone offline when the game is gone.
@@ -410,6 +412,11 @@ impl App {
 
 /// Lines the server writes all the time without anything happening: chunk loading, the "port unreachable" echo of the
 /// external API while the relay was away, vehicle spawn retries.
+/// A server log line as Takaro shows it: the game's colour codes and other control bytes out, tabs kept, 2000 chars at most.
+fn log_text(line: &str) -> String {
+    line.chars().filter(|c| *c == '\t' || !c.is_control()).take(2000).collect()
+}
+
 fn noise(line: &str) -> bool {
     const NOISE: &[&str] = &["Loading from disc:", "Rcv From Error 10054", "No valid vehicles to spawn", "Saving to disc:"];
     NOISE.iter().any(|n| line.contains(n))
@@ -442,5 +449,13 @@ impl Handler for App {
                 work(app);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn log_text_drops_colour_codes() {
+        assert_eq!(super::log_text("> #1: \u{3}Kicked:\tbye"), "> #1: Kicked:\tbye");
     }
 }

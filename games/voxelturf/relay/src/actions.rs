@@ -245,7 +245,7 @@ fn unsaved() -> Failure {
 
 fn ban(app: &App, a: &Args) -> Answer {
     let id = a.require_game_id()?;
-    let acc = game_account(&id)?;
+    game_account(&id)?;
     let reason = a.str("reason").unwrap_or_default();
     let expires = match a.str("expiresAt").filter(|s| !s.is_empty()) {
         None => None,
@@ -254,11 +254,10 @@ fn ban(app: &App, a: &Args) -> Answer {
     let name = app.players.get(&id).map(|p| p.name).or_else(|| a.obj("player")?.str("name")).unwrap_or_default();
     app.bans.add(&id, Ban { name: name.clone(), reason: reason.clone(), expires }).map_err(|_| unsaved())?;
     app.log.info(&format!("banned {id} until {}", expires.map_or("forever".into(), crate::time::iso)));
-    // The game's own list refuses the player at the door; the relay lifts it when the ban runs out.
+    // The game's own ban list only takes bans from a player of higher rank, so the relay keeps the ban and turns the
+    // player away itself: now if online, and at every join until the ban ends.
     if app.link.connected() {
-        app.link.call("ban", json!([acc, name, if reason.is_empty() { "Banned".to_string() } else { reason }]))?;
-    } else {
-        app.log.warn(&format!("the game is not connected: {id} is banned in bans.json and will be put in the game's list when it is"));
+        app.enforce_ban(&id)?;
     }
     Ok(Value::Null)
 }
