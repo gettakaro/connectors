@@ -1,5 +1,8 @@
 #include "reflect.h"
 
+#include <cctype>
+#include <map>
+
 #include "state.h"
 #include "resolve.h"
 
@@ -20,10 +23,13 @@ using FnFNameToString = void (*)(const FName*, FString*);
 using FnFindFunction = void* (*)(void* obj, FName name);
 using FnFindProperty = void* (*)(void* strct, FName name);
 using FnGetPathName = void (*)(FString* ret, void* obj, void* stopOuter);
-using FnStaticFindObjectPath = void* (*)(void* cls, FTopLevelAssetPath path, bool exactClass);
+// The last parameter is `bool ExactClass` before UE 5.8 and `EFindObjectFlags` from 5.8 on; a
+// full-width 0 means "not exact" in both.
+using FnStaticFindObjectPath = void* (*)(void* cls, FTopLevelAssetPath path, uint32_t exactClassOrFlags);
 using FnGetObjectsOfClass = void (*)(void* cls, TArray<void*>* out, bool derived, uint32_t exclFlags,
                                      uint32_t internalExcl);
-using FnGetObjectsWithOuter = void (*)(void* outer, TArray<void*>* out, bool nested, uint32_t exclFlags,
+// `bool bIncludeNestedObjects` before UE 5.8, `EGetObjectsFlags` (IncludeNestedObjects = 1) from 5.8 on.
+using FnGetObjectsWithOuter = void (*)(void* outer, TArray<void*>* out, uint32_t nestedOrFlags, uint32_t exclFlags,
                                        uint32_t internalExcl);
 using FnFree = void (*)(void*);
 using FnStaticClass = void* (*)();
@@ -208,15 +214,47 @@ std::string Reflect::PropertyTypeName(void* prop) {
 
 void* Reflect::StaticClass(const char* symName) {
     auto fn = (FnStaticClass)(uintptr_t)Resolve::Addr(symName);
-    if (!fn) return nullptr;
-    return fn();
+    if (fn) return fn();
+    return ClassByScriptPath(symName);
+}
+
+// UE 5.8 (VEIN 0.026) inlines most `X::StaticClass()` thunks, so the symbol table no longer names
+// them. The class object is still registered under its script path: "AVeinGameSession::StaticClass"
+// is /Script/Vein.VeinGameSession, "AActor::StaticClass" is /Script/Engine.Actor. Only a found class
+// is cached; a miss is retried, because classes are registered while the engine boots.
+void* Reflect::ClassByScriptPath(const char* symName) {
+    if (!symName) return nullptr;
+    std::string name(symName);
+    const std::string suffix = "::StaticClass";
+    if (name.size() <= suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)
+        return nullptr;
+    name.resize(name.size() - suffix.size());
+    // Drop the C++ type prefix (A for actors, U for objects) to get the reflected class name.
+    if (name.size() > 1 && (name[0] == 'A' || name[0] == 'U') && isupper((unsigned char)name[1]))
+        name.erase(0, 1);
+    static Mutex lock;
+    static std::map<std::string, void*> cache;
+    {
+        Guard g(lock);
+        auto it = cache.find(name);
+        if (it != cache.end()) return it->second;
+    }
+    static const char* const kPackages[] = {"/Script/Vein", "/Script/Engine", "/Script/CoreUObject"};
+    for (const char* package : kPackages) {
+        void* cls = FindObjectByPath(package, name);
+        if (!cls) continue;
+        Guard g(lock);
+        cache[name] = cls;
+        return cls;
+    }
+    return nullptr;
 }
 
 void* Reflect::FindObjectByPath(const std::string& package, const std::string& name) {
     if (!g_findObjectPath) return nullptr;
     FTopLevelAssetPath p{MakeName(package), MakeName(name)};
     if (!p.PackageName.Comparison || !p.AssetName.Comparison) return nullptr;  // name not in the FName pool
-    return g_findObjectPath(nullptr, p, false);
+    return g_findObjectPath(nullptr, p, 0u);
 }
 
 bool Reflect::GetObjectsOfClass(void* cls, std::vector<void*>& out, bool includeDerived) {
@@ -234,7 +272,7 @@ bool Reflect::GetObjectsWithOuter(void* outer, std::vector<void*>& out, bool inc
     out.clear();
     if (!outer || !g_getObjectsWithOuter) return false;
     TArray<void*> arr;
-    g_getObjectsWithOuter(outer, &arr, includeNested, 0, 0);
+    g_getObjectsWithOuter(outer, &arr, includeNested ? 1u : 0u, 0, 0);
     if (arr.Data && arr.Num > 0 && MemReadable(arr.Data, (size_t)arr.Num * 8))
         out.assign(arr.Data, arr.Data + arr.Num);
     if (arr.Data && g_free) g_free(arr.Data);

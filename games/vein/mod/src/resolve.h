@@ -1,4 +1,4 @@
-// Symbol resolution for the VEIN dedicated server binary (VeinServer-Linux-Test, UE 5.6.1).
+// Symbol resolution for the VEIN dedicated server binary (VeinServer-Linux-Test; UE 5.6.1 through 0.025, UE 5.8.4 from 0.026).
 //
 // Unlike the Dragonwilds depot, we do not know up front which symbol source this binary ships, so
 // resolution is a *strategy chain*. Every wanted name is tried against each strategy in turn and the
@@ -80,6 +80,8 @@ std::string CacheJson();  // symCache block for /health
 std::vector<std::pair<std::string, bool>> SelfChecks();
 size_t ProcessEventSlot();  // index of UObject::ProcessEvent in the UObject vtable, SIZE_MAX if unknown
 void SetProcessEventSlot(size_t slot, const char* how);  // set from a live vtable measurement
+// Measures the slot from a live object's vtable when no exported _ZTV7UObject gave it.
+bool MeasureProcessEventSlotLive(const void* object, const char* label);
 // Sets the L1-owned `symbols.*` capabilities from what actually resolved. Called from Init().
 void ApplyCapabilities();
 }  // namespace Resolve
@@ -106,6 +108,8 @@ std::string BaseName(const std::string& key);
 // True when the demangled line `line` is the wanted symbol: either exactly `sig` (when non-empty)
 // or the text before '(' equals `key`.
 bool NameMatches(const std::string& line, const char* key, const char* sig);
+// A wanted signature may list alternatives separated by '|' (one per game build generation).
+std::vector<std::string> SignatureAlternatives(const char* sig);
 
 struct SymbolRec {
     const char* name = nullptr;

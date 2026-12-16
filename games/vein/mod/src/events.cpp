@@ -713,6 +713,7 @@ void HookLiveGameMode() {
     uint64_t postBase = Resolve::Addr("AGameModeBase::PostLogin");
     uint64_t outVein = Resolve::Addr("AVeinGameModeBase::Logout");
     uint64_t outBase = Resolve::Addr("AGameModeBase::Logout");
+    uint64_t outGm = Resolve::Addr("AGameMode::Logout");
     if (!postVein && !postBase) return;
     void* cls = Reflect::FindObjectByPath("/Script/Vein", "VeinGameModeBase");
     if (!cls) cls = Reflect::FindObjectByPath("/Script/Engine", "GameModeBase");
@@ -724,7 +725,8 @@ void HookLiveGameMode() {
         void* vt = *(void**)gm;
         if (!vt || !MemReadable(vt, 8 * 512)) continue;
         auto* words = (const uint64_t*)vt;
-        bool any = false;
+        bool any = false, postHooked = false, logoutHooked = false;
+        std::string hooked;
         for (size_t i = 0; i < 512; i++) {
             const char* name = nullptr;
             void* detour = nullptr;
@@ -745,6 +747,10 @@ void HookLiveGameMode() {
                 name = "AGameModeBase::Logout";
                 detour = (void*)&DetourLogoutBase;
                 slotOrig = (void**)&g_origLogoutBase;
+            } else if (outGm && words[i] == outGm) {
+                name = "AGameMode::Logout";
+                detour = (void*)&DetourLogoutGm;
+                slotOrig = (void**)&g_origLogoutGm;
             } else {
                 continue;
             }
@@ -756,12 +762,26 @@ void HookLiveGameMode() {
             }
             if (orig) *slotOrig = orig;
             any = true;
+            if (strstr(name, "PostLogin")) postHooked = true;
+            else logoutHooked = true;
+            hooked += std::string(hooked.empty() ? "" : ", ") + name;
             PluginLog("events: live game mode %s hooked at slot %zu (orig=%p)", name, i, orig);
         }
         if (any) {
             g_liveModeHooked = true;
             g_join.hooked = true;
             g_leave.hooked = true;
+            // On a binary without exported vtables (VEIN 0.026) this is the only join hook, so it
+            // also has to lift the boot-time degrade. Leaves without a Logout slot still come from
+            // the player-state reaper.
+            if (postHooked) {
+                std::string how = "live game mode vtable (" + hooked + ")" +
+                                  (logoutHooked ? "" : "; disconnects from the player-state reaper") +
+                                  ", plus a player-state reaper";
+                Ok("joinLeaveEvents", g_join, how);
+                PluginState::Get().SetCapability("connectEvents", "ok", "");
+                Note(g_leave, how);
+            }
             return;
         }
     }
