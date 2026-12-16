@@ -73,8 +73,8 @@ T.DAMAGE_WINDOW = 3     -- seconds a player's damage stays "recent"
 T.KILL_RANGE = 200      -- blocks between the attacker and the victim at most
 T.HIT_WINDOW = 5        -- seconds a shot that hit stays the likely cause of a death
 T.hits = {}             -- "p<playerId>" or "e<world>:<entityId>" -> { by = playerId, weapon, at }
-T.mobs = {}             -- entity key -> true while the mob is alive
-T.mobsReady = false     -- the first mob scan only learns who is there
+T.mobs = {}             -- entity key -> { kind, x, y, z } while the mob is alive
+T.reported = {}         -- entity key -> time its kill was reported, so a kill is reported once
 
 local function damageOf(P)
 	local c = P:getCredentials()
@@ -159,11 +159,19 @@ local function kindOf(E)
 end
 
 -- Mobs of the worlds players are in: a mob that is dead now, or gone with no health left, was killed.
+local function mobKill(key, by, kind, weapon, x, y, z, now)
+	if T.reported[key] then return end
+	T.reported[key] = now
+	emit("kill", { by, kind, weapon, x, y, z })
+end
+
+-- Mobs of the worlds players are in. Most kills are seen at the shot (below); this catches the rest: a mob that is
+-- dead, or that vanished from the world right after a player hit it.
 local function scanMobs(now)
 	local N = turf.NetworkHandler.getInstance()
 	local PC = N:getPlayerContainer()
 	if PC:getNPlayers() == 0 then
-		T.mobs, T.mobsReady = {}, false
+		T.mobs = {}
 		return
 	end
 	local worlds = {}
@@ -171,7 +179,7 @@ local function scanMobs(now)
 		local P = PC:get(i)
 		if P then worlds[P:getWorldId()] = true end
 	end
-	local alive, killed = {}, {}
+	local alive = {}
 	for w in pairs(worlds) do
 		local W = N:getMultiverse():getWorld(w)
 		local EC = W and W:getEntityContainer()
@@ -179,27 +187,32 @@ local function scanMobs(now)
 			for i = 0, EC:getNEntities() - 1 do
 				local E = EC:get(i)
 				if E and E:isMob() then
-					local id = "e" .. w .. ":" .. E:getId()
-					local dead = E:getHp() <= 0 or E:getRpgStats():isDead()
-					if not dead then
-						alive[id] = true
-					elseif T.mobs[id] and T.mobsReady then
-						killed[#killed + 1] = { E = E, id = id }
+					local key = "e" .. w .. ":" .. E:getId()
+					local v = E:getPos()
+					local x, y, z = v:x(), v:y(), v:z()
+					if E:getHp() > 0 and not E:getRpgStats():isDead() then
+						alive[key] = { kind = kindOf(E), x = x, y = y, z = z }
+					elseif T.mobs[key] then
+						local P, weapon = attacker(key, x, y, z, nil, now)
+						if P then mobKill(key, P:getId(), kindOf(E), weapon, x, y, z, now) end
 					end
 				end
 			end
 		end
 	end
-	T.mobs, T.mobsReady = alive, true
-	for _, k in ipairs(killed) do
-		local E = k.E
-		local v = E:getPos()
-		local x, y, z = v:x(), v:y(), v:z()
-		local P, weapon = attacker(k.id, x, y, z, nil, now)
-		if P then emit("kill", { P:getId(), kindOf(E), weapon, x, y, z }) end
+	for key, m in pairs(T.mobs) do
+		local hit = not alive[key] and T.hits[key]
+		if hit and now - hit.at <= T.HIT_WINDOW then
+			T.hits[key] = nil
+			mobKill(key, hit.by, m.kind, hit.weapon, m.x, m.y, m.z, now)
+		end
 	end
+	T.mobs = alive
 	for key, hit in pairs(T.hits) do
 		if now - hit.at > T.HIT_WINDOW then T.hits[key] = nil end
+	end
+	for key, at in pairs(T.reported) do
+		if now - at > 60 then T.reported[key] = nil end
 	end
 end
 
@@ -238,7 +251,14 @@ if gameGunOnUse then
 			if result.hitPlayer then
 				T.hits["p" .. result.hitPlayer:getId()] = { by = P:getId(), weapon = weapon, at = now }
 			elseif result.hitEntity then
-				T.hits["e" .. P:getWorldId() .. ":" .. result.hitEntity:getId()] = { by = P:getId(), weapon = weapon, at = now }
+				local E = result.hitEntity
+				local key = "e" .. P:getWorldId() .. ":" .. E:getId()
+				T.hits[key] = { by = P:getId(), weapon = weapon, at = now }
+				-- The game applied the damage already: a mob at no health was killed by this shot.
+				if E:isMob() and (E:getHp() <= 0 or E:getRpgStats():isDead()) then
+					local v = E:getPos()
+					mobKill(key, P:getId(), kindOf(E), weapon, v:x(), v:y(), v:z(), now)
+				end
 			end
 		end)
 		return r

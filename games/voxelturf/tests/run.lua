@@ -377,16 +377,41 @@ test("joins, leaves, deaths and kills are reported once", function()
 	assert(find(msgs, 'kill|[40470147,"Bandit"'), "bandit kill: " .. table.concat(msgs, " / "))
 	tick()
 	eq(find(drain(), "kill|"), nil, "kill only once")
+	-- a shot that takes the last health: reported at the shot, and once only
+	local bandit2 = newMob(80, "bandit", 20, 11, 20)
+	mobs[#mobs + 1] = bandit2
+	tick() drain()
+	bandit2.hp = 0
+	shoot(players[1], bandit2)
+	assert(find(drain(), 'kill|[40470147,"Bandit"'), "kill at the shot")
+	tick()
+	eq(find(drain(), "kill|"), nil, "the scan does not report it again")
+	-- a mob that vanishes from the world right after a hit (the game removes dead mobs at once)
+	local bandit3 = newMob(81, "bandit", 30, 11, 30)
+	mobs[#mobs + 1] = bandit3
+	tick() drain()
+	shoot(players[1], bandit3)
+	table.remove(mobs)
+	tick()
+	assert(find(drain(), 'kill|[40470147,"Bandit"'), "vanished after a hit")
+	-- a mob that despawns without a hit: no kill
+	local walker = newMob(82, "civ", 40, 11, 40)
+	mobs[#mobs + 1] = walker
+	tick() drain()
+	table.remove(mobs)
+	tick()
+	eq(find(drain(), "kill|"), nil, "a despawn is no kill")
+	mobs = {}
 	-- a civilian that dies with no player near or shooting: no kill
 	local civ = newMob(78, "civ", 500, 11, 500)
-	mobs[2] = civ
+	mobs[#mobs + 1] = civ
 	tick() drain()
 	civ.hp = 0
 	tick()
 	eq(find(drain(), "kill|"), nil, "no kill without a killer")
 	-- a CDF officer killed by explosives: the player whose damage just rose, nearby
 	local cop = newMob(79, "cdf", 2, 3, 4)
-	mobs[3] = cop
+	mobs[#mobs + 1] = cop
 	tick() drain()
 	players[1].damage = players[1].damage + 100
 	tick() drain()
