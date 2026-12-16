@@ -14,7 +14,7 @@ local secretSet
 local function newInventory()
 	local slots = {}
 	for i = 0, 9 do slots[i] = { type = 0, qty = 0 } end
-	local INV = {}
+	local INV = { slots = slots }
 	function INV:getSize() return 10 end
 	function INV:get(i)
 		local s = slots[i]
@@ -285,6 +285,11 @@ test("give fills stacks and reports what fitted", function()
 	id = request("inventory", { 40470147 })
 	local inv = env.TakaroJson.decode(find(drain(), "res|" .. id .. "|ok|"):sub(#("res|" .. id .. "|ok|") + 1))
 	eq(inv[1][2], "Crate", "inventory names items")
+	-- a loaded gun: the slot's quantity is its rounds, the inventory still holds one gun
+	for i = 0, 9 do local sl = players[1].inv.slots[i] if sl.type == 12000 then sl.qty = 6 end end
+	id = request("inventory", { 40470147 })
+	inv = env.TakaroJson.decode(find(drain(), "res|" .. id .. "|ok|"):sub(#("res|" .. id .. "|ok|") + 1))
+	for _, row in ipairs(inv) do if row[1] == 12000 then eq(row[3], 1, "a loaded pistol counts as one") end end
 end)
 
 test("long answers travel in parts and are put together", function()

@@ -64,7 +64,10 @@ function G.inventory(args)
 		local slot = INV:get(s)
 		if slot and not slot:isEmpty() then
 			local id = slot:getType()
-			out[#out + 1] = { id, itemName(IT, id) or tostring(id), slot:getQuantity() }
+			local it = IT:get(id)
+			-- A gun's quantity is the rounds in its magazine; the slot still holds one gun.
+			local amount = (it and it:isGun()) and 1 or slot:getQuantity()
+			out[#out + 1] = { id, itemName(IT, id) or tostring(id), amount }
 		end
 	end
 	return out
