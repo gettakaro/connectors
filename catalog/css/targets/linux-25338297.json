@@ -4,7 +4,7 @@
   "game": "css",
   "platform": "linux",
   "revision": "25338297",
-  "default": true,
+  "default": false,
   "support": {
     "status": "candidate",
     "since": "2026-12-15",

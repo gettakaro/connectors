@@ -31,10 +31,10 @@ Every cvar, the config file, the ban ledger and the server commands are named af
 ## Build
 
 ```bash
-games/css/scripts/build-release.sh 0.1.0 dist --target linux-25338297
-games/css/scripts/build-release.sh 0.1.0 dist --target windows-25338297
+games/css/scripts/build-release.sh 0.1.0 dist --target linux-27426644
+games/css/scripts/build-release.sh 0.1.0 dist --target windows-27426644
 # or through the maintenance tool, as CI does:
-maintenance/bin/takaro-maint build --game css --target linux-25338297 --version 0.1.0 --out dist --toolchain container
+maintenance/bin/takaro-maint build --game css --target linux-27426644 --version 0.1.0 --out dist --toolchain container
 ```
 
 Everything the build downloads is pinned in `catalog/css/targets/<platform>-<build>.json`: the

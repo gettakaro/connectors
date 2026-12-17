@@ -26,7 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 #: game id -> (Steam app, build, shared content depot, game folder, version line, game version)
 GAMES = {
     "l4d2": (222860, 26770943, "222861", "left4dead2", "Version 2.2.4.3 (left4dead2)", "2.2.4.3"),
-    "css": (232330, 25338297, "232330", "cstrike", "Server version:       11003710", "11003710"),
+    "css": (232330, 27426644, "232330", "cstrike", "Server version:       11345315", "11345315"),
 }
 TARGETS = [(game, f"{platform}-{spec[1]}") for game, spec in GAMES.items() for platform in ("linux", "windows")]
 
