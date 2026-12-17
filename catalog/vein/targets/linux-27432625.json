@@ -4,12 +4,12 @@
   "game": "vein",
   "platform": "linux",
   "revision": "27432625",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
+    "status": "retired",
     "since": "2026-12-16",
     "evidence": [],
-    "notes": "Candidate for VEIN public build 27432625. The Steam server and client build IDs differ; compare the reported VEIN game version before joining. listLocations has no Takaro route and log is wire-only."
+    "notes": "Candidate for VEIN public build 27432625. The Steam server and client build IDs differ; compare the reported VEIN game version before joining. listLocations has no Takaro route and log is wire-only. Retired the next day: public moved to build 27466189 before this target was released, so it was never proven with a real client and Steam no longer offers it as the public head."
   },
   "inputs": {
     "server": {
