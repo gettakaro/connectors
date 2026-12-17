@@ -58,7 +58,7 @@ A wrong registration token shows `[Takaro] [error] Takaro returned an error mess
 
 ## What works, what doesn't
 
-Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297, Linux server), 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297, Linux server), 2026-12-15; player identity, chat, messages, teleport, ban and unban checked again on server version 11345315 (Steam build 27426644, Linux server), 2026-12-17. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
