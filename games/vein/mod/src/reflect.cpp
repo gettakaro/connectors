@@ -205,10 +205,12 @@ void* Reflect::FindProperty(void* structPtr, const std::string& name) {
 int32_t Reflect::PropertyOffset(void* prop) { return (int32_t)ReadU32(prop, g_lay.propOffsetInternal, 0xFFFFFFFF); }
 
 std::string Reflect::PropertyTypeName(void* prop) {
+    // An unverified FName must never reach FName::ToString: a bogus index segfaults the server.
+    if (!g_lay.fieldClassNameKnown) return "";
     void* fc = ReadPtr(prop, g_lay.fieldClass);
-    if (!fc || !MemReadable(fc, 8)) return "";
+    if (!fc || !MemReadable((const char*)fc + g_lay.fieldClassName, 8)) return "";
     FName n;
-    memcpy(&n, fc, 8);
+    memcpy(&n, (const char*)fc + g_lay.fieldClassName, 8);
     return NameToString(n);
 }
 
@@ -353,6 +355,52 @@ bool DiscoverPropertyLayout(void* cls, std::string& detail) {
     return false;
 }
 
+// Finds FFieldClass::Name: the candidate offset at which every property of `cls` carries the raw
+// FName of a known property type. Values are compared as FNames only, never stringified.
+bool DiscoverFieldClassName(void* cls, std::string& detail) {
+    static const char* const kTypes[] = {
+        "BoolProperty", "ByteProperty", "Int8Property", "Int16Property", "IntProperty", "Int64Property",
+        "UInt16Property", "UInt32Property", "UInt64Property", "FloatProperty", "DoubleProperty",
+        "NameProperty", "StrProperty", "TextProperty", "EnumProperty", "ObjectProperty", "ClassProperty",
+        "WeakObjectProperty", "LazyObjectProperty", "SoftObjectProperty", "SoftClassProperty",
+        "InterfaceProperty", "StructProperty", "ArrayProperty", "MapProperty", "SetProperty",
+        "DelegateProperty", "MulticastDelegateProperty", "MulticastInlineDelegateProperty",
+        "MulticastSparseDelegateProperty", "FieldPathProperty", "OptionalProperty", "Utf8StrProperty",
+        "AnsiStrProperty", "VerseValueProperty"};
+    std::vector<FName> known;
+    for (const char* t : kTypes) {
+        FName n = Reflect::MakeName(t, false);
+        if (n.Comparison) known.push_back(n);
+    }
+    std::vector<void*> props;
+    WalkProps(cls, props, 256);
+    if (known.empty() || props.empty()) return false;
+    for (uint32_t off = 0x00; off <= 0x18; off += 8) {
+        size_t hits = 0;
+        for (void* p : props) {
+            void* fc = ReadPtr(p, g_lay.fieldClass);
+            if (!fc || !MemReadable((const char*)fc + off, 8)) break;
+            FName n;
+            memcpy(&n, (const char*)fc + off, 8);
+            bool match = false;
+            for (const FName& k : known)
+                if (k == n) { match = true; break; }
+            if (!match) break;
+            hits++;
+        }
+        if (hits != props.size()) continue;
+        g_lay.fieldClassName = off;
+        g_lay.fieldClassNameKnown = true;
+        char b[160];
+        snprintf(b, sizeof b, "FFieldClass::Name at +0x%x (%zu properties, first type '%s')", off, props.size(),
+                 Reflect::PropertyTypeName(props[0]).c_str());
+        detail = b;
+        return true;
+    }
+    detail = "no FFieldClass offset carried a known property type name for every property";
+    return false;
+}
+
 }  // namespace
 
 void Reflect::Validate() {
@@ -483,6 +531,11 @@ void Reflect::Validate() {
     ok = DiscoverPropertyLayout(propCls, detail);
     if (!ok) detail = "no (childProperties, fieldName) pair agreed with FindPropertyByName on " + ObjName(propCls);
     add("propertyLayout", ok, detail);
+    if (ok) {
+        std::string typeDetail;
+        bool typeOk = DiscoverFieldClassName(propCls, typeDetail);
+        add("propertyTypeName", typeOk, typeDetail);
+    }
 
     // 6. Property offsets look sane for that class (Offset_Internal < PropertiesSize).
     if (ok) {

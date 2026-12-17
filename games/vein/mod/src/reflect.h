@@ -58,7 +58,11 @@ struct Layout {
     uint32_t funcFunc = 0xD8;
     uint32_t fieldNext = 0x20;
     uint32_t fieldName = 0x28;
-    uint32_t fieldClass = 0x08;  // FFieldClass*, whose FName is at +0
+    uint32_t fieldClass = 0x08;  // FFieldClass*
+    // FFieldClass::Name. +0 before UE 5.8; UE 5.8 (VEIN 0.026) gives FFieldClass a vtable, which
+    // moves it to +8. Discovered at boot by raw FName comparison; until then no type name is read.
+    uint32_t fieldClassName = 0x00;
+    bool fieldClassNameKnown = false;
     uint32_t propOffsetInternal = 0x44;
     // FProperty::ElementSize. Not validated at boot (nothing reads it yet), so it is the one
     // offset here that is a constant: 0x30, taken from the depot's own DWARF

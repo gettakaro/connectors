@@ -1265,6 +1265,44 @@ struct GameBan {
     std::string gameId, name, reason;
 };
 
+// Reads an FString element of a TArray<FString>; "" when the element does not look like a string.
+std::string FStringElement(const TArray<char>& arr, int32_t i) {
+    const char* e = arr.Data + (size_t)i * 16;
+    FString s;
+    memcpy(&s, e, sizeof s);
+    if (s.Num <= 0 || s.Num > 4096 || !MemReadable(s.Data, (size_t)s.Num * 2)) return "";
+    return Reflect::Utf16To8(s.Data, s.Num);
+}
+
+// VEIN 0.026: BannedPlayers[i] is the id, BannedReasons[i] (when present and as long) its reason.
+std::vector<GameBan> ReadParallelGameBans(void* gs, int32_t idsOff, int32_t reasonsOff, std::string& why) {
+    std::vector<GameBan> out;
+    TArray<char> ids{}, reasons{};
+    memcpy(&ids, (const char*)gs + idsOff, sizeof ids);
+    if (ids.Num < 0 || ids.Num > 8192) {
+        why = "the BannedPlayers array has an implausible length";
+        return out;
+    }
+    if (!ids.Num) return out;
+    if (!MemReadable(ids.Data, (size_t)ids.Num * 16)) {
+        why = "the BannedPlayers array is not readable";
+        return out;
+    }
+    bool haveReasons = false;
+    if (reasonsOff >= 0 && MemReadable((const char*)gs + reasonsOff, 16)) {
+        memcpy(&reasons, (const char*)gs + reasonsOff, sizeof reasons);
+        haveReasons = reasons.Num == ids.Num && MemReadable(reasons.Data, (size_t)reasons.Num * 16);
+    }
+    for (int32_t i = 0; i < ids.Num; i++) {
+        GameBan b;
+        b.gameId = NormalizeGameId(FStringElement(ids, i));
+        if (b.gameId.empty()) continue;
+        if (haveReasons) b.reason = FStringElement(reasons, i);
+        out.push_back(std::move(b));
+    }
+    return out;
+}
+
 // Reads the game state's TArray<FBan> through reflection. Every offset comes from FBan's script
 // struct at call time; the element stride is the struct's PropertiesSize, aligned to 8.
 std::vector<GameBan> ReadGameBans(std::string& why) {
@@ -1277,8 +1315,14 @@ std::vector<GameBan> ReadGameBans(std::string& why) {
     // DWARF: AVeinGameStateBase::Bans is a TArray<FBan>; FBan is { FString ID; FString Reason; }.
     int32_t off = OffAny(gs, {"Bans", "BanList", "BannedIDs"});
     if (off < 0 || !MemReadable((const char*)gs + off, 16)) {
-        why = "AVeinGameStateBase has no reflectable ban array";
-        return out;
+        // VEIN 0.026 (UE 5.8) replaced the FBan array with two parallel TArray<FString>:
+        // BannedPlayers (the ids) and BannedReasons.
+        int32_t idsOff = Off(gs, "BannedPlayers");
+        if (idsOff < 0) {
+            why = "AVeinGameStateBase has no reflectable ban array";
+            return out;
+        }
+        return ReadParallelGameBans(gs, idsOff, Off(gs, "BannedReasons"), why);
     }
     void* st = Reflect::FindObjectByPath("/Script/Vein", "Ban");
     if (!st) {
