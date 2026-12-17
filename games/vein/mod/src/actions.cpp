@@ -781,15 +781,40 @@ bool DerivesFrom(void* cls, void* base) {
     return false;
 }
 
-// UClass::ClassFlags. DWARF (`print (int)&((UClass*)0)->ClassFlags`) says 0xD4 on this build; it is
-// not in Reflect::Lay() because nothing else reads it, so BuildItems validates it against a fact it
-// can check live - UItem is declared abstract (StaticClassFlags 0x10000001) - and skips the
-// abstract filter entirely when the check fails.
-constexpr uint32_t kClassFlagsOff = 0xD4;
+// UClass::ClassFlags. DWARF said 0xD4 through VEIN 0.025 (UE 5.6); UE 5.8 (VEIN 0.026) moved it to
+// 0xD8. The offset is discovered on first use against two engine facts: UObject is abstract and
+// native, AActor is native and not abstract. When no candidate fits, ClassIsAbstract() answers false
+// and the callers fall back to listing without the abstract filter (BuildItems still validates the
+// result against UItem, which is declared abstract).
 constexpr uint32_t kClassAbstract = 0x1;
+constexpr uint32_t kClassNative = 0x80;
+
+int32_t ClassFlagsOffset() {
+    static std::atomic<int32_t> cached{-2};
+    int32_t v = cached.load();
+    if (v != -2) return v;
+    void* objectCls = Reflect::StaticClass("UObject::StaticClass");
+    void* actorCls = Reflect::StaticClass("AActor::StaticClass");
+    if (!objectCls || !actorCls) return -1;  // not registered yet: retry on the next call
+    int32_t found = -1;
+    for (uint32_t off = 0xC8; off <= 0xE8; off += 4) {
+        uint32_t o = 0, a = 0;
+        if (!MemReadable((const char*)objectCls + off, 4) || !MemReadable((const char*)actorCls + off, 4)) continue;
+        memcpy(&o, (const char*)objectCls + off, 4);
+        memcpy(&a, (const char*)actorCls + off, 4);
+        if ((o & kClassAbstract) && (o & kClassNative) && !(a & kClassAbstract) && (a & kClassNative)) {
+            found = (int32_t)off;
+            break;
+        }
+    }
+    cached.store(found);
+    return found;
+}
 
 bool ClassIsAbstract(void* cls) {
-    const void* p = (const char*)cls + kClassFlagsOff;
+    const int32_t off = ClassFlagsOffset();
+    if (off < 0) return false;
+    const void* p = (const char*)cls + off;
     if (!MemReadable(p, 4)) return false;
     uint32_t flags = 0;
     memcpy(&flags, p, 4);
