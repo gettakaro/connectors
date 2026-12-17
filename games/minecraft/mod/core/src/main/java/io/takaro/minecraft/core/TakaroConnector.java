@@ -288,6 +288,9 @@ public class TakaroConnector {
             return;
         }
         boolean pairingPath = path == SocketPath.PAIRING;
+        if (pairingPath && !pairing.prepareSecret()) {
+            return;
+        }
 
         // Check the build target before opening a socket: a mod built for another game
         // version half-works, and half-working looks like a Takaro outage.
@@ -301,10 +304,6 @@ public class TakaroConnector {
             adapter.logWarning("Takaro refuses to connect: target " + id
                     + " does not match this server (" + String.join("; ", decision.reasons())
                     + "). Set TAKARO_TARGET_POLICY=warn to override.");
-            return;
-        }
-
-        if (pairingPath && !pairing.prepareSecret()) {
             return;
         }
 
@@ -335,21 +334,27 @@ public class TakaroConnector {
 
     /**
      * Pairing when the server is paired or has no token, the registration token otherwise, and
-     * nothing when the pairing file cannot be read or Takaro said to stop until the next start.
+     * nothing when the pairing file cannot be read or Takaro said to stop pairing until the next
+     * start. A token pasted after that still connects.
      */
     private SocketPath chooseSocketPathLocked() {
         if (pairing == null) {
             return SocketPath.TOKEN;
         }
-        if (!pairing.mayConnect() || !pairing.readStore()) {
+        if (!pairing.readStore()) {
             return SocketPath.NONE;
         }
         boolean hasToken = tokenConfigured();
+        if (!pairing.isPaired() && hasToken) {
+            return SocketPath.TOKEN;
+        }
+        if (!pairing.mayConnect()) {
+            return SocketPath.NONE;
+        }
         if (pairing.isPaired()) {
             pairing.tokenIgnored(hasToken ? config.getRegistrationToken() : null);
-            return SocketPath.PAIRING;
         }
-        return hasToken ? SocketPath.TOKEN : SocketPath.PAIRING;
+        return SocketPath.PAIRING;
     }
 
     /** The token path needs a token and an identity; says what is missing when it does not have them. */

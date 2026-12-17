@@ -11,6 +11,7 @@ import org.java_websocket.WebSocket;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,6 +20,7 @@ import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -346,6 +348,67 @@ class PairingContractTest {
         Thread.sleep(300);
         assertEquals(1, takaro.identifies.size());
         assertEquals(1, adapter.warnings.stream().filter(l -> l.contains("within an hour")).count());
+    }
+
+    @Test
+    void aTokenPastedAfterTheWindowClosedStillConnects() throws Exception {
+        startTakaro((c, p, n) -> {
+            if (p.has("registrationToken")) FakeTakaro.tokenSuccess(c);
+            else FakeTakaro.refuse(c, "pairing_window_closed", "The window is closed.", null);
+        });
+        TakaroConnector c = connect(config(""));
+        await("refusal", () -> adapter.warnings.stream().anyMatch(l -> l.contains("within an hour")));
+
+        c.applyConfig(config("reg"));
+        await("token identify", () -> takaro.identifies.size() == 2);
+        assertEquals("reg", takaro.identifies.get(1).get("registrationToken").getAsString());
+    }
+
+    @Test
+    void aPairingFileThatCannotBeSavedIsRetriedQuietly() throws Exception {
+        Assumptions.assumeTrue(posix());
+        Assumptions.assumeFalse("root".equals(System.getProperty("user.name")));
+        startTakaro((c, p, n) -> FakeTakaro.required(c, "A", URL_A));
+        Path readOnly = Files.createDirectory(dir.resolve("read-only"));
+        Files.setPosixFilePermissions(readOnly, PosixFilePermissions.fromString("r-x------"));
+        try {
+            connector = new TakaroConnector(adapter, config(""), Optional.empty(), readOnly.resolve(PairingStore.FILE_NAME),
+                    Map.<String, String>of()::get, () -> 42, fastBackoff());
+            connector.connect();
+            connector.connect();
+            connector.connect();
+
+            assertEquals(1, adapter.warnings.stream().filter(l -> l.contains("could not save")).count(), adapter.warnings.toString());
+            assertEquals(0, adapter.count("target-check"), adapter.infos.toString());
+            assertEquals(0, takaro.conns.size());
+        } finally {
+            Files.setPosixFilePermissions(readOnly, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    void aRemovedServerWhosePairingCannotBeForgottenDoesNotLoopToTheToken() throws Exception {
+        Assumptions.assumeTrue(posix());
+        Assumptions.assumeFalse("root".equals(System.getProperty("user.name")));
+        pairInAdvance("My Community");
+        startTakaro((c, p, n) -> {
+            if (p.has("registrationToken")) FakeTakaro.tokenSuccess(c);
+            else FakeTakaro.required(c, "A", URL_A);
+        });
+        Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("r-x------"));
+        try {
+            connect(config("reg"));
+            await("link", () -> adapter.infos.stream().anyMatch(l -> isTheLink(l, URL_A)));
+            Thread.sleep(500);
+            assertEquals(1, takaro.identifies.size(), "no reconnect loop");
+            assertEquals(1, adapter.warnings.stream().filter(l -> l.contains("could not update")).count());
+        } finally {
+            Files.setPosixFilePermissions(dir, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    private boolean posix() {
+        return dir.getFileSystem().supportedFileAttributeViews().contains("posix");
     }
 
     @Test

@@ -113,8 +113,7 @@ public final class Pairing {
     public synchronized Required onPairingRequired(String code, String url) {
         answered();
         if (store.isPaired()) {
-            saveOrWarn(PairingStore::forgetPairing);
-            if (tokenConfigured.getAsBoolean()) {
+            if (saveOrWarn(PairingStore::forgetPairing) && tokenConfigured.getAsBoolean()) {
                 switchToToken.run();
                 return Required.SWITCHED_TO_TOKEN;
             }
@@ -168,12 +167,9 @@ public final class Pairing {
             }
             case "pairing_window_closed": {
                 boolean wasPaired = store.isPaired();
-                if (wasPaired) {
-                    saveOrWarn(PairingStore::forgetPairing);
-                    if (tokenConfigured.getAsBoolean()) {
-                        switchToToken.run();
-                        return NO_RECONNECT;
-                    }
+                if (wasPaired && saveOrWarn(PairingStore::forgetPairing) && tokenConfigured.getAsBoolean()) {
+                    switchToToken.run();
+                    return NO_RECONNECT;
                 }
                 if (!windowClosed) {
                     adapter.logWarning(wasPaired
@@ -249,12 +245,18 @@ public final class Pairing {
         void run(PairingStore store) throws IOException;
     }
 
-    private void saveOrWarn(StoreAction action) {
+    /**
+     * False when the file could not be written. Switching to the token then would read the old
+     * pairing back from the file and land on the pairing path again, in a loop.
+     */
+    private boolean saveOrWarn(StoreAction action) {
         try {
             action.run(store);
+            return true;
         } catch (IOException e) {
             String reason = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage());
             warnOnce("update:" + reason, "Takaro: could not update " + store.path() + " (" + reason + ").");
+            return false;
         }
     }
 
