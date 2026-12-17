@@ -6,7 +6,7 @@
 #pragma semicolon 1
 #pragma newdecls required
 
-#define PLUGIN_VERSION "0.1.0" // x-release-please-version
+#define PLUGIN_VERSION "0.2.0" // x-release-please-version
 #define TAKARO_GAME_ID "css"
 #define TAKARO_GAME_NAME "Counter-Strike: Source"
 
