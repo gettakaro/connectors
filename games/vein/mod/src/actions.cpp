@@ -82,10 +82,12 @@ using FnTeleportTo = bool (*)(void* actor, const double* loc, const double* rot,
 // LANE L3e - the ungated entry points, read out of the admin RPCs' own disassembly.
 // AActor::SetActorLocation(FVector const&, bool bSweep, FHitResult*, ETeleportType)
 using FnSetActorLocation = bool (*)(void* actor, const double* loc, bool sweep, void* hit, int teleportType);
-// UAdminComponent::MovePlayer(APlayerState*, FVector) - what Server_MovePlayer tail-jumps to once
-// the admin check passes. It re-reads IsAdmin only to log and proceeds either way, so it is the
-// game's own full teleport (client RPC included) without the gate.
-using FnMovePlayer = void (*)(void* self, void* playerState, FVec3 dest);
+// UAdminComponent::MovePlayer(APlayerState*, FVector[, bool]) - what Server_MovePlayer tail-jumps to
+// once the admin check passes; the game's own full teleport (client RPC included). VEIN 0.026 added
+// the bool (Server_MovePlayer passes false) and checks the owner's IsAdmin inside MovePlayer too, so
+// on that build it is a no-op without an admin owner and the verified fallbacks below take over.
+// Older builds ignore the extra register argument.
+using FnMovePlayer = void (*)(void* self, void* playerState, FVec3 dest, bool flag);
 // FVirtualItemInstance::FromItem(TSubclassOf<UItem>) - 168 bytes, so it returns through the hidden
 // sret pointer in RDI.
 using FnFromItem = void (*)(void* retInstance, void* const* itemClassRef);
@@ -2928,7 +2930,7 @@ Actions::Result Actions::Teleport(const JsonValue& body) {
                     err = admin ? "UAdminComponent::MovePlayer unresolved" : why;
                     return {200, "{}"};
                 }
-                move(admin, p.playerState, FVec3{dest[0], dest[1], dest[2]});
+                move(admin, p.playerState, FVec3{dest[0], dest[1], dest[2]}, false);
                 via = "UAdminComponent::MovePlayer (the ungated body of Server_MovePlayer)";
                 called = true;
             } else if (m == 1) {
