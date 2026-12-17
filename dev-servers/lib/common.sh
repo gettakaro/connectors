@@ -159,6 +159,13 @@ ds_load_env() {
         esac
         export "${key}=${value}"
     done < "$DS_ENV_FILE"
+    # A game server without a token must not pair with the production Takaro by default:
+    # switch the connector off unless a token or another Takaro address is set.
+    if [ -z "${TAKARO_ENABLED:-}" ] && [ -z "${TAKARO_REGISTRATION_TOKEN:-}" ]; then
+        case "${TAKARO_WS_URL:-}" in
+            ''|'wss://connect.takaro.io'|'wss://connect.takaro.io/') export TAKARO_ENABLED=false ;;
+        esac
+    fi
     DEV_UID="${DEV_UID:-$(id -u)}"
     DEV_GID="${DEV_GID:-$(id -g)}"
     export DEV_UID DEV_GID

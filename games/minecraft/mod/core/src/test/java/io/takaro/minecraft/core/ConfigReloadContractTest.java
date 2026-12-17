@@ -52,6 +52,12 @@ class ConfigReloadContractTest {
             if (!"identify".equals(msg.get("type").getAsString())) return;
             JsonObject payload = msg.getAsJsonObject("payload");
             identifies.add(payload);
+            if (!payload.has("registrationToken")) {
+                conn.send("{\"type\":\"identifyResponse\",\"payload\":{\"pairingRequired\":{\"code\":\"ABCDEFGHJKMN\","
+                        + "\"url\":\"http://link.test/pair/ABCDEFGHJKMN\",\"expiresAt\":\"2030-01-01T00:00:00.000Z\"},"
+                        + "\"protocolVersion\":1}}");
+                return;
+            }
             String token = payload.get("registrationToken").getAsString();
             if ("leaky".equals(token)) {
                 conn.send("{\"type\":\"identifyResponse\",\"payload\":{\"error\":{\"name\":\"BadRequestError\","
@@ -128,17 +134,18 @@ class ConfigReloadContractTest {
     }
 
     @Test
-    void noTokenBannerThenPastedTokenConnectsWithTheGeneratedIdentity() throws Exception {
+    void noTokenWaitsForAPairingThenPastedTokenConnectsWithTheGeneratedIdentity() throws Exception {
         startConnector("");
-        assertTrue(adapter.warnings.stream().anyMatch(l -> l.contains("registration_token not set")));
-        assertTrue(adapter.warnings.stream().anyMatch(l -> l.contains(file.toAbsolutePath().toString())),
-                "the banner names the file to edit");
-        Thread.sleep(300);
-        assertEquals(0, takaro.identifies.size(), "no token, no connection");
+        await("pairing identify", () -> takaro.identifies.size() == 1);
+        assertTrue(takaro.identifies.get(0).has("serverSecret"), "no token asks to be paired");
+        assertFalse(takaro.identifies.get(0).has("registrationToken"));
+        assertTrue(adapter.warnings.stream().noneMatch(l -> l.contains("registration_token not set")));
 
         saveToken("good");
         await("identified", () -> adapter.infos.stream().anyMatch(l -> l.contains("Identified successfully, server ID: gs-1")));
-        assertEquals("uuid-1", takaro.identifies.get(0).get("identityToken").getAsString());
+        JsonObject last = takaro.identifies.get(takaro.identifies.size() - 1);
+        assertEquals("uuid-1", last.get("identityToken").getAsString());
+        assertEquals("good", last.get("registrationToken").getAsString());
         assertTrue(Files.readString(file).contains("identity_token=uuid-1"));
     }
 

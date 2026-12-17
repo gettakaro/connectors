@@ -3,7 +3,7 @@
   "tagline": "One mod for Paper, Fabric and NeoForge servers.",
   "assetMode": "pick-one",
   "requirements": [
-    "Takaro registration token"
+    "A Takaro account (a registration token is optional)"
   ],
   "assets": [
     {

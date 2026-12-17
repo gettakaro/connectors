@@ -17,6 +17,7 @@ x-minecraft-common: &minecraft-common
     TAKARO_WS_URL: "${TAKARO_WS_URL:-wss://connect.takaro.io/}"
     TAKARO_REGISTRATION_TOKEN: "${TAKARO_REGISTRATION_TOKEN:-}"
     TAKARO_DEBUG: "${TAKARO_DEBUG:-false}"
+    TAKARO_ENABLED: "${TAKARO_ENABLED:-}"  # start.sh sets false when there is no token and no Takaro address
 
 services:
   # Fully driven by catalog target paper-1.21.11: image, game version, build and the
