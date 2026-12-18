@@ -69,6 +69,7 @@ M.LEVEL_SETTLE_MS = 10000
 M.FRESH_MS = 2000              -- a reading this young is always fresh
 M.STABLE_FRESH_MS = 30000      -- a reading is fresh this long while the engine's player set has not changed
 M.ANNOUNCE_GRACE_MS = 30000    -- a joining player is announced once spawned, or after this long
+M.INVENTORY_SETTLE_MS = 60000 -- an empty inventory this soon after the spawn is "not loaded yet"
 M.CATALOG_BUDGET_US = 3000     -- game-thread time per 100 ms tick for building the item catalogue
 M.BAN_CHECK_EVERY_MS = 10000
 M.MAX_GIVE = 9999
@@ -759,8 +760,11 @@ function Game:count_item(ps, code)
 end
 
 function Game:get_player_inventory(params)
-  local ps = self.online[params.gameId] and self:state_of(params.gameId)
-  if not ps then return { ok = false, reason = "player is offline" } end
+  local rec = self.online[params.gameId]
+  if not rec then return { ok = false, reason = "player is offline" } end
+  -- Online on REST but no PlayerState yet (joining, or between pawns): the inventory is unknown, not empty.
+  local ps = self:state_of(params.gameId)
+  if not ps then return { ok = false, reason = "inventory is not loaded" } end
   local containers = self:containers_of(ps)
   if not containers or next(containers) == nil then return { ok = false, reason = "inventory is not loaded" } end
   local out, byCode = {}, {}
@@ -785,6 +789,12 @@ function Game:get_player_inventory(params)
       end)
       if not ok then return { ok = false, reason = "inventory read failed: " .. tostring(err) } end
     end
+  end
+  -- Right after a join the containers exist before the server fills them, so an empty reading of a character that
+  -- has not been in the world for INVENTORY_SETTLE_MS yet is "not loaded": answering [] would make Takaro record
+  -- "removed" for every item the player carries, then "added" on the next sync.
+  if #out == 0 and (not rec.spawnedAt or self:now_ms() - rec.spawnedAt < M.INVENTORY_SETTLE_MS) then
+    return { ok = false, reason = "inventory is not loaded" }
   end
   return { ok = true, value = out }
 end

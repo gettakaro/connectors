@@ -11,8 +11,8 @@ its `mods` folder, and a Takaro game server of type **Generic** with its registr
 
 ### 1. Download
 
-From https://takaro.io/connectors/hytale, download `takaro-hytale-server-0.8.1-<version>.jar`. The
-`0.8.1` is the Hytale server version it is built for. The
+From https://takaro.io/connectors/hytale, download `takaro-hytale-server-0.8.3-<version>.jar`. The
+`0.8.3` is the Hytale server version it is built for. The
 [GitHub releases page](https://github.com/gettakaro/connectors/releases) has the same files.
 
 ### 2. Install
@@ -24,7 +24,7 @@ Stop the server and copy the jar into its `mods` folder:
     HytaleServer.jar
     Assets.zip
     mods/
-        takaro-hytale-server-0.8.1-<version>.jar
+        takaro-hytale-server-0.8.3-<version>.jar
 ```
 
 Start the server once. The plugin creates `mods/HytaleTakaroMod/TakaroConfig.properties`.
@@ -58,7 +58,7 @@ retrying; fix the token in the file, no restart needed.
 
 ## What works, what doesn't
 
-Checked on Hytale server 0.8.1, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Hytale server 0.8.3, 2026-12-18. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

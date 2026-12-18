@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/gettakaro/connectors/compare/palworld-v0.1.1...palworld-v0.2.0) (2026-12-18)
+
+
+### Features
+
+* **palworld:** support Palworld v1.1.0.106683 (Steam build 27199143) ([#1250](https://github.com/gettakaro/connectors/issues/1250)) ([94ecb90](https://github.com/gettakaro/connectors/commit/94ecb903d20c44eda8c392fedd0efd1d65e96078))
+
+
+### Bug Fixes
+
+* **palworld:** never answer an empty inventory for a player who is still loading in ([#1251](https://github.com/gettakaro/connectors/issues/1251)) ([3a51aa5](https://github.com/gettakaro/connectors/commit/3a51aa5f39b410f888ffe7b0e870b6f773a3a29c))
+
 ## [0.1.1](https://github.com/gettakaro/connectors/compare/palworld-v0.1.0...palworld-v0.1.1) (2026-12-01)
 
 
