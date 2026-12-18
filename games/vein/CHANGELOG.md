@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/gettakaro/connectors/compare/vein-v0.12.0...vein-v0.12.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **vein:** support server build 27466189 (0.026h2) ([#1331](https://github.com/gettakaro/connectors/issues/1331)) ([70d3134](https://github.com/gettakaro/connectors/commit/70d313480d9e71f681130d0db1ac2b51cf51ce3e))
+
 ## [0.12.0](https://github.com/gettakaro/connectors/compare/vein-v0.11.2...vein-v0.12.0) (2026-12-14)
 
 
