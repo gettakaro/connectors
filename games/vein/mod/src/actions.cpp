@@ -82,10 +82,12 @@ using FnTeleportTo = bool (*)(void* actor, const double* loc, const double* rot,
 // LANE L3e - the ungated entry points, read out of the admin RPCs' own disassembly.
 // AActor::SetActorLocation(FVector const&, bool bSweep, FHitResult*, ETeleportType)
 using FnSetActorLocation = bool (*)(void* actor, const double* loc, bool sweep, void* hit, int teleportType);
-// UAdminComponent::MovePlayer(APlayerState*, FVector) - what Server_MovePlayer tail-jumps to once
-// the admin check passes. It re-reads IsAdmin only to log and proceeds either way, so it is the
-// game's own full teleport (client RPC included) without the gate.
-using FnMovePlayer = void (*)(void* self, void* playerState, FVec3 dest);
+// UAdminComponent::MovePlayer(APlayerState*, FVector[, bool]) - what Server_MovePlayer tail-jumps to
+// once the admin check passes; the game's own full teleport (client RPC included). VEIN 0.026 added
+// the bool (Server_MovePlayer passes false) and checks the owner's IsAdmin inside MovePlayer too, so
+// on that build it is a no-op without an admin owner and the verified fallbacks below take over.
+// Older builds ignore the extra register argument.
+using FnMovePlayer = void (*)(void* self, void* playerState, FVec3 dest, bool flag);
 // FVirtualItemInstance::FromItem(TSubclassOf<UItem>) - 168 bytes, so it returns through the hidden
 // sret pointer in RDI.
 using FnFromItem = void (*)(void* retInstance, void* const* itemClassRef);
@@ -132,6 +134,10 @@ using FnSendChat = void (*)(void* gs, void* senderPlayerState, const FString* ms
 // AVeinGameStateBase::NetMulticast_BroadcastServerMessage(FString const&) - the same multicast
 // mechanism, but with NO sender parameter, so nothing can be null-dereferenced (lane L3d).
 using FnGsString = void (*)(void* gs, const FString* msg);
+// AVeinPlayerController::Client_SendChatMessage(AVeinPlayerState*, FString const&,
+// TSubclassOf<UChatCommand>, FVector_NetQuantize). The TSubclassOf is passed by invisible reference.
+using FnClientChat = void (*)(void* pc, void* speaker, const FString* msg, void* const* chatCommandClass,
+                              FVec3 worldLocation);
 using FnClientNotify = void (*)(void* pc, const void* ftext, int notificationType, float duration);
 
 // ---------------------------------------------------------------------------------------------
@@ -779,15 +785,40 @@ bool DerivesFrom(void* cls, void* base) {
     return false;
 }
 
-// UClass::ClassFlags. DWARF (`print (int)&((UClass*)0)->ClassFlags`) says 0xD4 on this build; it is
-// not in Reflect::Lay() because nothing else reads it, so BuildItems validates it against a fact it
-// can check live - UItem is declared abstract (StaticClassFlags 0x10000001) - and skips the
-// abstract filter entirely when the check fails.
-constexpr uint32_t kClassFlagsOff = 0xD4;
+// UClass::ClassFlags. DWARF said 0xD4 through VEIN 0.025 (UE 5.6); UE 5.8 (VEIN 0.026) moved it to
+// 0xD8. The offset is discovered on first use against two engine facts: UObject is abstract and
+// native, AActor is native and not abstract. When no candidate fits, ClassIsAbstract() answers false
+// and the callers fall back to listing without the abstract filter (BuildItems still validates the
+// result against UItem, which is declared abstract).
 constexpr uint32_t kClassAbstract = 0x1;
+constexpr uint32_t kClassNative = 0x80;
+
+int32_t ClassFlagsOffset() {
+    static std::atomic<int32_t> cached{-2};
+    int32_t v = cached.load();
+    if (v != -2) return v;
+    void* objectCls = Reflect::StaticClass("UObject::StaticClass");
+    void* actorCls = Reflect::StaticClass("AActor::StaticClass");
+    if (!objectCls || !actorCls) return -1;  // not registered yet: retry on the next call
+    int32_t found = -1;
+    for (uint32_t off = 0xC8; off <= 0xE8; off += 4) {
+        uint32_t o = 0, a = 0;
+        if (!MemReadable((const char*)objectCls + off, 4) || !MemReadable((const char*)actorCls + off, 4)) continue;
+        memcpy(&o, (const char*)objectCls + off, 4);
+        memcpy(&a, (const char*)actorCls + off, 4);
+        if ((o & kClassAbstract) && (o & kClassNative) && !(a & kClassAbstract) && (a & kClassNative)) {
+            found = (int32_t)off;
+            break;
+        }
+    }
+    cached.store(found);
+    return found;
+}
 
 bool ClassIsAbstract(void* cls) {
-    const void* p = (const char*)cls + kClassFlagsOff;
+    const int32_t off = ClassFlagsOffset();
+    if (off < 0) return false;
+    const void* p = (const char*)cls + off;
     if (!MemReadable(p, 4)) return false;
     uint32_t flags = 0;
     memcpy(&flags, p, 4);
@@ -1263,6 +1294,44 @@ struct GameBan {
     std::string gameId, name, reason;
 };
 
+// Reads an FString element of a TArray<FString>; "" when the element does not look like a string.
+std::string FStringElement(const TArray<char>& arr, int32_t i) {
+    const char* e = arr.Data + (size_t)i * 16;
+    FString s;
+    memcpy(&s, e, sizeof s);
+    if (s.Num <= 0 || s.Num > 4096 || !MemReadable(s.Data, (size_t)s.Num * 2)) return "";
+    return Reflect::Utf16To8(s.Data, s.Num);
+}
+
+// VEIN 0.026: BannedPlayers[i] is the id, BannedReasons[i] (when present and as long) its reason.
+std::vector<GameBan> ReadParallelGameBans(void* gs, int32_t idsOff, int32_t reasonsOff, std::string& why) {
+    std::vector<GameBan> out;
+    TArray<char> ids{}, reasons{};
+    memcpy(&ids, (const char*)gs + idsOff, sizeof ids);
+    if (ids.Num < 0 || ids.Num > 8192) {
+        why = "the BannedPlayers array has an implausible length";
+        return out;
+    }
+    if (!ids.Num) return out;
+    if (!MemReadable(ids.Data, (size_t)ids.Num * 16)) {
+        why = "the BannedPlayers array is not readable";
+        return out;
+    }
+    bool haveReasons = false;
+    if (reasonsOff >= 0 && MemReadable((const char*)gs + reasonsOff, 16)) {
+        memcpy(&reasons, (const char*)gs + reasonsOff, sizeof reasons);
+        haveReasons = reasons.Num == ids.Num && MemReadable(reasons.Data, (size_t)reasons.Num * 16);
+    }
+    for (int32_t i = 0; i < ids.Num; i++) {
+        GameBan b;
+        b.gameId = NormalizeGameId(FStringElement(ids, i));
+        if (b.gameId.empty()) continue;
+        if (haveReasons) b.reason = FStringElement(reasons, i);
+        out.push_back(std::move(b));
+    }
+    return out;
+}
+
 // Reads the game state's TArray<FBan> through reflection. Every offset comes from FBan's script
 // struct at call time; the element stride is the struct's PropertiesSize, aligned to 8.
 std::vector<GameBan> ReadGameBans(std::string& why) {
@@ -1275,8 +1344,14 @@ std::vector<GameBan> ReadGameBans(std::string& why) {
     // DWARF: AVeinGameStateBase::Bans is a TArray<FBan>; FBan is { FString ID; FString Reason; }.
     int32_t off = OffAny(gs, {"Bans", "BanList", "BannedIDs"});
     if (off < 0 || !MemReadable((const char*)gs + off, 16)) {
-        why = "AVeinGameStateBase has no reflectable ban array";
-        return out;
+        // VEIN 0.026 (UE 5.8) replaced the FBan array with two parallel TArray<FString>:
+        // BannedPlayers (the ids) and BannedReasons.
+        int32_t idsOff = Off(gs, "BannedPlayers");
+        if (idsOff < 0) {
+            why = "AVeinGameStateBase has no reflectable ban array";
+            return out;
+        }
+        return ReadParallelGameBans(gs, idsOff, Off(gs, "BannedReasons"), why);
     }
     void* st = Reflect::FindObjectByPath("/Script/Vein", "Ban");
     if (!st) {
@@ -1425,6 +1500,62 @@ void* FindChatSender(std::string& senderName) {
     return nullptr;
 }
 
+// The game's own anonymous announcement (the /ann chat command): its format prints the message and
+// no speaker name, where the ordinary commands print "???:" for a missing speaker. It is a blueprint
+// class, so it is found by name among the loaded classes and re-checked before every use.
+void* AnnounceCommand() {
+    static const char* kName = "CC_Announce_C";
+    static void* cached = nullptr;
+    void* base = VeinClass("UChatCommand::StaticClass", "ChatCommand");
+    if (!base) return nullptr;
+    if (cached && MemReadable(cached, 0x40) && Reflect::ObjName(cached) == kName && DerivesFrom(cached, base))
+        return cached;
+    cached = nullptr;
+    std::vector<void*> classes;
+    void* classCls = Reflect::ObjClass(base);
+    if (!classCls || !Reflect::GetObjectsOfClass(classCls, classes, true)) return nullptr;
+    for (void* c : classes) {
+        if (!c || !MemReadable(c, 0x40) || Reflect::ObjName(c) != kName || !DerivesFrom(c, base)) continue;
+        cached = c;
+        break;
+    }
+    return cached;
+}
+
+// An announcement without a speaker, sent to each player's own controller.
+//
+// NetMulticast_BroadcastServerMessage is not enough on its own: on some server boots of 0.026h2 no
+// client ever shows it, while the per-player chat RPC of the same boot arrives.
+bool ClientChat(const std::string& body, size_t& sent, std::string& err) {
+    auto send = Fn<FnClientChat>("AVeinPlayerController::Client_SendChatMessage");
+    void* command = AnnounceCommand();
+    if (!send || !command) {
+        err = "AVeinPlayerController::Client_SendChatMessage unavailable";
+        return false;
+    }
+    GameFString msg(body);
+    if (!msg.ok) {
+        err = "could not allocate the message body";
+        return false;
+    }
+    void* pcCls = VeinClass(nullptr, "VeinPlayerController");
+    std::vector<PlayerInfo> players = ReadPlayers();
+    sent = 0;
+    for (const PlayerInfo& p : players) {
+        if (!p.controller || (pcCls && !Reflect::IsA(p.controller, pcCls))) continue;
+        if (!sent) state::MarkInjectedMessage(body);
+        send(p.controller, nullptr, &msg.fs, &command, FVec3{});
+        sent++;
+    }
+    if (!players.empty() && !sent) {
+        err = "no online player has a usable controller";
+        return false;
+    }
+    if (sent < players.size())
+        PluginLog("message: %zu of %zu players had no usable controller", players.size() - sent, players.size());
+    return true;
+}
+
 // The server-wide message multicast: same replication mechanism as chat, but the signature carries
 // no PlayerState, so there is nothing to dereference.
 bool GameStateServerMessage(const std::string& body, std::string& err) {
@@ -1516,13 +1647,15 @@ bool ServerMessage(const std::string& body, std::string& err) {
 
 // The broadcast entry point. Picks a path with the pure chooser (so the choice is unit-tested),
 // then falls forward through the remaining safe paths if the chosen one fails at call time.
-// `outVia` names the symbol that actually delivered.
+// `outVia` names the symbol that actually delivered, `delivered` how many players it was sent to.
 bool Broadcast(const std::string& text, const std::string& senderName, std::string& outBody, std::string& outVia,
-               std::string& err) {
+               size_t& delivered, std::string& err) {
     std::string chatSenderName;
     void* chatSender = FindChatSender(chatSenderName);
 
     BroadcastCaps caps;
+    caps.clientChat = Resolve::Addr("AVeinPlayerController::Client_SendChatMessage") != 0 &&
+                      AnnounceCommand() != nullptr;
     caps.gameStateServerMsg = Resolve::Addr("AVeinGameStateBase::NetMulticast_BroadcastServerMessage") != 0 &&
                               GameStateOf(FindWorld()) != nullptr;
     // Only when a real, owned component exists: the implementation dereferences its owner, so the
@@ -1547,6 +1680,7 @@ bool Broadcast(const std::string& text, const std::string& senderName, std::stri
         if (!usable || p == first) return;
         order.push_back(p);
     };
+    push(BroadcastPath::kClientChat, caps.clientChat);
     push(BroadcastPath::kGameStateServerMsg, caps.gameStateServerMsg);
     push(BroadcastPath::kAdminServerMsg, caps.adminServerMsg);
     push(BroadcastPath::kChatWithSender, caps.sendChat && caps.haveSender);
@@ -1555,8 +1689,12 @@ bool Broadcast(const std::string& text, const std::string& senderName, std::stri
     for (BroadcastPath p : order) {
         std::string e;
         bool ok = false;
+        delivered = ReadPlayers().size();
         std::string body = RenderMessage(senderName, text);
         switch (p) {
+            case BroadcastPath::kClientChat:
+                ok = ClientChat(body, delivered, e);
+                break;
             case BroadcastPath::kGameStateServerMsg:
                 ok = GameStateServerMessage(body, e);
                 break;
@@ -1977,12 +2115,14 @@ void Actions::Init() {
                 : "FVirtualItemInstance::FromItem / UBaseInventoryComponent::AddItem unresolved; only the "
                   "owner-gated admin RPC is left, which needs an admin online");
 
-    bool bcast = Resolve::Addr("AVeinGameStateBase::NetMulticast_BroadcastServerMessage") != 0 ||
+    bool bcast = Resolve::Addr("AVeinPlayerController::Client_SendChatMessage") != 0 ||
+                 Resolve::Addr("AVeinGameStateBase::NetMulticast_BroadcastServerMessage") != 0 ||
                  Resolve::Addr("UAdminComponent::Server_SendServerMessage") != 0;
     bool notify = Resolve::Addr("AVeinPlayerController::Client_SendNotification") != 0;
     SetCap("sendMessage", bcast ? "ok" : (notify ? "degraded" : "unimplemented"),
-           std::string(bcast ? "a broadcast goes through AVeinGameStateBase::NetMulticast_BroadcastServerMessage "
-                               "(the sender-less multicast), falling back to "
+           std::string(bcast ? "a broadcast is an anonymous announcement (CC_Announce_C) sent to every player through "
+                               "AVeinPlayerController::Client_SendChatMessage, falling back to "
+                               "AVeinGameStateBase::NetMulticast_BroadcastServerMessage, then "
                                "UAdminComponent::Server_SendServerMessage, prefixed with [sender]; "
                                "NetMulticast_SendChat is only used when a real AVeinPlayerState sender exists "
                                "(it null-derefs its sender otherwise); "
@@ -2716,12 +2856,12 @@ Actions::Result Actions::Message(const JsonValue& body) {
     return OnGameThread("POST /message", [text, recipient, sender]() -> JobOut {
         if (recipient.empty()) {
             std::string err, rendered, via;
-            if (!Broadcast(text, sender, rendered, via, err)) {
+            size_t n = 0;
+            if (!Broadcast(text, sender, rendered, via, n, err)) {
                 SetCap("sendMessage", "degraded", err);
                 return JobOut::Error(503, err);
             }
             SetCap("sendMessage", "ok", std::string("broadcast via ") + via);
-            size_t n = ReadPlayers().size();
             // LANE L3e: /message is the ONE mutating endpoint whose effect is not server-observable
             // - a chat multicast leaves no state behind to read back, and whether a client rendered
             // it can only be seen on the client. So it does not claim `verified:true`; the 200 means
@@ -2928,7 +3068,7 @@ Actions::Result Actions::Teleport(const JsonValue& body) {
                     err = admin ? "UAdminComponent::MovePlayer unresolved" : why;
                     return {200, "{}"};
                 }
-                move(admin, p.playerState, FVec3{dest[0], dest[1], dest[2]});
+                move(admin, p.playerState, FVec3{dest[0], dest[1], dest[2]}, false);
                 via = "UAdminComponent::MovePlayer (the ungated body of Server_MovePlayer)";
                 called = true;
             } else if (m == 1) {

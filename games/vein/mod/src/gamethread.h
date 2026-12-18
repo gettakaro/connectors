@@ -13,8 +13,12 @@ namespace GameThread {
 
 static const size_t kJobsPerTick = 16;
 
-// Installs the Tick hook. Safe to call before the engine exists (the vtable is static data).
+// Installs the Tick hook through exported vtables. Safe to call before the engine exists. When the
+// binary exports no vtables, the live GEngine object is the only route: RetryInstall binds it once
+// the engine exists (call it from a background loop until it returns true).
 void Init();
+bool RetryInstall();
+bool Installed();
 
 // Runs `fn` on the game thread and waits. Returns false on timeout or when the pump is unavailable;
 // on timeout the job is cancelled if it has not started, otherwise it is left to finish.
