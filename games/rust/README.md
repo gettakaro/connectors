@@ -63,7 +63,7 @@ as online in Takaro. Without a token, a banner names the file to fix; a wrong to
 
 ## What works, what doesn't
 
-Checked on Rust build 27387971 with Carbon v2.0.271, 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Rust build 27466794 with Carbon v2.0.271, 2026-12-17. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -99,6 +99,6 @@ Checked on Rust build 27387971 with Carbon v2.0.271, 2026-12-15. ✅ works, ⚠�
 ## Known issues
 
 - The first start on a new map pauses the server for a few seconds while it draws the world map.
-- Only Rust build 27387971 with Carbon v2.0.271 is checked; other builds likely work.
+- Only Rust build 27466794 with Carbon v2.0.271 is checked; other builds likely work.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

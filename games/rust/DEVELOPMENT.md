@@ -158,13 +158,19 @@ under that directory (source `carbon-hooks`, Carbon's hook CDN, one folder per C
 `install` puts them over the archive's in the staged tree and records them in the ledger, so
 `ledger check` guards them too.
 
-`carbon-27387971` pins both from the CDN: the Carbon 2.0.270 archive shipped
+`carbon-27387971` and `carbon-27466794` pin both from the CDN: the Carbon 2.0.270 archive shipped
 `Carbon.Hooks.Community.dll` and `Carbon.Hooks.Oxide.dll` that Carbon's own loader refused
 (`Error while loading hooks from …`), and the 2.0.271 archive's Community hooks still differ from
 the CDN's. With refused hooks the server still boots, the plugin compiles and identifies, and not
 one game hook fires: no player-connected, chat or death event, and no unload on shutdown. `verify`'s `carbon-compile`
 check fails on that log line. Record a pinned hook's sha256 with `catalog record-hash` (the CDN
 publishes no checksum).
+
+The CDN folder is keyed by Carbon protocol, not by Rust build, and Carbon replaces the files in it
+when Rust updates: for Rust 27466794 both hooks in `2026.12.03.1/` changed bytes (same sizes)
+while Carbon's archive stayed at 2.0.271. So a new Rust target re-records both hashes rather than
+copying the previous target's, and `catalog validate --online` failing `online-hash` on the
+current target's hooks is the first sign that a newer Rust build is out.
 
 ### Carbon's self-updater
 
@@ -460,7 +466,7 @@ maintenance/bin/takaro-maint verify --game rust --artifacts dist --out reports \
   --negative --startup-timeout 1200 --cleanup-orphans
 ```
 
-- **Required check:** `Rust Connector / release / verify (carbon-27387971, …)`, one leg per
+- **Required check:** `Rust Connector / release / verify (carbon-27466794, …)`, one leg per
   candidate or maintained target. `publish` needs every leg to pass, so nothing is released (stable,
   rolling `rust-dev` or a PR build) that did not boot.
 - **Trigger policy:** every push to `main`, every release or recovery run, and every pull request that
@@ -496,5 +502,5 @@ maintenance/bin/takaro-maint verify --game rust --artifacts dist --out reports \
 ## Testing status
 
 The rows the README marks ✅ are proven by `takaro-maint verify` with no client, on every CI run of
-the current target (build 27387971 with Carbon 2.0.271; see **Runtime CI**). Everything a client is
+the current target (build 27466794 with Carbon 2.0.271; see **Runtime CI**). Everything a client is
 needed for is still ⚠️ and unproven; see **Verification coverage** above.
