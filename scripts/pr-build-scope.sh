@@ -14,6 +14,8 @@
 #
 # Build inputs (any one of these changed means build):
 #   games/<connector>/**, catalog/<connector>/**, catalog/schema/**
+#   games/source-sm/** for a connector built from the shared Source plugin (its build script
+#     names games/source-sm)
 #   .github/workflows/<connector>.yml, .github/workflows/<connector>-*.yml,
 #   .github/workflows/connector-release.yml
 #   maintenance/** and scripts/**, except the paths below
@@ -38,11 +40,18 @@ for init in "$ADAPTERS"/*/__init__.py; do
   fi
 done
 
+# Connectors built from the shared SourceMod plugin (games/source-sm) build its sources too.
+SHARED_SOURCE=""
+if grep -qs "source-sm/scripts/build-release.sh" "games/$CONNECTOR/scripts/build-release.sh"; then
+  SHARED_SOURCE="games/source-sm/"
+fi
+
 decide() {
   local path="$1"
   case "$path" in
     "games/$CONNECTOR/"* | "catalog/$CONNECTOR/"* | catalog/schema/*) return 0 ;;
     ".github/workflows/$CONNECTOR.yml" | ".github/workflows/$CONNECTOR-"*.yml) return 0 ;;
+    games/source-sm/*) [ -n "$SHARED_SOURCE" ] && return 0; return 1 ;;
     .github/workflows/connector-release.yml) return 0 ;;
     maintenance/docs/* | maintenance/tests/* | maintenance/README.md | maintenance/config/*) return 1 ;;
     "$ADAPTERS/"*/*)

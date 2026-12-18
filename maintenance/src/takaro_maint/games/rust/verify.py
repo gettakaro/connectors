@@ -82,6 +82,12 @@ SELF_UPDATE_LINE = re.compile(
     r"now self-updating|finished self-updating|^\s*Updating Carbon\b|Downloading Carbon", re.I
 )
 
+#: Carbon prints this when it cannot load a hook assembly from carbon/managed/hooks. The
+#: server then boots, the plugin compiles and identifies, and not one game hook fires: no
+#: player-connected, chat or death event and no unload on shutdown. Carbon 2.0.270 shipped
+#: hook assemblies in its Linux archive that its own loader refuses this way.
+HOOKS_FAILED = re.compile(r"Error while loading hooks from|Failed loading hook")
+
 #: What a finished shutdown looks like in the console, in the order Rust writes it.
 SAVED_LINE = re.compile(r"^Saving complete")
 QUIT_LINE = re.compile(r"\[Raknet\] Server Shutting Down \(quit\)|^Quitting")
@@ -260,6 +266,9 @@ async def _check_carbon_compile(run: Any, alive: Any) -> checks.CheckResult:
         updated = await asyncio.to_thread(checks.find_line, run.server_log, SELF_UPDATE_LINE)
         if updated:
             problems.append(f"Carbon reported a self-update: {updated[1].strip()[:200]}")
+        hooks = await asyncio.to_thread(checks.find_line, run.server_log, HOOKS_FAILED)
+        if hooks:
+            problems.append(f"Carbon could not load its hooks, so no game hook fires: {hooks[1].strip()[:200]}")
     return checks.CheckResult(
         "carbon-compile",
         "pass" if not problems else "fail",

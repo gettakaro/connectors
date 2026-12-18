@@ -22,6 +22,9 @@ struct TakaroBanListResult : TakaroModerationResult
 };
 
 std::optional<std::chrono::system_clock::time_point> ParseTakaroUtcTimestamp(const std::string& value);
+// Takaro passes a ban's expiresAt through as the caller wrote it. Accepts any UTC ISO-8601 form
+// (YYYY-MM-DDTHH:MM:SS, optional fraction, Z) and returns it with exactly three fraction digits.
+std::optional<std::string> NormalizeTakaroUtcTimestamp(const std::string& value);
 
 // Takaro writes every listed ban's name onto the player, so a ban stored with the gameId in place
 // of a name (banned offline, name never seen) is left out until the player's name is known.

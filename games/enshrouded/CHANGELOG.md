@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/gettakaro/connectors/compare/enshrouded-v0.13.0...enshrouded-v0.14.0) (2026-12-17)
+
+
+### Features
+
+* **enshrouded:** support Enshrouded build 27410843 (game build 1326332) ([#1270](https://github.com/gettakaro/connectors/issues/1270)) ([261afe2](https://github.com/gettakaro/connectors/commit/261afe2af434112cb05aa75ea7cee6d8fa06aab5))
+
 ## [0.13.0](https://github.com/gettakaro/connectors/compare/enshrouded-v0.12.1...enshrouded-v0.13.0) (2026-12-14)
 
 

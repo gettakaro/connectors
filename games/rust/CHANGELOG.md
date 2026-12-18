@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/gettakaro/connectors/compare/rust-v0.7.0...rust-v0.7.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **rust:** target Rust build 27387971 with Carbon 2.0.271 and pinned hooks ([#1259](https://github.com/gettakaro/connectors/issues/1259)) ([6bdeb98](https://github.com/gettakaro/connectors/commit/6bdeb986361ec107040686989b6a629cee521c94))
+
 ## [0.7.0](https://github.com/gettakaro/connectors/compare/rust-v0.6.4...rust-v0.7.0) (2026-12-14)
 
 
