@@ -72,7 +72,7 @@ follow [INSTALL.md](INSTALL.md).
 
 ## What works, what doesn't
 
-Checked on server build 27267061, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on server build 27442398, 2026-12-17. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
