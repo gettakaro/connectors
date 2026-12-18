@@ -8,8 +8,8 @@ server to Takaro. Players do not install anything and join with the normal clien
 You need: one of the servers below, and a Takaro game server of type **Generic** with its
 registration token.
 
-- **Fabric** on 26.2, 26.1.2, 26.3 or 26.4 with Java 25, Fabric API and Fabric Loader 0.19.5 or
-  newer (0.19.3 on 26.1.2, 0.20.1 on 26.4).
+- **Fabric** on 26.2, 26.1.2, 26.3, 26.4 or 26.4.1 with Java 25, Fabric API and Fabric Loader 0.19.5
+  or newer (0.19.3 on 26.1.2, 0.20.1 on 26.4 and 26.4.1).
 - **Paper** 1.21.11 with Java 21.
 - **NeoForge** 21.11.45 or newer on 1.21.11 with Java 21.
 
@@ -20,6 +20,7 @@ registration token.
 | `fabric-26.2` | 26.2 | fabric | loader 0.19.5 / API 0.160.0+26.2 | 25 | maintained | protocol |
 | `fabric-26.3` | 26.3 | fabric | loader 0.19.5 / API 0.161.0+26.3 | 25 | maintained | protocol |
 | `fabric-26.4` | 26.4 | fabric | loader 0.20.1 / API 0.169.2+26.4 | 25 | maintained | protocol |
+| `fabric-26.4.1` | 26.4.1 | fabric | loader 0.20.1 / API 0.169.5+26.4.1 | 25 | maintained | protocol |
 | `neoforge-1.21.11` | 1.21.11 | neoforge | loader 21.11.45 | 21 | maintained | protocol |
 | `paper-1.21.11` | 1.21.11 | paper | loader 132 | 21 | maintained | protocol |
 <!-- takaro-maint:targets:end -->
@@ -34,6 +35,7 @@ From https://takaro.io/connectors/minecraft, download the **one** jar for your s
 | Fabric 26.1.2 | `takaro-minecraft-mod-fabric-26.1.2-<version>.jar` |
 | Fabric 26.3 | `takaro-minecraft-mod-fabric-26.3-<version>.jar` |
 | Fabric 26.4 | `takaro-minecraft-mod-fabric-26.4-<version>.jar` |
+| Fabric 26.4.1 | `takaro-minecraft-mod-fabric-26.4.1-<version>.jar` |
 | Paper 1.21.11 | `takaro-minecraft-mod-paper-1.21.11-<version>.jar` |
 | NeoForge 1.21.11 | `takaro-minecraft-mod-neoforge-1.21.11-<version>.jar` |
 
@@ -84,7 +86,7 @@ file. Older releases used other file names; see [UPGRADING.md](UPGRADING.md).
 
 ## What works, what doesn't
 
-Checked on Fabric 26.2, Paper 1.21.11 and NeoForge 1.21.11, 2026-10-22, and Fabric 26.3, 2026-10-26. On Fabric 26.4, 2026-12-08, everything except player levels, the world map, permanent bans, the shop, server log lines and item icons was checked. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Fabric 26.2, Paper 1.21.11 and NeoForge 1.21.11, 2026-10-22, and Fabric 26.3, 2026-10-26. On Fabric 26.4, 2026-12-08, and Fabric 26.4.1, 2026-12-18, everything except player levels, the world map, permanent bans, the shop, server log lines and item icons was checked. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
