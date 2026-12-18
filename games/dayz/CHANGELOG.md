@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/gettakaro/connectors/compare/dayz-v0.1.1...dayz-v0.2.0) (2026-12-18)
+
+
+### Features
+
+* **dayz:** support server build 27258642; human animal names; keep the character on kick, ban and shutdown ([#1253](https://github.com/gettakaro/connectors/issues/1253)) ([51b55a1](https://github.com/gettakaro/connectors/commit/51b55a193f9ea36e3b817099296b562b5542d8f1))
+
 ## [0.1.1](https://github.com/gettakaro/connectors/compare/dayz-v0.1.0...dayz-v0.1.1) (2026-12-14)
 
 
