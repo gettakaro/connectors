@@ -58,7 +58,7 @@ retrying; fix the token in the file, no restart needed.
 
 ## What works, what doesn't
 
-Checked on Hytale server 0.8.3, 2026-12-11. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Hytale server 0.8.3, 2026-12-18. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
