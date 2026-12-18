@@ -424,6 +424,8 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "server-0.8.1": "no repinner for platform 'server'",
         "server-0.8.3": "no repinner for platform 'server'",
         "linux-26220720": "no repinner for platform 'linux'",
+        "linux-27117878": "no repinner for platform 'linux'",
+        "linux-27258642": "no repinner for platform 'linux'",
         "linux-26770943": "no repinner for platform 'linux'",
         "windows-26770943": "no repinner for platform 'windows'",
         "linux-25338297": "no repinner for platform 'linux'",

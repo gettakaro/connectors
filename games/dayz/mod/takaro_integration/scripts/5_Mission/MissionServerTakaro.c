@@ -17,6 +17,7 @@ modded class MissionServer
             m_TakaroBridge = new TakaroBridge();
             m_TakaroBridge.Initialize();
             TakaroBridgeAccessor.Set(m_TakaroBridge);
+            TakaroLogout.s_Impl = new TakaroMissionLogout();
             TakaroLog.Info("Bridge attached to MissionServer.OnInit");
             // Map tiles: survey this world once, after the server has settled.
             TakaroMapSurvey.ScheduleAuto(60000);
@@ -120,5 +121,20 @@ modded class MissionServer
         MissionServer ms = MissionServer.Cast(GetGame().GetMission());
         if (!ms) return null;
         return ms.m_TakaroBridge;
+    }
+}
+
+// Takaro kick, ban and shutdown log the player out through vanilla PlayerDisconnected (save,
+// hive unlock, body handling, disconnect). The bridge already reported the disconnect, so its
+// own PlayerDisconnected hook skips the second event (TakaroBridge.m_DisconnectEmitted).
+class TakaroMissionLogout : TakaroLogout
+{
+    override void Logout(PlayerBase pb, PlayerIdentity id, string uid)
+    {
+        MissionServer ms = MissionServer.Cast(GetGame().GetMission());
+        if (ms)
+            ms.PlayerDisconnected(pb, id, uid);
+        else
+            super.Logout(pb, id, uid);
     }
 }

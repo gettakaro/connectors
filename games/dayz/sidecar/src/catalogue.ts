@@ -18,11 +18,26 @@ export interface CatalogueEntry {
 const UNTRANSLATED = /^\$UNT\$/;
 const STRING_KEY = /^[$#]?STR_/i;
 /** Class-name prefixes of the infected that mean something to a reader. */
-const TOKEN_WORDS: Record<string, string> = { zmbm: 'Male', zmbf: 'Female' };
+const TOKEN_WORDS: Record<string, string> = {
+  zmbm: 'Male',
+  zmbf: 'Female',
+  // Animals are named by species; where two species share a display name ("Doe"), the
+  // common species name tells them apart instead of the Latin one.
+  caprahircus: 'Goat',
+  capreoluscapreolus: 'Roe Deer',
+  xmas: 'Christmas',
+};
+/** A female animal class ends its species part in F: "Animal_BosTaurusF_White". */
+const FEMALE_SPECIES = /^([A-Z][a-z]+(?:[A-Z][a-z]+)+)F$/;
 
-/** "ZmbM_VillagerOld_Blue" -> ["ZmbM", "VillagerOld", "Blue"] */
+/** "ZmbM_VillagerOld_Blue" -> ["ZmbM", "VillagerOld", "Blue"]; "Animal_CapraHircusF" -> ["Animal", "CapraHircus", "Female"] */
 function codeTokens(code: string): string[] {
-  return code.split(/[_\s]+/).filter((t) => t !== '');
+  const tokens = code.split(/[_\s]+/).filter((t) => t !== '');
+  if (tokens[0]?.toLowerCase() !== 'animal') return tokens;
+  return tokens.flatMap((t, i) => {
+    const m = i === 1 ? FEMALE_SPECIES.exec(t) : null;
+    return m ? [m[1]!, 'Female'] : [t];
+  });
 }
 
 /** "VillagerOld" -> "Villager Old", "takiOilRigWorker" -> "Taki Oil Rig Worker", "ZmbM" -> "Male". */
@@ -65,11 +80,13 @@ export function humanizeCatalogue<T extends CatalogueEntry>(entries: T[]): T[] {
       tokenSets[0]!.map((t) => t.toLowerCase()).filter((t) => tokenSets.every((ts) => ts.some((x) => x.toLowerCase() === t))),
     );
     const base = cleaned[indexes[0]!]!.name;
-    // The base class (all of its class-name parts shared, e.g. PorkCan next to PorkCan_Opened)
-    // keeps the plain name; every variant gets the parts that tell it apart.
+    const baseKey = base.replace(/\s+/g, '').toLowerCase();
+    // The base class (all of its class-name parts shared, e.g. PorkCan next to PorkCan_Opened,
+    // or a label that only repeats the name, e.g. Rag next to MouthRag) keeps the plain name;
+    // every variant gets the parts that tell it apart.
     const named = indexes.map((_, k) => {
       const label = tokenSets[k]!.filter((t) => !common.has(t.toLowerCase())).map(humanToken).join(' ');
-      return label ? `${base} (${label})` : base;
+      return label && label.replace(/\s+/g, '').toLowerCase() !== baseKey ? `${base} (${label})` : base;
     });
     // Two classes can still end up alike (same tokens in another order): name those by class.
     const seen = new Map<string, number>();
@@ -134,8 +151,12 @@ export class Catalogue {
     if (type === 'player-death' && typeof event.msg === 'string') {
       const m = /^killed with (.+)$/.exec(event.msg);
       if (m) {
-        const cause = DEATH_CAUSES[m[1]!.toLowerCase()];
-        return { ...event, msg: cause ? `died from ${cause}` : `killed with ${this.itemName(m[1]!)}` };
+        const code = m[1]!;
+        const cause = DEATH_CAUSES[code.toLowerCase()];
+        if (cause) return { ...event, msg: `died from ${cause}` };
+        // An infected or an animal is the killer, not a weapon.
+        const creature = this.entities.get(code.toLowerCase());
+        return { ...event, msg: creature ? `killed by ${creature}` : `killed with ${this.itemName(code)}` };
       }
     }
     return event;
