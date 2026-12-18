@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.12.0...dragonwilds-v0.13.0) (2026-12-18)
+
+
+### Features
+
+* **dragonwilds:** support Steam build 27442398 ([#1339](https://github.com/gettakaro/connectors/issues/1339)) ([2cf845c](https://github.com/gettakaro/connectors/commit/2cf845c6acf003cf08b1798f7a689e54e61670a6))
+
 ## [0.12.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.11.0...dragonwilds-v0.12.0) (2026-12-14)
 
 
