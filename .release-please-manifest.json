@@ -7,9 +7,9 @@
   "games/conan-exiles": "3.11.1",
   "games/terraria": "0.10.0",
   "games/zomboid": "1.10.0",
-  "games/enshrouded": "0.13.0",
+  "games/enshrouded": "0.14.0",
   "games/dragonwilds": "0.12.0",
-  "games/dune": "0.10.0",
+  "games/dune": "0.11.0",
   "games/vein": "0.12.0",
   "games/scum": "0.6.0",
   "games/tf2": "0.6.0",
@@ -17,7 +17,7 @@
   "games/ark-ascended": "0.2.1",
   "games/hytale": "1.1.0",
   "games/dayz": "0.1.1",
-  "games/palworld": "0.1.1",
+  "games/palworld": "0.2.0",
   "games/unturned": "0.1.1",
   "games/gmod": "0.1.0",
   "games/vrising": "0.1.1",
@@ -28,6 +28,6 @@
   "games/bellwright": "0.1.0",
   "games/soulmask": "0.1.0",
   "games/l4d2": "0.1.1",
-  "games/css": "0.1.0",
+  "games/css": "0.2.0",
   "games/voxelturf": "0.1.0"
 }
