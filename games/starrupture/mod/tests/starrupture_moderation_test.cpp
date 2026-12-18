@@ -55,6 +55,17 @@ int main()
         Expect(!ParseTakaroUtcTimestamp("2027-02-29T12:34:56.789Z"), "invalid leap day accepted");
         Expect(!ParseTakaroUtcTimestamp("2028-02-29T12:34:56Z"), "non-normalized timestamp accepted");
         Expect(!ParseTakaroUtcTimestamp("2028-02-29T12:34:60.000Z"), "leap second accepted");
+        Expect(NormalizeTakaroUtcTimestamp("2028-02-29T12:34:56Z") == "2028-02-29T12:34:56.000Z",
+            "expiry without a fraction was not normalized");
+        Expect(NormalizeTakaroUtcTimestamp("2028-02-29T12:34:56.7Z") == "2028-02-29T12:34:56.700Z",
+            "expiry with one fraction digit was not normalized");
+        Expect(NormalizeTakaroUtcTimestamp("2028-02-29T12:34:56.123456Z") == "2028-02-29T12:34:56.123Z",
+            "expiry with microseconds was not normalized");
+        Expect(NormalizeTakaroUtcTimestamp("2028-02-29T12:34:56.789Z") == "2028-02-29T12:34:56.789Z",
+            "normalized expiry changed");
+        Expect(!NormalizeTakaroUtcTimestamp("2028-02-29T12:34:56.Z"), "empty fraction accepted");
+        Expect(!NormalizeTakaroUtcTimestamp("2028-02-29T12:34:56+01:00"), "non-UTC offset accepted");
+        Expect(!NormalizeTakaroUtcTimestamp("2027-02-29T12:34:56Z"), "invalid date accepted");
 
         TemporaryDirectory temp;
         const auto registryPath = temp.path / "TakaroStarRupture.bans";
@@ -91,6 +102,16 @@ int main()
         now += seconds(2);
         listed = reloaded.List();
         Expect(listed.ok && listed.bans.empty(), "expired ban remained active");
+
+        auto secondsOnly = Ban("expiry without fraction");
+        secondsOnly.expiresAt = "2028-01-01T01:00:00Z";
+        Expect(reloaded.Upsert(secondsOnly).ok, "ban with a seconds-only expiry was refused");
+        listed = reloaded.List();
+        Expect(listed.ok && listed.bans.size() == 1 && listed.bans.front().expiresAt == "2028-01-01T01:00:00.000Z",
+            "seconds-only expiry was not stored normalized");
+        TakaroBanRegistry reread(registryPath, [&] { return now; });
+        Expect(reread.Initialize().ok && reread.List().bans.size() == 1, "normalized expiry did not reload");
+        Expect(reloaded.Remove("stable-player-id").ok, "seconds-only ban unban failed");
 
         {
             std::ofstream corrupt(registryPath, std::ios::binary | std::ios::trunc);

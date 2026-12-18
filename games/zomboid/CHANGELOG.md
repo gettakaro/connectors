@@ -4,6 +4,13 @@ All notable changes to the Takaro Project Zomboid connector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.0](https://github.com/gettakaro/connectors/compare/zomboid-v1.9.0...zomboid-v1.10.0) (2026-12-14)
+
+
+### Features
+
+* **zomboid:** support Project Zomboid 42.23.0 ([#1239](https://github.com/gettakaro/connectors/issues/1239)) ([c2dd0f7](https://github.com/gettakaro/connectors/commit/c2dd0f79a4c96fe8286fed1afe8b4188a31ac61d))
+
 ## [1.9.0](https://github.com/gettakaro/connectors/compare/zomboid-v1.8.1...zomboid-v1.9.0) (2026-12-11)
 
 

@@ -61,8 +61,14 @@ build-release-valheim version out-dir='dist':
 build-release-tf2 version out-dir='dist' target='linux-27330483':
     ./games/tf2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+build-release-l4d2 version out-dir='dist' target='linux-26770943':
+    ./games/l4d2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
+build-release-css version out-dir='dist' target='linux-27426644':
+    ./games/css/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # Build the Empyrion connector release zip for one catalog target into <out-dir>
-build-release-empyrion version out-dir='dist' target='windows-26660180':
+build-release-empyrion version out-dir='dist' target='windows-27413867':
     ./games/empyrion/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Package the ARK: Survival Ascended release zip around an MSVC-built TakaroAsa.dll (TAKARO_ASA_DLL)
@@ -96,6 +102,10 @@ build-release-vrising version out-dir='dist' target='windows-25169871':
 # Build the Arma 3 connector release zip (Linux and Windows servers) into <out-dir>
 build-release-arma3 version out-dir='dist' target='linux-25600558':
     ./games/arma3/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
+# Build the Voxel Turf connector release zip (Lua mod + relay for Windows and Linux) into <out-dir>
+build-release-voxelturf version out-dir='dist' target='windows-27030080':
+    ./games/voxelturf/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Package the StarRupture release zip
 build-release-starrupture version out-dir='dist' target='windows-27247824':

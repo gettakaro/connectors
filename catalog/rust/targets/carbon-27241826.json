@@ -4,12 +4,12 @@
   "game": "rust",
   "platform": "carbon",
   "revision": "27241826",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
+    "status": "retired",
     "since": "2026-12-09",
     "evidence": [],
-    "notes": "Rust Dedicated Server public build 27241826 (2026-12-09 07:06 UTC) with Carbon production build v2.0.268 (protocol 2026.12.03.0, commit 9934c71, GitHub release asset id 828176413, uploaded 2026-12-03 17:09 UTC; Carbon published no newer production build for this update). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes."
+    "notes": "Rust Dedicated Server public build 27241826 (2026-12-09 07:06 UTC) with Carbon production build v2.0.268 (protocol 2026.12.03.0, commit 9934c71, GitHub release asset id 828176413, uploaded 2026-12-03 17:09 UTC; Carbon published no newer production build for this update). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Retired 2026-12-15: public build 27387971 (2026-12-15) replaced 27241826, so Steam no longer serves these depot manifests to anonymous accounts."
   },
   "inputs": {
     "server": {

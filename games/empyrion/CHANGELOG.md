@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/gettakaro/connectors/compare/empyrion-v0.5.0...empyrion-v0.6.0) (2026-12-16)
+
+
+### Features
+
+* **empyrion:** support Empyrion v1.21 (Steam build 27413867) ([#1313](https://github.com/gettakaro/connectors/issues/1313)) ([9bad1cf](https://github.com/gettakaro/connectors/commit/9bad1cf2b3697cbb9191dc08bb0ee579206a6f1d))
+
 ## [0.5.0](https://github.com/gettakaro/connectors/compare/empyrion-v0.4.1...empyrion-v0.5.0) (2026-12-14)
 
 

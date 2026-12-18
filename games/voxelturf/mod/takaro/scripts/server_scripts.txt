@@ -1,0 +1,6 @@
+scripts/takaro_settings.lua
+scripts/takaro/json.lua
+scripts/takaro/link.lua
+scripts/takaro/game.lua
+scripts/takaro/main.lua
+

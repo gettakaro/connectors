@@ -1,0 +1,176 @@
+{
+  "game": "voxelturf",
+  "connector": "takaro-voxelturf",
+  "statusVocabulary": [
+    "live-supported",
+    "schema-fallback",
+    "unsupported"
+  ],
+  "note": "Checked against relay/src/actions.rs by the relay's tests; liveVerified is set only by a live run.",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "true while the takaro mod in the game answers the relay",
+      "liveVerified": true
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "the mod's player list every 5 s; gameId = SteamID64 (76561197960265728 + the game's 32-bit Steam account id)",
+      "liveVerified": true
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer",
+      "reason": "online list, else players.json, else the requested Steam id",
+      "liveVerified": true
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z,dimension}|null",
+      "reason": "PlayerEntity position from the mod (game blocks, y up)",
+      "liveVerified": true
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "the player's inventory slots; a gun counts as one, the block remover tool is left out",
+      "liveVerified": true
+    },
+    "getPlayerProgression": {
+      "status": "live-supported",
+      "responseShape": "IPlayerProgression",
+      "reason": "the RPG character level (track character), read on the server",
+      "liveVerified": true
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "PlayerEntity teleportv; the new position is read back",
+      "liveVerified": true
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "the game's item type container with display names; disabled items left out",
+      "liveVerified": true
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "added to the inventory stack by stack; refused when it does not fit or the item is unknown",
+      "liveVerified": true
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "the four kinds of AI characters a player can kill: Bandit, CDF Officer, Civilian, Gangster",
+      "liveVerified": true
+    },
+    "listLocations": {
+      "status": "unsupported",
+      "responseShape": "[]",
+      "reason": "the game has no named places the server exposes",
+      "liveVerified": false
+    },
+    "getMapInfo": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "protocol v0 only; on v1 the map is the map capability",
+      "liveVerified": false
+    },
+    "getMapTile": {
+      "status": "live-supported",
+      "responseShape": "{mimeType,data}",
+      "reason": "tiles cut from the game's own minimap colours of the top block of every column, sampled chunk by chunk by the mod and kept on disk by the relay; one Dimension, the server's world, z right and x up like the game's map",
+      "liveVerified": true
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "server message to everyone, or to one player; sender name in front",
+      "liveVerified": true
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "{success,rawResult,errorMessage}",
+      "reason": "only commands in CONSOLE_ALLOWLIST; others refused with command_not_allowed",
+      "liveVerified": true
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game's kick by name, reason shown to the player first",
+      "liveVerified": true
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "kept by the relay in bans.json by SteamID64 with expiry; the player is removed and turned away at every join until it ends (the game's own ban list only takes bans from a higher-ranked player)",
+      "liveVerified": true
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "bans.json, plus the game's own list for bans an admin made in game; works offline",
+      "liveVerified": true
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "IBan[]",
+      "reason": "bans.json, with expiresAt",
+      "liveVerified": true
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "only with ENABLE_DESTRUCTIVE_COMMANDS=true; refused by default",
+      "liveVerified": true
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{icon}",
+      "reason": "the connector's bundled icon",
+      "liveVerified": true
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerConnected",
+      "reason": "join seen by the mod, settled against the player list",
+      "liveVerified": true
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDisconnected",
+      "reason": "leave seen by the mod; a banned player turned away at the door sends nothing",
+      "liveVerified": true
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "responseShape": "EventChatMessage",
+      "reason": "player chat from the game's command hook, channel global or whisper",
+      "liveVerified": true
+    },
+    "player-death": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDeath",
+      "reason": "hp at 0 seen on the server; attacker when another player shot last",
+      "liveVerified": true
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "responseShape": "EventEntityKilled",
+      "reason": "the shot that kills an AI character (or its vanishing right after a hit), with the held weapon",
+      "liveVerified": true
+    },
+    "log": {
+      "status": "live-supported",
+      "responseShape": "EventLogLine",
+      "reason": "logs/serverlog.txt, at most LOG_LINES_PER_MINUTE lines",
+      "liveVerified": true
+    }
+  }
+}
