@@ -41,7 +41,7 @@ from takaro_maint.steam import depotdownloader, vdf
 from takaro_maint.tracker import identity
 
 GAME = "rust"
-TARGET = "carbon-27466794"
+TARGET = "carbon-27502668"
 APP = 258550
 VERSION = "0.0.6-dev.abc1234"
 ARTIFACT = f"takaro-rust-plugin-{TARGET}-{VERSION}.cs"
@@ -279,9 +279,9 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     env = payload["env"]
     assert env["RUST_STEAM_APP"] == "258550"
     assert env["RUST_STEAM_BRANCH"] == "public"
-    assert env["RUST_STEAM_BUILDID"] == "27466794"
-    assert env["RUST_STEAM_DEPOTS"] == "258552:7778527966416514629;258554:701337109301965377"
-    assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-27466794-{version}.cs"
+    assert env["RUST_STEAM_BUILDID"] == "27502668"
+    assert env["RUST_STEAM_DEPOTS"] == "258552:8313361720078521039;258554:3279663708695785411"
+    assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-27502668-{version}.cs"
     assert env["RUST_CARBON_ASSET"] == "Carbon.Linux.Release.tar.gz"
     assert env["RUST_CARBON_TAG"] == "production_build"
     assert env["RUST_CARBON_SHA256"] == "8430ae34d1084d76d6fa6f71bae7d6671db6b8d0a5722e7920eb21aceea2a40a"
@@ -295,9 +295,9 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     assert not any(key.endswith("_JAVA") for key in env)
 
     assert payload["resolvedUrls"]["server"].startswith(
-        "steam://app/258550/branch/public/build/27466794/depot/258552/manifest/7778527966416514629"
+        "steam://app/258550/branch/public/build/27502668/depot/258552/manifest/8313361720078521039"
     )
-    assert "258554/manifest/701337109301965377" in payload["resolvedUrls"]["server"]
+    assert "258554/manifest/3279663708695785411" in payload["resolvedUrls"]["server"]
     # The Carbon asset is addressed by its asset id, which GitHub never re-points; every
     # fetcher sends the Accept header that makes that URL answer with the bytes.
     assert payload["resolvedUrls"]["carbon"] == env["RUST_CARBON_DOWNLOAD_URL"]
