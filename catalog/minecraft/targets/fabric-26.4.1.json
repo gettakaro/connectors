@@ -6,10 +6,13 @@
   "revision": "26.4.1",
   "default": false,
   "support": {
-    "status": "candidate",
-    "since": "2026-12-17",
-    "evidence": [],
-    "notes": "Candidate for Minecraft 26.4.1 with Fabric Loader 0.20.1 and Fabric API 0.169.5+26.4.1."
+    "status": "maintained",
+    "since": "2026-12-18",
+    "evidence": [
+      "takaro-maint verify 2026-12-18: protocol level on Minecraft 26.4.1 / Fabric Loader 0.20.1 / Java 25, including the wrong-target refusal",
+      "live-verified 2026-12-18 on Minecraft 26.4.1 with a real game client on a staging Takaro domain: join and leave, chat, commands, messages, console, give item with inventory read-back, location, teleport, entity kill, player death, kick, ban and unban, shutdown and reconnect, Discord chat bridge both ways"
+    ],
+    "notes": "Verified against Minecraft 26.4.1 with Fabric Loader 0.20.1 and Fabric API 0.169.5+26.4.1."
   },
   "inputs": {
     "game": {
