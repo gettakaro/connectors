@@ -4,12 +4,12 @@
   "game": "rust",
   "platform": "carbon",
   "revision": "27387971",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
+    "status": "retired",
     "since": "2026-12-15",
     "evidence": [],
-    "notes": "Rust Dedicated Server public build 27387971 (2026-12-15 12:56 UTC) with Carbon production build v2.0.271 (protocol 2026.12.03.1, commit f715215, GitHub release asset id 885593385, uploaded 2026-12-15 14:48 UTC; it replaced v2.0.270 an hour after that one shipped). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned separately from Carbon's hook CDN for its protocol 2026.12.03.1 and installed over the archive's: the 2.0.270 archive shipped hook assemblies its own loader refused ('Error while loading hooks from ...'), so with hook updates disabled no game hook fired; the 2.0.271 archive's Oxide hooks match the CDN's but its Community hooks still differ, so both stay pinned to the CDN bytes Carbon itself would fetch."
+    "notes": "Rust Dedicated Server public build 27387971 (2026-12-15 12:56 UTC) with Carbon production build v2.0.271 (protocol 2026.12.03.1, commit f715215, GitHub release asset id 885593385, uploaded 2026-12-15 14:48 UTC; it replaced v2.0.270 an hour after that one shipped). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned separately from Carbon's hook CDN for its protocol 2026.12.03.1 and installed over the archive's: the 2.0.270 archive shipped hook assemblies its own loader refused ('Error while loading hooks from ...'), so with hook updates disabled no game hook fired; the 2.0.271 archive's Oxide hooks match the CDN's but its Community hooks still differ, so both stay pinned to the CDN bytes Carbon itself would fetch. Retired 2026-12-17: public build 27466794 (2026-12-17) replaced 27387971, so Steam no longer serves these depot manifests to anonymous accounts."
   },
   "inputs": {
     "server": {
