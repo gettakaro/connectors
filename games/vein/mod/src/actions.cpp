@@ -134,6 +134,10 @@ using FnSendChat = void (*)(void* gs, void* senderPlayerState, const FString* ms
 // AVeinGameStateBase::NetMulticast_BroadcastServerMessage(FString const&) - the same multicast
 // mechanism, but with NO sender parameter, so nothing can be null-dereferenced (lane L3d).
 using FnGsString = void (*)(void* gs, const FString* msg);
+// AVeinPlayerController::Client_SendChatMessage(AVeinPlayerState*, FString const&,
+// TSubclassOf<UChatCommand>, FVector_NetQuantize). The TSubclassOf is passed by invisible reference.
+using FnClientChat = void (*)(void* pc, void* speaker, const FString* msg, void* const* chatCommandClass,
+                              FVec3 worldLocation);
 using FnClientNotify = void (*)(void* pc, const void* ftext, int notificationType, float duration);
 
 // ---------------------------------------------------------------------------------------------
@@ -1496,6 +1500,62 @@ void* FindChatSender(std::string& senderName) {
     return nullptr;
 }
 
+// The game's own anonymous announcement (the /ann chat command): its format prints the message and
+// no speaker name, where the ordinary commands print "???:" for a missing speaker. It is a blueprint
+// class, so it is found by name among the loaded classes and re-checked before every use.
+void* AnnounceCommand() {
+    static const char* kName = "CC_Announce_C";
+    static void* cached = nullptr;
+    void* base = VeinClass("UChatCommand::StaticClass", "ChatCommand");
+    if (!base) return nullptr;
+    if (cached && MemReadable(cached, 0x40) && Reflect::ObjName(cached) == kName && DerivesFrom(cached, base))
+        return cached;
+    cached = nullptr;
+    std::vector<void*> classes;
+    void* classCls = Reflect::ObjClass(base);
+    if (!classCls || !Reflect::GetObjectsOfClass(classCls, classes, true)) return nullptr;
+    for (void* c : classes) {
+        if (!c || !MemReadable(c, 0x40) || Reflect::ObjName(c) != kName || !DerivesFrom(c, base)) continue;
+        cached = c;
+        break;
+    }
+    return cached;
+}
+
+// An announcement without a speaker, sent to each player's own controller.
+//
+// NetMulticast_BroadcastServerMessage is not enough on its own: on some server boots of 0.026h2 no
+// client ever shows it, while the per-player chat RPC of the same boot arrives.
+bool ClientChat(const std::string& body, size_t& sent, std::string& err) {
+    auto send = Fn<FnClientChat>("AVeinPlayerController::Client_SendChatMessage");
+    void* command = AnnounceCommand();
+    if (!send || !command) {
+        err = "AVeinPlayerController::Client_SendChatMessage unavailable";
+        return false;
+    }
+    GameFString msg(body);
+    if (!msg.ok) {
+        err = "could not allocate the message body";
+        return false;
+    }
+    void* pcCls = VeinClass(nullptr, "VeinPlayerController");
+    std::vector<PlayerInfo> players = ReadPlayers();
+    sent = 0;
+    for (const PlayerInfo& p : players) {
+        if (!p.controller || (pcCls && !Reflect::IsA(p.controller, pcCls))) continue;
+        if (!sent) state::MarkInjectedMessage(body);
+        send(p.controller, nullptr, &msg.fs, &command, FVec3{});
+        sent++;
+    }
+    if (!players.empty() && !sent) {
+        err = "no online player has a usable controller";
+        return false;
+    }
+    if (sent < players.size())
+        PluginLog("message: %zu of %zu players had no usable controller", players.size() - sent, players.size());
+    return true;
+}
+
 // The server-wide message multicast: same replication mechanism as chat, but the signature carries
 // no PlayerState, so there is nothing to dereference.
 bool GameStateServerMessage(const std::string& body, std::string& err) {
@@ -1587,13 +1647,15 @@ bool ServerMessage(const std::string& body, std::string& err) {
 
 // The broadcast entry point. Picks a path with the pure chooser (so the choice is unit-tested),
 // then falls forward through the remaining safe paths if the chosen one fails at call time.
-// `outVia` names the symbol that actually delivered.
+// `outVia` names the symbol that actually delivered, `delivered` how many players it was sent to.
 bool Broadcast(const std::string& text, const std::string& senderName, std::string& outBody, std::string& outVia,
-               std::string& err) {
+               size_t& delivered, std::string& err) {
     std::string chatSenderName;
     void* chatSender = FindChatSender(chatSenderName);
 
     BroadcastCaps caps;
+    caps.clientChat = Resolve::Addr("AVeinPlayerController::Client_SendChatMessage") != 0 &&
+                      AnnounceCommand() != nullptr;
     caps.gameStateServerMsg = Resolve::Addr("AVeinGameStateBase::NetMulticast_BroadcastServerMessage") != 0 &&
                               GameStateOf(FindWorld()) != nullptr;
     // Only when a real, owned component exists: the implementation dereferences its owner, so the
@@ -1618,6 +1680,7 @@ bool Broadcast(const std::string& text, const std::string& senderName, std::stri
         if (!usable || p == first) return;
         order.push_back(p);
     };
+    push(BroadcastPath::kClientChat, caps.clientChat);
     push(BroadcastPath::kGameStateServerMsg, caps.gameStateServerMsg);
     push(BroadcastPath::kAdminServerMsg, caps.adminServerMsg);
     push(BroadcastPath::kChatWithSender, caps.sendChat && caps.haveSender);
@@ -1626,8 +1689,12 @@ bool Broadcast(const std::string& text, const std::string& senderName, std::stri
     for (BroadcastPath p : order) {
         std::string e;
         bool ok = false;
+        delivered = ReadPlayers().size();
         std::string body = RenderMessage(senderName, text);
         switch (p) {
+            case BroadcastPath::kClientChat:
+                ok = ClientChat(body, delivered, e);
+                break;
             case BroadcastPath::kGameStateServerMsg:
                 ok = GameStateServerMessage(body, e);
                 break;
@@ -2048,12 +2115,14 @@ void Actions::Init() {
                 : "FVirtualItemInstance::FromItem / UBaseInventoryComponent::AddItem unresolved; only the "
                   "owner-gated admin RPC is left, which needs an admin online");
 
-    bool bcast = Resolve::Addr("AVeinGameStateBase::NetMulticast_BroadcastServerMessage") != 0 ||
+    bool bcast = Resolve::Addr("AVeinPlayerController::Client_SendChatMessage") != 0 ||
+                 Resolve::Addr("AVeinGameStateBase::NetMulticast_BroadcastServerMessage") != 0 ||
                  Resolve::Addr("UAdminComponent::Server_SendServerMessage") != 0;
     bool notify = Resolve::Addr("AVeinPlayerController::Client_SendNotification") != 0;
     SetCap("sendMessage", bcast ? "ok" : (notify ? "degraded" : "unimplemented"),
-           std::string(bcast ? "a broadcast goes through AVeinGameStateBase::NetMulticast_BroadcastServerMessage "
-                               "(the sender-less multicast), falling back to "
+           std::string(bcast ? "a broadcast is an anonymous announcement (CC_Announce_C) sent to every player through "
+                               "AVeinPlayerController::Client_SendChatMessage, falling back to "
+                               "AVeinGameStateBase::NetMulticast_BroadcastServerMessage, then "
                                "UAdminComponent::Server_SendServerMessage, prefixed with [sender]; "
                                "NetMulticast_SendChat is only used when a real AVeinPlayerState sender exists "
                                "(it null-derefs its sender otherwise); "
@@ -2787,12 +2856,12 @@ Actions::Result Actions::Message(const JsonValue& body) {
     return OnGameThread("POST /message", [text, recipient, sender]() -> JobOut {
         if (recipient.empty()) {
             std::string err, rendered, via;
-            if (!Broadcast(text, sender, rendered, via, err)) {
+            size_t n = 0;
+            if (!Broadcast(text, sender, rendered, via, n, err)) {
                 SetCap("sendMessage", "degraded", err);
                 return JobOut::Error(503, err);
             }
             SetCap("sendMessage", "ok", std::string("broadcast via ") + via);
-            size_t n = ReadPlayers().size();
             // LANE L3e: /message is the ONE mutating endpoint whose effect is not server-observable
             // - a chat multicast leaves no state behind to read back, and whether a client rendered
             // it can only be seen on the client. So it does not claim `verified:true`; the 200 means

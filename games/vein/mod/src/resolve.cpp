@@ -213,6 +213,11 @@ const Want kWanted[] = {
     FN("AVeinGameStateBase::NetMulticast_SendChat",
        "AVeinGameStateBase::NetMulticast_SendChat(AVeinPlayerState*, FString const&, EChatSegment, "
        "TSubclassOf<UChatCommand>, FVector_NetQuantize)", false),
+    // The per-player chat RPC. Pinned to the signature without EChatSegment: a build with another
+    // parameter list leaves it unresolved and the broadcast falls back to the multicast.
+    FN("AVeinPlayerController::Client_SendChatMessage",
+       "AVeinPlayerController::Client_SendChatMessage(AVeinPlayerState*, FString const&, "
+       "TSubclassOf<UChatCommand>, FVector_NetQuantize)", false),
     FN("AVeinPlayerController::Client_SendNotification",
        "AVeinPlayerController::Client_SendNotification(FText const&, ENotificationType, float)", false),
 

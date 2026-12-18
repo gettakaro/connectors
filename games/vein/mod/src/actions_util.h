@@ -92,6 +92,7 @@ bool MatchesSearch(const CatalogueEntry& entry, const std::string& lowerNeedle);
 // and `kChatWithSender` is unreachable unless a real sender object was found.
 enum class BroadcastPath {
     kNone = 0,              // nothing usable - the caller must fail with 503
+    kClientChat,            // AVeinPlayerController::Client_SendChatMessage to every player, no speaker
     kGameStateServerMsg,    // AVeinGameStateBase::NetMulticast_BroadcastServerMessage(FString const&)
     kAdminServerMsg,        // UAdminComponent::Server_SendServerMessage(FString const&)
     kChatWithSender,        // NetMulticast_SendChat with a REAL AVeinPlayerState*
@@ -100,14 +101,15 @@ enum class BroadcastPath {
 // What the process can actually do right now: which symbols resolved, and whether a validated,
 // non-null AVeinPlayerState is available to act as the chat sender.
 struct BroadcastCaps {
+    bool clientChat = false;
     bool gameStateServerMsg = false;
     bool adminServerMsg = false;
     bool sendChat = false;
     bool haveSender = false;
 };
 
-// `viaPref` is TAKARO_BROADCAST_VIA / `broadcastVia`: "" or "auto" (server message first, chat as a
-// last resort), "chat" (prefer real chat when a sender exists), "servermessage" / "admin" to pin a
+// `viaPref` is TAKARO_BROADCAST_VIA / `broadcastVia`: "" or "auto" (per-player chat line first, then
+// the server message, chat with a sender as a last resort), "clientchat" to pin the per-player line, "chat" (prefer real chat when a sender exists), "servermessage" / "admin" to pin a
 // path. Returns kNone with `err` set when nothing is safe to call.
 BroadcastPath ChooseBroadcastPath(const std::string& viaPref, const BroadcastCaps& caps, std::string& err);
 

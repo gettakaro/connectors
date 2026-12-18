@@ -826,6 +826,18 @@ static void TestBroadcastPathChoice() {
     CHECK(ChooseBroadcastPath("admin", all, err) == BroadcastPath::kAdminServerMsg, "admin pins the admin RPC");
     CHECK(ChooseBroadcastPath("servermessage", all, err) == BroadcastPath::kGameStateServerMsg, "servermessage pins");
 
+    // the per-player chat line wins when the build has it, unless another path is pinned
+    BroadcastCaps client = all;
+    client.clientChat = true;
+    CHECK(ChooseBroadcastPath("", client, err) == BroadcastPath::kClientChat, "auto prefers the per-player line");
+    CHECK(ChooseBroadcastPath("clientchat", client, err) == BroadcastPath::kClientChat, "clientchat pins");
+    CHECK(ChooseBroadcastPath("servermessage", client, err) == BroadcastPath::kGameStateServerMsg,
+          "a pinned server message still wins");
+    CHECK(ChooseBroadcastPath("clientchat", all, err) == BroadcastPath::kGameStateServerMsg,
+          "an unresolved clientchat falls back to the server message");
+    EQ(std::string(ActionsUtil::BroadcastPathSymbol(BroadcastPath::kClientChat)),
+       std::string("AVeinPlayerController::Client_SendChatMessage"));
+
     // THE GUARD: chat asked for, but nobody can be the sender
     BroadcastCaps noSender = all;
     noSender.haveSender = false;
