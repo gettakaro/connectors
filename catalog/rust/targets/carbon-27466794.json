@@ -4,12 +4,12 @@
   "game": "rust",
   "platform": "carbon",
   "revision": "27466794",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
+    "status": "retired",
     "since": "2026-12-17",
     "evidence": [],
-    "notes": "Rust Dedicated Server public build 27466794 (2026-12-17 18:44 UTC) with Carbon production build v2.0.271 (protocol 2026.12.03.1, commit f715215, GitHub release asset id 885593385, uploaded 2026-12-15 14:48 UTC; Carbon published no newer production build for this update). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned from Carbon's hook CDN for protocol 2026.12.03.1 and installed over the archive's. Carbon republished both files in that CDN folder for this Rust build (same sizes, new bytes; checked 2026-12-17), so the archive's hooks and the ones pinned for carbon-27387971 are both older than what Carbon itself would fetch for 27466794."
+    "notes": "Rust Dedicated Server public build 27466794 (2026-12-17 18:44 UTC) with Carbon production build v2.0.271 (protocol 2026.12.03.1, commit f715215, GitHub release asset id 885593385, uploaded 2026-12-15 14:48 UTC; Carbon published no newer production build for this update). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned from Carbon's hook CDN for protocol 2026.12.03.1 and installed over the archive's. Carbon republished both files in that CDN folder for this Rust build (same sizes, new bytes; checked 2026-12-17), so the archive's hooks and the ones pinned for carbon-27387971 are both older than what Carbon itself would fetch for 27466794. Retired 2026-12-18: public build 27502668 (2026-12-18) replaced 27466794, so Steam no longer serves these depot manifests to anonymous accounts."
   },
   "inputs": {
     "server": {

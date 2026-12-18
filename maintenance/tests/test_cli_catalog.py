@@ -310,6 +310,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "carbon-27241826": "no repinner for platform 'carbon'",
         "carbon-27387971": "no repinner for platform 'carbon'",
         "carbon-27466794": "no repinner for platform 'carbon'",
+        "carbon-27502668": "no repinner for platform 'carbon'",
         "fabric-26.3": "the repinner has no fixture for this target",
         "fabric-26.4": "the repinner has no fixture for this target",
         "fabric-26.4.1": "the repinner has no fixture for this target",
