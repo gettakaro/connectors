@@ -108,6 +108,7 @@ local function world(opts)
     ITEM_NAME_PalSphere = "Pal Sphere", ITEM_NAME_Head001 = "Monarch's Crown", ITEM_NAME_PalSphere_Debug = "Pal Sphere",
     ITEM_NAME_Corn = "en Text", ITEM_NAME_Gasoline = "-", ITEM_NAME_GunPowder = "Gunpowder", ITEM_NAME_GunPowder2 = "Gunpowder",
     PAL_NAME_SheepBall = "Lamball", PAL_NAME_Horus = "Faleris", PAL_NAME_PinkCat = "Cattiva",
+    PAL_NAME_PinkKangaroo = "en_text", PAL_NAME_BeardedDragon = "en_text",
     MAPOBJECT_NAME_Crusher = "Crusher Machine", ITEM_DESC_PalSphere = "Made from <itemName id=|Wood|/> at a <thing id=|Some_Thing|/>",
   }
   local prefix = { [game.TEXT_ITEM_NAME] = "ITEM_NAME_", [game.TEXT_ITEM_DESC] = "ITEM_DESC_",
@@ -131,7 +132,8 @@ local function world(opts)
   })
 
   local rows = {}
-  for _, r in ipairs(opts.rows or { "SheepBall", "BOSS_SheepBall", "GYM_Horus_2", "PinkCat", "TestDummy", "SUMMON_X" }) do
+  for _, r in ipairs(opts.rows or { "SheepBall", "BOSS_SheepBall", "GYM_Horus_2", "PinkCat", "TestDummy", "SUMMON_X",
+    "PinkKangaroo", "BOSS_BeardedDragon" }) do
     rows[#rows + 1] = { get = function() return fname(r) end }
   end
   w.db = obj({ MonsterParameterDataTable = obj({}) })
