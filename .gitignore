@@ -94,3 +94,8 @@ games/starrupture/mod/build/
 # Space Engineers: local build output and the fetched reference assemblies
 games/space-engineers/bin/
 games/space-engineers/_data/
+
+# Voxel Turf: local build output
+games/voxelturf/bin/
+games/voxelturf/_data/
+games/voxelturf/relay/target/

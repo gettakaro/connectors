@@ -367,6 +367,33 @@
           "path": "mod/TakaroSoulmask/Scripts/takaro/app.lua"
         }
       ]
+    },
+    "games/l4d2": {
+      "release-type": "simple",
+      "component": "l4d2",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/addons/sourcemod/scripting/takaro_l4d2.sp"
+        }
+      ]
+    },
+    "games/css": {
+      "release-type": "simple",
+      "component": "css",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/addons/sourcemod/scripting/takaro_css.sp"
+        }
+      ]
+    },
+    "games/voxelturf": {
+      "release-type": "simple",
+      "component": "voxelturf",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }

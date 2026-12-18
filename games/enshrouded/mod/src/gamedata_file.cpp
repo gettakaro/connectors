@@ -22,6 +22,7 @@ const std::vector<Shipped> kShipped = {
     {"1313305", "93152c1126f97170"},  // game build 1313305 support (Steam 27054986)
     {"1317040", "2b4205c5e99f8025"},  // game build 1317040 support (Steam 27094742)
     {"1321983", "97e2e813b0eeb535"},  // game build 1321983 support (Steam 27235125)
+    {"1326332", "96d14f226616ddb0"},  // game build 1326332 support (Steam 27410843)
     {"1287369", "6d1b47b8e6887085"},  // layout.slotCharacterId (players.characters)
 };
 

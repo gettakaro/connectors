@@ -43,7 +43,8 @@ M.actions = {
     responseShape = "IItemDTO[] { code, name, amount } (bare array)",
     liveVerification = live("Wood, Pal Sphere, Baked Berries, Wooden Club, Sword and crowns read back with the counts the client inventory screen shows"),
     reason = "PalPlayerInventoryData.MyInventoryInfo containers (items, key items, weapon loadout, armour, food), "
-      .. "ItemSlotArray stacks merged per item. A failed read answers an error, never [] (Takaro would record removals).",
+      .. "ItemSlotArray stacks merged per item. A failed read answers an error, never [] (Takaro would record removals); "
+      .. "so does a player who is still loading in (no PlayerState yet, or an empty reading within 60 s of the spawn).",
   },
   getPlayerProgression = {
     status = "live-supported",

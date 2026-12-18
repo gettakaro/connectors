@@ -96,6 +96,7 @@ void* InitThread(void*) {
     // [] is valid on a new server; a 503 means the pump has not served it.
     const auto readyBy = std::chrono::steady_clock::now() + std::chrono::minutes(5);
     while (!g_stop && GameThread::TickCount() == 0 && std::chrono::steady_clock::now() < readyBy) {
+        GameThread::RetryInstall();
         FlushPluginLogs();
         Sleep(500);
     }
@@ -133,6 +134,7 @@ void* InitThread(void*) {
 
     while (!g_stop) {
         Sleep(2000);
+        GameThread::RetryInstall();
         if (validationDeferred && GameThread::TickCount() > 0) {
             validationDeferred = false;
             PluginLog("gamethread: first tick arrived; running the deferred reflection validation");

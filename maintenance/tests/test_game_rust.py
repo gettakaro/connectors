@@ -14,6 +14,7 @@ are about what a maintainer, the rig and CI observe.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import json
 import os
@@ -40,7 +41,7 @@ from takaro_maint.steam import depotdownloader, vdf
 from takaro_maint.tracker import identity
 
 GAME = "rust"
-TARGET = "carbon-27241826"
+TARGET = "carbon-27466794"
 APP = 258550
 VERSION = "0.0.6-dev.abc1234"
 ARTIFACT = f"takaro-rust-plugin-{TARGET}-{VERSION}.cs"
@@ -110,8 +111,20 @@ HEADS = json.loads((DEPOTS / "head.json").read_text(encoding="utf-8"))
 #: Where the fake upstream serves Carbon from, in both of its roles: the release listing
 #: the scan reads and the asset byte stream the install fetches.
 LISTING_PATH = "/repos/CarbonCommunity/Carbon/releases?per_page=10"
-ASSET_PATH = "/repos/CarbonCommunity/Carbon/releases/assets/828176413"
+ASSET_PATH = "/repos/CarbonCommunity/Carbon/releases/assets/885593385"
 CARBON_LISTING = Path(__file__).parent / "fixtures/providers/github_release/carbon-releases.json"
+
+#: The hook assemblies the target pins over the Carbon archive's own, keyed by input name,
+#: with the bytes the fake upstream serves for each at the path the real target names.
+_REAL_TARGET = json.loads(
+    (Path(__file__).resolve().parents[2] / "catalog" / GAME / "targets" / f"{TARGET}.json").read_text(encoding="utf-8")
+)
+HOOK_INPUTS = {
+    name: spec
+    for name, spec in _REAL_TARGET["inputs"].items()
+    if spec["kind"] == "http-file" and spec["installPath"].startswith("carbon/managed/hooks/")
+}
+HOOK_BYTES = {name: f"pinned hook assembly {name}".encode() for name in HOOK_INPUTS}
 
 TRACKER_REPO = "gettakaro/connectors"
 TOKEN = "token-for-tests"
@@ -167,6 +180,9 @@ def repin(root: Path, manifests: dict[str, str] | None = None) -> dict[str, Any]
     carbon = record["inputs"]["carbon"]
     carbon["sha256"] = fake.sha256_of(CARBON_TARBALL)
     carbon["size"] = CARBON_TARBALL.stat().st_size
+    for name, payload in HOOK_BYTES.items():
+        record["inputs"][name]["sha256"] = hashlib.sha256(payload).hexdigest()
+        record["inputs"][name]["size"] = len(payload)
     write_target(root, record)
     return record
 
@@ -175,7 +191,7 @@ def point_at(root: Path, base_url: str) -> None:
     """Both Carbon sources — the release listing and the download — at the fake upstream."""
     path = root / "catalog" / GAME / "game.json"
     game = json.loads(path.read_text(encoding="utf-8"))
-    for source_id in ("carbon-api", "carbon-download"):
+    for source_id in ("carbon-api", "carbon-download", "carbon-hooks"):
         game["sources"][source_id]["baseUrl"] = base_url
     path.write_text(json.dumps(game, indent=2) + "\n", encoding="utf-8")
 
@@ -199,6 +215,8 @@ def upstream() -> Any:
     with FakeUpstream() as server:
         server.add_file(ASSET_PATH, CARBON_TARBALL)
         server.add_json(LISTING_PATH, json.loads(CARBON_LISTING.read_text(encoding="utf-8")))
+        for name, spec in HOOK_INPUTS.items():
+            server.add(spec["path"], HOOK_BYTES[name])
         yield server
 
 
@@ -261,14 +279,14 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     env = payload["env"]
     assert env["RUST_STEAM_APP"] == "258550"
     assert env["RUST_STEAM_BRANCH"] == "public"
-    assert env["RUST_STEAM_BUILDID"] == "27241826"
-    assert env["RUST_STEAM_DEPOTS"] == "258552:6773091159195243897;258554:8093670651099558413"
-    assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-27241826-{version}.cs"
+    assert env["RUST_STEAM_BUILDID"] == "27466794"
+    assert env["RUST_STEAM_DEPOTS"] == "258552:7778527966416514629;258554:701337109301965377"
+    assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-27466794-{version}.cs"
     assert env["RUST_CARBON_ASSET"] == "Carbon.Linux.Release.tar.gz"
     assert env["RUST_CARBON_TAG"] == "production_build"
-    assert env["RUST_CARBON_SHA256"] == "d454ee701ac54c1a71068698dc85b28aa8e84af9169aa22e13864167d975c105"
+    assert env["RUST_CARBON_SHA256"] == "8430ae34d1084d76d6fa6f71bae7d6671db6b8d0a5722e7920eb21aceea2a40a"
     assert env["RUST_CARBON_DOWNLOAD_URL"] == (
-        "https://api.github.com/repos/CarbonCommunity/Carbon/releases/assets/828176413"
+        "https://api.github.com/repos/CarbonCommunity/Carbon/releases/assets/885593385"
     )
     assert env["RUST_REFERENCES_DIR"].endswith(env["RUST_REFERENCES_KEY"])
     assert env["RUST_CARBON_REFERENCES_DIR"].endswith(payload["fp16"])
@@ -277,9 +295,9 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     assert not any(key.endswith("_JAVA") for key in env)
 
     assert payload["resolvedUrls"]["server"].startswith(
-        "steam://app/258550/branch/public/build/27241826/depot/258552/manifest/6773091159195243897"
+        "steam://app/258550/branch/public/build/27466794/depot/258552/manifest/7778527966416514629"
     )
-    assert "258554/manifest/8093670651099558413" in payload["resolvedUrls"]["server"]
+    assert "258554/manifest/701337109301965377" in payload["resolvedUrls"]["server"]
     # The Carbon asset is addressed by its asset id, which GitHub never re-points; every
     # fetcher sends the Accept header that makes that URL answer with the bytes.
     assert payload["resolvedUrls"]["carbon"] == env["RUST_CARBON_DOWNLOAD_URL"]
@@ -340,6 +358,12 @@ def test_install_places_the_game_and_carbon_and_writes_the_ledger(
         "RedirectUri": None,
     }
 
+    # The pinned hook assemblies replace the archive's: Carbon loads hooks from disk with
+    # hook updates off, and the 2.0.270 archive's own are refused by its loader.
+    assert HOOK_INPUTS, "the target pins no hook assemblies"
+    for name, spec in HOOK_INPUTS.items():
+        assert (dest / spec["installPath"]).read_bytes() == HOOK_BYTES[name]
+
     ledger = read_ledger(dest)
     assert ledger is not None
     names = {row["name"] for row in ledger.data["inputs"]}
@@ -349,7 +373,7 @@ def test_install_places_the_game_and_carbon_and_writes_the_ledger(
         "carbon:carbon/managed/Carbon.Common.dll",
         "carbon:libdoorstop.so",
         "carbon:carbon/tools/environment.sh",
-    }
+    } | {f"{name}:{spec['installPath']}" for name, spec in HOOK_INPUTS.items()}
     assert run("ledger", "check", "--game", GAME, "--target", TARGET, "--dest", str(dest), repo=repo)[0] == 0
 
     downloads = len(fake.argv_log(dd_log))
@@ -734,6 +758,10 @@ def test_verify_hooks_patterns_identity_and_container_shape(tmp_path: Path) -> N
     assert hooks.COMPILE_FAILED.search("Failed compiling 'TakaroConnector':")
     assert hooks.COMPILE_FAILED.search("TakaroConnector.cs(12,5): error CS0103: something")
     assert not hooks.COMPILE_FAILED.search("Loaded plugin TakaroConnector v0.0.3 by Takaro [1667ms]")
+    # Carbon 2.0.270 with its archive's own hook assemblies, copied out of the rig's log.
+    assert hooks.HOOKS_FAILED.search("Error while loading hooks from 'Carbon.Hooks.Oxide.dll'.")
+    assert hooks.HOOKS_FAILED.search("[2026-12-15 14:19:49] [e] Failed loading hook 'Carbon.Hooks.Oxide.dll'")
+    assert not hooks.HOOKS_FAILED.search("Hook updates disabled, loading from disk...")
     # Carbon talks about self-updating on every boot, so only the boots it happened on may
     # match. All five lines are copied out of real boots.
     for quiet in (

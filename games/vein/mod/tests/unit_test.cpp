@@ -190,6 +190,23 @@ static void TestElfParser() {
           "a different overload must not match a pinned signature");
     CHECK(ResolveCore::NameMatches("FName::ToString() const", "FName::ToString", nullptr), "base name");
     CHECK(!ResolveCore::NameMatches("FNameXX::ToString() const", "FName::ToString", nullptr), "wrong class");
+    // A signature may list one alternative per game build generation (UE 5.8 swapped bools for flag enums).
+    {
+        const char* both = "StaticFindObject(UClass*, FTopLevelAssetPath, bool)|"
+                           "StaticFindObject(UClass*, FTopLevelAssetPath, EFindObjectFlags)";
+        CHECK(ResolveCore::NameMatches("StaticFindObject(UClass*, FTopLevelAssetPath, bool)", "StaticFindObjectPath",
+                                       both),
+              "first alternative");
+        CHECK(ResolveCore::NameMatches("StaticFindObject(UClass*, FTopLevelAssetPath, EFindObjectFlags)",
+                                       "StaticFindObjectPath", both),
+              "second alternative");
+        CHECK(!ResolveCore::NameMatches("StaticFindObject(UClass*, FTopLevelAssetPath, int)", "StaticFindObjectPath",
+                                        both),
+              "no alternative matches another overload");
+        CHECK(ResolveCore::SignatureAlternatives(both).size() == 2, "two alternatives");
+        CHECK(ResolveCore::SignatureAlternatives("a()").size() == 1, "one signature");
+        CHECK(ResolveCore::SignatureAlternatives(nullptr).empty(), "no signature");
+    }
     EQ(ResolveCore::BaseName("UObject::ProcessEvent"), "ProcessEvent");
     EQ(ResolveCore::BaseName("RequestEngineExit"), "RequestEngineExit");
     EQ(ResolveCore::Demangle("plain_c_name"), "");
@@ -808,6 +825,18 @@ static void TestBroadcastPathChoice() {
     CHECK(ChooseBroadcastPath("chat", all, err) == BroadcastPath::kChatWithSender, "chat when a sender exists");
     CHECK(ChooseBroadcastPath("admin", all, err) == BroadcastPath::kAdminServerMsg, "admin pins the admin RPC");
     CHECK(ChooseBroadcastPath("servermessage", all, err) == BroadcastPath::kGameStateServerMsg, "servermessage pins");
+
+    // the per-player chat line wins when the build has it, unless another path is pinned
+    BroadcastCaps client = all;
+    client.clientChat = true;
+    CHECK(ChooseBroadcastPath("", client, err) == BroadcastPath::kClientChat, "auto prefers the per-player line");
+    CHECK(ChooseBroadcastPath("clientchat", client, err) == BroadcastPath::kClientChat, "clientchat pins");
+    CHECK(ChooseBroadcastPath("servermessage", client, err) == BroadcastPath::kGameStateServerMsg,
+          "a pinned server message still wins");
+    CHECK(ChooseBroadcastPath("clientchat", all, err) == BroadcastPath::kGameStateServerMsg,
+          "an unresolved clientchat falls back to the server message");
+    EQ(std::string(ActionsUtil::BroadcastPathSymbol(BroadcastPath::kClientChat)),
+       std::string("AVeinPlayerController::Client_SendChatMessage"));
 
     // THE GUARD: chat asked for, but nobody can be the sender
     BroadcastCaps noSender = all;

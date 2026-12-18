@@ -28,7 +28,7 @@ namespace {
 
 struct Want {
     const char* key;
-    const char* sig;      // exact demangled line, or nullptr for "base name, lowest address"
+    const char* sig;      // exact demangled line ("a|b" accepts either), or nullptr for "base name, lowest address"
     bool required;
     bool data;            // data symbol (no .text plausibility check)
     const char* pattern;  // optional byte signature, "48 8B ?? E8 ?? ?? ?? ??"
@@ -49,15 +49,25 @@ const Want kWanted[] = {
     FN("UObject::ProcessEvent", "UObject::ProcessEvent(UFunction*, void*)", true),
     FN("UObject::FindFunction", "UObject::FindFunction(FName) const", true),
     FN("UStruct::FindPropertyByName", "UStruct::FindPropertyByName(FName) const", true),
-    FN("StaticFindObject", "StaticFindObject(UClass*, UObject*, char16_t const*, bool)", false),
-    FN("StaticFindObjectPath", "StaticFindObject(UClass*, FTopLevelAssetPath, bool)", true),
+    // UE 5.8 (VEIN 0.026) replaced the trailing `bool` with flag enums; the callers pass a full-width
+    // integer whose 0/1 means the same in both (EFindObjectFlags::ExactClass, EGetObjectsFlags::IncludeNestedObjects).
+    FN("StaticFindObject",
+       "StaticFindObject(UClass*, UObject*, char16_t const*, bool)|"
+       "StaticFindObject(UClass*, UObject*, TStringView<char16_t>, EFindObjectFlags)",
+       false),
+    FN("StaticFindObjectPath",
+       "StaticFindObject(UClass*, FTopLevelAssetPath, bool)|"
+       "StaticFindObject(UClass*, FTopLevelAssetPath, EFindObjectFlags)",
+       true),
     FN("GetObjectsOfClass",
        "GetObjectsOfClass(UClass const*, TArray<UObject*, TSizedDefaultAllocator<32> >&, bool, EObjectFlags, "
        "EInternalObjectFlags)",
        true),
     FN("GetObjectsWithOuter",
        "GetObjectsWithOuter(UObjectBase const*, TArray<UObject*, TSizedDefaultAllocator<32> >&, bool, EObjectFlags, "
-       "EInternalObjectFlags)",
+       "EInternalObjectFlags)|"
+       "GetObjectsWithOuter(UObjectBase const*, TArray<UObject*, TSizedDefaultAllocator<32> >&, EGetObjectsFlags, "
+       "EObjectFlags, EInternalObjectFlags)",
        false),
     FN("UObjectBaseUtility::GetPathName", "UObjectBaseUtility::GetPathName(UObject const*) const", false),
     FN("FName::ToString", "FName::ToString() const", false),
@@ -203,6 +213,11 @@ const Want kWanted[] = {
     FN("AVeinGameStateBase::NetMulticast_SendChat",
        "AVeinGameStateBase::NetMulticast_SendChat(AVeinPlayerState*, FString const&, EChatSegment, "
        "TSubclassOf<UChatCommand>, FVector_NetQuantize)", false),
+    // The per-player chat RPC. Pinned to the signature without EChatSegment: a build with another
+    // parameter list leaves it unresolved and the broadcast falls back to the multicast.
+    FN("AVeinPlayerController::Client_SendChatMessage",
+       "AVeinPlayerController::Client_SendChatMessage(AVeinPlayerState*, FString const&, "
+       "TSubclassOf<UChatCommand>, FVector_NetQuantize)", false),
     FN("AVeinPlayerController::Client_SendNotification",
        "AVeinPlayerController::Client_SendNotification(FText const&, ENotificationType, float)", false),
 
@@ -294,7 +309,9 @@ bool g_ready = false;
 bool g_cacheHit = false;
 uint64_t g_scanMs = 0;
 std::string g_symPath, g_debugPath;
-size_t g_processEventSlot = SIZE_MAX;
+std::atomic<size_t> g_processEventSlot{SIZE_MAX};
+// Set at boot, and later from a live vtable measurement on the init thread; read by diagnostics.
+Mutex g_processEventSlotLock;
 std::string g_processEventSlotHow = "unresolved";
 size_t g_resolved = 0, g_requiredWanted = 0, g_requiredResolved = 0;
 
@@ -521,8 +538,26 @@ std::string ResolveCore::BaseName(const std::string& key) {
     return c == std::string::npos ? key : key.substr(c + 2);
 }
 
+std::vector<std::string> ResolveCore::SignatureAlternatives(const char* sig) {
+    std::vector<std::string> out;
+    if (!sig || !*sig) return out;
+    std::string all(sig);
+    size_t start = 0;
+    while (true) {
+        size_t bar = all.find('|', start);
+        out.push_back(all.substr(start, bar == std::string::npos ? std::string::npos : bar - start));
+        if (bar == std::string::npos) break;
+        start = bar + 1;
+    }
+    return out;
+}
+
 bool ResolveCore::NameMatches(const std::string& line, const char* key, const char* sig) {
-    if (sig && *sig) return line == sig;
+    if (sig && *sig) {
+        for (const auto& alt : SignatureAlternatives(sig))
+            if (line == alt) return true;
+        return false;
+    }
     size_t par = line.find('(');
     std::string base = par == std::string::npos ? line : line.substr(0, par);
     // Strip a trailing " const" that a parameterless const method would not have, and any
@@ -696,7 +731,8 @@ size_t ScanSymFile(std::string& detail) {
     std::unordered_map<std::string, size_t> byExact, byBase;
     for (size_t i = 0; i < g_entries.size(); i++) {
         if (!Unresolved(g_entries[i])) continue;
-        if (kWanted[i].sig) byExact[kWanted[i].sig] = i;
+        if (kWanted[i].sig)
+            for (const auto& alt : ResolveCore::SignatureAlternatives(kWanted[i].sig)) byExact[alt] = i;
         else byBase[kWanted[i].key] = i;
     }
     if (byExact.empty() && byBase.empty()) { detail = "nothing left to resolve"; return 0; }
@@ -802,6 +838,29 @@ size_t ScanSignatures(std::string& detail) {
 }
 
 // ---- symcache ----------------------------------------------------------------------------------
+// FNV-1a over every wanted key and signature. A plugin that changes a signature (VEIN 0.026 needed
+// new ones for names the previous library cached as unresolved on the same build) must not reuse a
+// cache written by a library that wanted something else.
+std::string WantedFingerprint() {
+    uint64_t h = 1469598103934665603ULL;
+    auto mix = [&](const char* text) {
+        for (const char* c = text ? text : ""; *c; ++c) {
+            h ^= (uint8_t)*c;
+            h *= 1099511628211ULL;
+        }
+        h ^= 0xff;  // separator, so "ab"+"c" and "a"+"bc" differ
+        h *= 1099511628211ULL;
+    };
+    for (const auto& w : kWanted) {
+        mix(w.key);
+        mix(w.sig);
+        mix(w.pattern);
+    }
+    char b[24];
+    snprintf(b, sizeof b, "%016llx", (unsigned long long)h);
+    return b;
+}
+
 bool LoadCache() {
     std::string text;
     if (!ReadFile(CachePath(), text)) return false;
@@ -809,6 +868,11 @@ bool LoadCache() {
     if (!JsonParse(text, root)) return false;
     auto* bid = root.get("buildId");
     if (!bid || !bid->isStr() || Elf().buildId.empty() || bid->str != Elf().buildId) return false;
+    auto* wanted = root.get("wanted");
+    if (!wanted || !wanted->isStr() || wanted->str != WantedFingerprint()) {
+        PluginLog("resolve: symcache was written for another set of wanted names; rescanning");
+        return false;
+    }
     auto* names = root.get("names");
     if (!names || names->type != JsonValue::Object) return false;
     size_t hits = 0;
@@ -845,7 +909,8 @@ bool LoadCache() {
 }
 
 void SaveCache() {
-    std::string o = "{\"buildId\":" + JsonStr(Elf().buildId) + ",\"loadBase\":" + std::to_string(Elf().loadBase) +
+    std::string o = "{\"buildId\":" + JsonStr(Elf().buildId) + ",\"wanted\":" + JsonStr(WantedFingerprint()) +
+                    ",\"loadBase\":" + std::to_string(Elf().loadBase) +
                     ",\"pluginVersion\":\"" TAKARO_PLUGIN_VERSION "\"" +
                     ",\"writtenAt\":" + JsonStr(IsoNowUtc()) + ",\"names\":{";
     bool first = true;
@@ -873,7 +938,13 @@ bool PlausibleCode(uint64_t addr) {
     return b != 0x00 && b != 0xCC;
 }
 
+std::string ProcessEventSlotHow() {
+    Guard g(g_processEventSlotLock);
+    return g_processEventSlotHow;
+}
+
 void MeasureProcessEventSlot() {
+    Guard howGuard(g_processEventSlotLock);
     uint64_t vt = DynSymAddr("_ZTV7UObject");
     uint64_t pe = Resolve::Addr("UObject::ProcessEvent");
     if (!vt || !pe) {
@@ -1062,9 +1133,37 @@ size_t Resolve::ProcessEventSlot() { return g_processEventSlot; }
 
 void Resolve::SetProcessEventSlot(size_t slot, const char* how) {
     if (slot == SIZE_MAX) return;
+    std::string label = how ? how : "live vtable";
+    {
+        Guard g(g_processEventSlotLock);
+        g_processEventSlotHow = label;
+    }
     g_processEventSlot = slot;
-    g_processEventSlotHow = how ? how : "live vtable";
-    PluginLog("resolve: ProcessEvent vtable slot = %zu (%s)", slot, g_processEventSlotHow.c_str());
+    PluginLog("resolve: ProcessEvent vtable slot = %zu (%s)", slot, label.c_str());
+}
+
+// For a binary that exports no `_ZTV7UObject` (VEIN 0.026): read the vtable of a live UObject and
+// take the one slot that holds the resolved UObject::ProcessEvent. Call it before anything swaps
+// that object's vtable. The slot is measured, never assumed; zero or several hits leave it unset.
+bool Resolve::MeasureProcessEventSlotLive(const void* object, const char* label) {
+    if (g_processEventSlot != SIZE_MAX) return true;
+    uint64_t pe = Resolve::Addr("UObject::ProcessEvent");
+    if (!pe || !object || !MemReadable(object, sizeof(void*))) return false;
+    const void* vt = *(const void* const*)object;
+    if (!vt || !MemReadable(vt, 8 * 256)) return false;
+    auto* words = (const uint64_t*)vt;
+    size_t hits = 0, slot = SIZE_MAX;
+    for (size_t i = 0; i < 256; i++) {
+        if (words[i] == pe) { slot = i; hits++; }
+    }
+    if (hits != 1) {
+        PluginLog("resolve: ProcessEvent appears %zu times in the live %s vtable (exactly one required)", hits,
+                  label ? label : "object");
+        return false;
+    }
+    std::string how = std::string("live ") + (label ? label : "object") + " vtable";
+    SetProcessEventSlot(slot, how.c_str());
+    return true;
 }
 
 std::string Resolve::StatsJson() {
@@ -1081,8 +1180,8 @@ std::string Resolve::StatsJson() {
     return "{\"resolved\":" + std::to_string(g_resolved) + ",\"wanted\":" + std::to_string(g_entries.size()) +
            ",\"required\":" + std::to_string(g_requiredWanted) +
            ",\"requiredResolved\":" + std::to_string(g_requiredResolved) + ",\"processEventSlot\":" +
-           (g_processEventSlot == SIZE_MAX ? "null" : std::to_string(g_processEventSlot)) +
-           ",\"processEventSlotHow\":" + JsonStr(g_processEventSlotHow) + ",\"strategies\":" + strat + "}";
+           (g_processEventSlot == SIZE_MAX ? "null" : std::to_string(g_processEventSlot.load())) +
+           ",\"processEventSlotHow\":" + JsonStr(ProcessEventSlotHow()) + ",\"strategies\":" + strat + "}";
 }
 
 std::string Resolve::CacheJson() {
@@ -1116,7 +1215,7 @@ std::vector<std::pair<std::string, bool>> Resolve::SelfChecks() {
 
     ok = g_processEventSlot != SIZE_MAX;
     snprintf(b, sizeof b, "processEventSlot: %s (%s; exactly one match required)",
-             ok ? std::to_string(g_processEventSlot).c_str() : "unresolved", g_processEventSlotHow.c_str());
+             ok ? std::to_string(g_processEventSlot.load()).c_str() : "unresolved", ProcessEventSlotHow().c_str());
     add(b, ok);
 
     ok = g_requiredWanted > 0 && g_requiredResolved == g_requiredWanted;

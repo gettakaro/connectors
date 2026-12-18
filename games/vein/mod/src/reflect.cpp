@@ -1,5 +1,8 @@
 #include "reflect.h"
 
+#include <cctype>
+#include <map>
+
 #include "state.h"
 #include "resolve.h"
 
@@ -20,10 +23,13 @@ using FnFNameToString = void (*)(const FName*, FString*);
 using FnFindFunction = void* (*)(void* obj, FName name);
 using FnFindProperty = void* (*)(void* strct, FName name);
 using FnGetPathName = void (*)(FString* ret, void* obj, void* stopOuter);
-using FnStaticFindObjectPath = void* (*)(void* cls, FTopLevelAssetPath path, bool exactClass);
+// The last parameter is `bool ExactClass` before UE 5.8 and `EFindObjectFlags` from 5.8 on; a
+// full-width 0 means "not exact" in both.
+using FnStaticFindObjectPath = void* (*)(void* cls, FTopLevelAssetPath path, uint32_t exactClassOrFlags);
 using FnGetObjectsOfClass = void (*)(void* cls, TArray<void*>* out, bool derived, uint32_t exclFlags,
                                      uint32_t internalExcl);
-using FnGetObjectsWithOuter = void (*)(void* outer, TArray<void*>* out, bool nested, uint32_t exclFlags,
+// `bool bIncludeNestedObjects` before UE 5.8, `EGetObjectsFlags` (IncludeNestedObjects = 1) from 5.8 on.
+using FnGetObjectsWithOuter = void (*)(void* outer, TArray<void*>* out, uint32_t nestedOrFlags, uint32_t exclFlags,
                                        uint32_t internalExcl);
 using FnFree = void (*)(void*);
 using FnStaticClass = void* (*)();
@@ -199,24 +205,58 @@ void* Reflect::FindProperty(void* structPtr, const std::string& name) {
 int32_t Reflect::PropertyOffset(void* prop) { return (int32_t)ReadU32(prop, g_lay.propOffsetInternal, 0xFFFFFFFF); }
 
 std::string Reflect::PropertyTypeName(void* prop) {
+    // An unverified FName must never reach FName::ToString: a bogus index segfaults the server.
+    if (!g_lay.fieldClassNameKnown) return "";
     void* fc = ReadPtr(prop, g_lay.fieldClass);
-    if (!fc || !MemReadable(fc, 8)) return "";
+    if (!fc || !MemReadable((const char*)fc + g_lay.fieldClassName, 8)) return "";
     FName n;
-    memcpy(&n, fc, 8);
+    memcpy(&n, (const char*)fc + g_lay.fieldClassName, 8);
     return NameToString(n);
 }
 
 void* Reflect::StaticClass(const char* symName) {
     auto fn = (FnStaticClass)(uintptr_t)Resolve::Addr(symName);
-    if (!fn) return nullptr;
-    return fn();
+    if (fn) return fn();
+    return ClassByScriptPath(symName);
+}
+
+// UE 5.8 (VEIN 0.026) inlines most `X::StaticClass()` thunks, so the symbol table no longer names
+// them. The class object is still registered under its script path: "AVeinGameSession::StaticClass"
+// is /Script/Vein.VeinGameSession, "AActor::StaticClass" is /Script/Engine.Actor. Only a found class
+// is cached; a miss is retried, because classes are registered while the engine boots.
+void* Reflect::ClassByScriptPath(const char* symName) {
+    if (!symName) return nullptr;
+    std::string name(symName);
+    const std::string suffix = "::StaticClass";
+    if (name.size() <= suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0)
+        return nullptr;
+    name.resize(name.size() - suffix.size());
+    // Drop the C++ type prefix (A for actors, U for objects) to get the reflected class name.
+    if (name.size() > 1 && (name[0] == 'A' || name[0] == 'U') && isupper((unsigned char)name[1]))
+        name.erase(0, 1);
+    static Mutex lock;
+    static std::map<std::string, void*> cache;
+    {
+        Guard g(lock);
+        auto it = cache.find(name);
+        if (it != cache.end()) return it->second;
+    }
+    static const char* const kPackages[] = {"/Script/Vein", "/Script/Engine", "/Script/CoreUObject"};
+    for (const char* package : kPackages) {
+        void* cls = FindObjectByPath(package, name);
+        if (!cls) continue;
+        Guard g(lock);
+        cache[name] = cls;
+        return cls;
+    }
+    return nullptr;
 }
 
 void* Reflect::FindObjectByPath(const std::string& package, const std::string& name) {
     if (!g_findObjectPath) return nullptr;
     FTopLevelAssetPath p{MakeName(package), MakeName(name)};
     if (!p.PackageName.Comparison || !p.AssetName.Comparison) return nullptr;  // name not in the FName pool
-    return g_findObjectPath(nullptr, p, false);
+    return g_findObjectPath(nullptr, p, 0u);
 }
 
 bool Reflect::GetObjectsOfClass(void* cls, std::vector<void*>& out, bool includeDerived) {
@@ -234,7 +274,7 @@ bool Reflect::GetObjectsWithOuter(void* outer, std::vector<void*>& out, bool inc
     out.clear();
     if (!outer || !g_getObjectsWithOuter) return false;
     TArray<void*> arr;
-    g_getObjectsWithOuter(outer, &arr, includeNested, 0, 0);
+    g_getObjectsWithOuter(outer, &arr, includeNested ? 1u : 0u, 0, 0);
     if (arr.Data && arr.Num > 0 && MemReadable(arr.Data, (size_t)arr.Num * 8))
         out.assign(arr.Data, arr.Data + arr.Num);
     if (arr.Data && g_free) g_free(arr.Data);
@@ -312,6 +352,52 @@ bool DiscoverPropertyLayout(void* cls, std::string& detail) {
             return bestNext != 0;
         }
     }
+    return false;
+}
+
+// Finds FFieldClass::Name: the candidate offset at which every property of `cls` carries the raw
+// FName of a known property type. Values are compared as FNames only, never stringified.
+bool DiscoverFieldClassName(void* cls, std::string& detail) {
+    static const char* const kTypes[] = {
+        "BoolProperty", "ByteProperty", "Int8Property", "Int16Property", "IntProperty", "Int64Property",
+        "UInt16Property", "UInt32Property", "UInt64Property", "FloatProperty", "DoubleProperty",
+        "NameProperty", "StrProperty", "TextProperty", "EnumProperty", "ObjectProperty", "ClassProperty",
+        "WeakObjectProperty", "LazyObjectProperty", "SoftObjectProperty", "SoftClassProperty",
+        "InterfaceProperty", "StructProperty", "ArrayProperty", "MapProperty", "SetProperty",
+        "DelegateProperty", "MulticastDelegateProperty", "MulticastInlineDelegateProperty",
+        "MulticastSparseDelegateProperty", "FieldPathProperty", "OptionalProperty", "Utf8StrProperty",
+        "AnsiStrProperty", "VerseValueProperty"};
+    std::vector<FName> known;
+    for (const char* t : kTypes) {
+        FName n = Reflect::MakeName(t, false);
+        if (n.Comparison) known.push_back(n);
+    }
+    std::vector<void*> props;
+    WalkProps(cls, props, 256);
+    if (known.empty() || props.empty()) return false;
+    for (uint32_t off = 0x00; off <= 0x18; off += 8) {
+        size_t hits = 0;
+        for (void* p : props) {
+            void* fc = ReadPtr(p, g_lay.fieldClass);
+            if (!fc || !MemReadable((const char*)fc + off, 8)) break;
+            FName n;
+            memcpy(&n, (const char*)fc + off, 8);
+            bool match = false;
+            for (const FName& k : known)
+                if (k == n) { match = true; break; }
+            if (!match) break;
+            hits++;
+        }
+        if (hits != props.size()) continue;
+        g_lay.fieldClassName = off;
+        g_lay.fieldClassNameKnown = true;
+        char b[160];
+        snprintf(b, sizeof b, "FFieldClass::Name at +0x%x (%zu properties, first type '%s')", off, props.size(),
+                 Reflect::PropertyTypeName(props[0]).c_str());
+        detail = b;
+        return true;
+    }
+    detail = "no FFieldClass offset carried a known property type name for every property";
     return false;
 }
 
@@ -445,6 +531,11 @@ void Reflect::Validate() {
     ok = DiscoverPropertyLayout(propCls, detail);
     if (!ok) detail = "no (childProperties, fieldName) pair agreed with FindPropertyByName on " + ObjName(propCls);
     add("propertyLayout", ok, detail);
+    if (ok) {
+        std::string typeDetail;
+        bool typeOk = DiscoverFieldClassName(propCls, typeDetail);
+        add("propertyTypeName", typeOk, typeDetail);
+    }
 
     // 6. Property offsets look sane for that class (Offset_Internal < PropertiesSize).
     if (ok) {

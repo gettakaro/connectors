@@ -43,7 +43,8 @@
         }
       }
     },
-    "carbon-download": {"provider": "github-release", "baseUrl": "https://github.com"}
+    "carbon-download": {"provider": "github-release", "baseUrl": "https://github.com"},
+    "carbon-hooks": {"provider": "http", "baseUrl": "https://cdn.carbonmod.gg"}
   },
   "build": {"system": "script", "projectDir": "games/rust"},
   "componentRoles": {
@@ -52,6 +53,6 @@
       "artifactPattern": "takaro-rust-plugin-{target}-{version}.cs"
     }
   },
-  "legacyAssetAliases": {"TakaroConnector.cs": "carbon-27241826/plugin"},
+  "legacyAssetAliases": {"TakaroConnector.cs": "carbon-27466794/plugin"},
   "devServers": {"composeFile": "rust.yml"}
 }

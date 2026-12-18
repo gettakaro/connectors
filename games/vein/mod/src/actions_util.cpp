@@ -221,12 +221,15 @@ BroadcastPath ChooseBroadcastPath(const std::string& viaPref, const BroadcastCap
     if (pref == "chat") {
         if (chatUsable) return BroadcastPath::kChatWithSender;
         // fall through to the safe paths rather than crashing the server
+    } else if (pref == "clientchat") {
+        if (caps.clientChat) return BroadcastPath::kClientChat;
     } else if (pref == "servermessage" || pref == "gamestate") {
         if (caps.gameStateServerMsg) return BroadcastPath::kGameStateServerMsg;
     } else if (pref == "admin") {
         if (caps.adminServerMsg) return BroadcastPath::kAdminServerMsg;
     }
 
+    if (caps.clientChat) return BroadcastPath::kClientChat;
     if (caps.gameStateServerMsg) return BroadcastPath::kGameStateServerMsg;
     if (caps.adminServerMsg) return BroadcastPath::kAdminServerMsg;
     if (chatUsable) return BroadcastPath::kChatWithSender;
@@ -242,6 +245,8 @@ BroadcastPath ChooseBroadcastPath(const std::string& viaPref, const BroadcastCap
 
 const char* BroadcastPathSymbol(BroadcastPath p) {
     switch (p) {
+        case BroadcastPath::kClientChat:
+            return "AVeinPlayerController::Client_SendChatMessage";
         case BroadcastPath::kGameStateServerMsg:
             return "AVeinGameStateBase::NetMulticast_BroadcastServerMessage";
         case BroadcastPath::kAdminServerMsg:

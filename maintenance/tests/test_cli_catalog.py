@@ -308,8 +308,11 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "carbon-26921919": "no repinner for platform 'carbon'",
         "carbon-27148878": "no repinner for platform 'carbon'",
         "carbon-27241826": "no repinner for platform 'carbon'",
+        "carbon-27387971": "no repinner for platform 'carbon'",
+        "carbon-27466794": "no repinner for platform 'carbon'",
         "fabric-26.3": "the repinner has no fixture for this target",
         "fabric-26.4": "the repinner has no fixture for this target",
+        "fabric-26.4.1": "the repinner has no fixture for this target",
         "linux-1.0.32": "no repinner for platform 'linux'",
         "linux-25689360": "no repinner for platform 'linux'",
         "linux-25789279": "no repinner for platform 'linux'",
@@ -322,12 +325,16 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-27044536": "no repinner for platform 'linux'",
         "linux-27097813": "no repinner for platform 'linux'",
         "linux-27262760": "no repinner for platform 'linux'",
+        "linux-27415493": "no repinner for platform 'linux'",
         "linux-25465077": "no repinner for platform 'linux'",
         "linux-25501739": "no repinner for platform 'linux'",
         "linux-25630937": "no repinner for platform 'linux'",
         "linux-25639945": "no repinner for platform 'linux'",
         "linux-25708939": "no repinner for platform 'linux'",
         "linux-25969514": "no repinner for platform 'linux'",
+        "linux-27351025": "no repinner for platform 'linux'",
+        "linux-27432625": "no repinner for platform 'linux'",
+        "linux-27466189": "no repinner for platform 'linux'",
         "linux-25738716": "no repinner for platform 'linux'",
         "linux-25792439": "no repinner for platform 'linux'",
         "linux-26552396": "no repinner for platform 'linux'",
@@ -371,6 +378,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "proton-1313305": "no repinner for platform 'proton'",
         "proton-1317040": "no repinner for platform 'proton'",
         "proton-1321983": "no repinner for platform 'proton'",
+        "proton-1326332": "no repinner for platform 'proton'",
         "proton-1024233": "no repinner for platform 'proton'",
         "tshock-v6.2.1": "no repinner for platform 'tshock'",
         "windows-25639945": "no repinner for platform 'windows'",
@@ -387,6 +395,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "windows-26864403": "no repinner for platform 'windows'",
         "windows-27055135": "no repinner for platform 'windows'",
         "windows-25247047": "no repinner for platform 'windows'",
+        "windows-27199143": "no repinner for platform 'windows'",
         "windows-25995664": "no repinner for platform 'windows'",
         "windows-26334371": "no repinner for platform 'windows'",
         "windows-27300933": "no repinner for platform 'windows'",
@@ -396,6 +405,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "windows-25490402": "no repinner for platform 'windows'",
         "windows-26569354": "no repinner for platform 'windows'",
         "windows-26660180": "no repinner for platform 'windows'",
+        "windows-27413867": "no repinner for platform 'windows'",
         "windows-26334129": "no repinner for platform 'windows'",
         "windows-26515168": "no repinner for platform 'windows'",
         "windows-26564816": "no repinner for platform 'windows'",
@@ -411,9 +421,17 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "windows-26815074": "no repinner for platform 'windows'",
         "server-0.7.7": "no repinner for platform 'server'",
         "server-0.8.1": "no repinner for platform 'server'",
+        "server-0.8.3": "no repinner for platform 'server'",
         "linux-26220720": "no repinner for platform 'linux'",
         "linux-27117878": "no repinner for platform 'linux'",
         "linux-27258642": "no repinner for platform 'linux'",
+        "linux-26770943": "no repinner for platform 'linux'",
+        "windows-26770943": "no repinner for platform 'windows'",
+        "linux-25338297": "no repinner for platform 'linux'",
+        "windows-25338297": "no repinner for platform 'windows'",
+        "linux-27426644": "no repinner for platform 'linux'",
+        "windows-27426644": "no repinner for platform 'windows'",
+        "windows-27030080": "no repinner for platform 'windows'",
     }
     remaining = sorted(
         json.loads(path.read_text(encoding="utf-8"))["id"] for path in (wired.root / "catalog").glob("*/targets/*.json")
@@ -566,7 +584,7 @@ def test_an_alias_is_refused_when_its_platform_has_several_live_builds(run: Any,
 
 
 def test_an_alias_to_a_role_the_target_does_not_build_is_refused(run: Any, catalog_copy: Path) -> None:
-    _set_aliases(catalog_copy, "vein", {"takaro-vein-sidecar.zip": "linux-25969514/sidecar"})
+    _set_aliases(catalog_copy, "vein", {"takaro-vein-sidecar.zip": "linux-27466189/sidecar"})
 
     code, payload, _ = run("catalog", "validate", repo=catalog_copy)
 
@@ -575,7 +593,7 @@ def test_an_alias_to_a_role_the_target_does_not_build_is_refused(run: Any, catal
 
 
 def test_an_alias_to_the_only_live_build_is_allowed(run: Any, catalog_copy: Path) -> None:
-    _set_aliases(catalog_copy, "vein", {"takaro-vein-plugin.tar.gz": "linux-25969514/plugin"})
+    _set_aliases(catalog_copy, "vein", {"takaro-vein-plugin.tar.gz": "linux-27466189/plugin"})
 
     code, payload, _ = run("catalog", "validate", repo=catalog_copy)
 
