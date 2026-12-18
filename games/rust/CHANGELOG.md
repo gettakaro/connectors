@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/gettakaro/connectors/compare/rust-v0.7.1...rust-v0.8.0) (2026-12-18)
+
+
+### Features
+
+* **rust:** target Rust build 27502668 ([#1354](https://github.com/gettakaro/connectors/issues/1354)) ([48622ab](https://github.com/gettakaro/connectors/commit/48622abcf209a0ff4623a9312a5367cfae7b2d5c))
+* target Hytale 0.8.3 and Rust build 27466794 ([#1343](https://github.com/gettakaro/connectors/issues/1343)) ([2843ab1](https://github.com/gettakaro/connectors/commit/2843ab1d4b197c006a974e5439943df76dc61ee9))
+
 ## [0.7.1](https://github.com/gettakaro/connectors/compare/rust-v0.7.0...rust-v0.7.1) (2026-12-16)
 
 
