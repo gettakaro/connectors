@@ -1287,6 +1287,32 @@ def test_stop_wants_exit_code_zero_and_the_library_stopped(tmp_path: Path) -> No
     assert "shutdown failed" in problems and "exited -1" in problems and "never logged" in problems
 
 
+def test_stop_accepts_the_game_exit_crash_only_on_its_build_and_after_a_clean_close(tmp_path: Path) -> None:
+    closing = (
+        "[2026.12.19-12.53.23:542][135]LogExit: Exiting.",
+        "[2026.12.19-12.53.23:628][135]Log file closed, 12/19/26",
+    )
+
+    def stop(name: str, revision: str, code: int, lines: tuple[str, ...]) -> Any:
+        run = _hook_run(tmp_path / name, wanted=("stop",))
+        run.target.record["revision"] = revision
+        run.container = SimpleNamespace(wait_for_exit=lambda timeout: code)
+        log = run.data_dir / hooks.SERVER_LOG
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return asyncio.run(hooks._check_stop(run, StubTakaro({"shutdown": None})))
+
+    crashed = stop("crash", "27518758", 139, closing)
+    assert crashed.status == "pass" and crashed.detail["gameExitCrash"] is True, crashed.detail
+    assert stop("other-build", "27317456", 139, closing).status == "fail"
+    assert stop("other-code", "27518758", 134, closing).status == "fail"
+    assert stop("not-exiting", "27518758", 139, closing[1:]).status == "fail"
+    assert stop("not-closed", "27518758", 139, closing[:1]).status == "fail"
+    assert stop("reversed", "27518758", 139, closing[::-1]).status == "fail"
+    assert stop("more-after", "27518758", 139, (*closing, "LogInit: started again")).status == "fail"
+    assert stop("no-library-stop", "27518758", 0, closing).status == "fail"
+
+
 def test_request_until_returns_the_errors_it_saw(quick: None) -> None:
     stub = StubTakaro({"getPlayers": [_Seq(RuntimeError("a")), _Seq(RuntimeError("a")), _Seq(RuntimeError("b"))]})
     answer, errors = asyncio.run(hooks._request_until(stub, "getPlayers", {}, 0.0, lambda a: True))

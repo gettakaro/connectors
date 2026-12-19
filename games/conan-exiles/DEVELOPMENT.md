@@ -303,7 +303,7 @@ run alone and negotiates protocol 1. Nothing is published on a host port and nob
 | `game-icon` | `getGameIcon` returns the PNG whose revision and size `game.profile` declared |
 | `map` | a protocol 1 `capabilities` replacement carries the loaded map's dimension |
 | `reconnect` | after a 1001 close from Takaro the library re-identifies and answers `testReachability` |
-| `stop` | Takaro's `shutdown` ends the server with exit code 0 and `Takaro Conan native stopped` is logged |
+| `stop` | Takaro's `shutdown` ends the server with exit code 0 and `Takaro Conan native stopped` is logged. Build 27518758 segfaults inside `exit()` with or without the connector, so there exit code 139 passes when the server log ends with `LogExit: Exiting.` and `Log file closed` |
 
 A library that does not recognise the build still loads, connects and refuses every action, so
 `native-load`, `native-identify` and every action row fail on it: that is the failure this lane

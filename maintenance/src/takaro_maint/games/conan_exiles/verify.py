@@ -102,6 +102,14 @@ BRIDGE_LINE = re.compile(r"Takaro bridge started \((?P<state>[^)]+)\)")
 IDENTIFIED_LINE = re.compile(r"takaro: identified\b.*, protocol (?P<protocol>\d+);")
 CLOSED_LINE = re.compile(r"takaro: WebSocket closed \(epoch \d+\)")
 STOPPED_LINE = re.compile(r"Takaro Conan native stopped")
+SERVER_EXITING_LINE = re.compile(r"LogExit: Exiting\.")
+SERVER_LOG_CLOSED_LINE = re.compile(r"^(?:\[[^]]*\]\[[^]]*\])?Log file closed,")
+
+#: Server builds that segfault inside ``exit()`` after the engine has shut down and closed its
+#: log, with or without the connector (same faulting instruction in both core dumps). The
+#: process dies before the library's own teardown, so neither exit code 0 nor STOPPED_LINE can
+#: be had there; the engine's two closing lines are required instead.
+EXIT_CRASH_BUILDS = {"27518758": 139}
 
 LOAD_BUDGET = 120.0
 IDENTIFY_BUDGET = 180.0
@@ -655,6 +663,16 @@ async def after_shutdown(run: Any, fake: Any, ws_url: str, ledger_inputs: list[d
             run.extra_logs.append(destination)
 
 
+def _closed_cleanly(server_log: Path) -> bool:
+    """Whether the engine announced its exit and then closed the log as its very last line."""
+    if not server_log.is_file():
+        return False
+    lines = [line for line in server_log.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip()]
+    if not lines or not SERVER_LOG_CLOSED_LINE.search(lines[-1]):
+        return False
+    return any(SERVER_EXITING_LINE.search(line) for line in lines[-20:-1])
+
+
 async def _check_stop(run: Any, fake: Any) -> checks.CheckResult:
     with checks._Timer() as timer:
         problems: list[str] = []
@@ -665,10 +683,19 @@ async def _check_stop(run: Any, fake: Any) -> checks.CheckResult:
             problems.append(f"shutdown failed: {exc}")
         budget = REFUSED_STOP_BUDGET if problems else STOP_BUDGET
         code = await asyncio.to_thread(run.container.wait_for_exit, budget)
-        if code != 0:
+        server_log = Path(run.data_dir) / SERVER_LOG
+        crash_code = EXIT_CRASH_BUILDS.get(str(run.target.record["revision"]))
+        game_crash = crash_code is not None and code == crash_code
+        if game_crash:
+            if not _closed_cleanly(server_log):
+                problems.append(
+                    f"the server exited {code} and {SERVER_LOG.name} does not end with 'LogExit: Exiting.' "
+                    "and then 'Log file closed'"
+                )
+        elif code != 0:
             problems.append(f"the server container exited {code} within {budget:.0f} s, expected 0")
         stopped = checks.find_line(native_log(run), STOPPED_LINE)
-        if not stopped:
+        if not stopped and not game_crash:
             problems.append(f"{NATIVE_LOG.name} never logged 'Takaro Conan native stopped'")
     return checks.CheckResult(
         "stop",
@@ -677,6 +704,7 @@ async def _check_stop(run: Any, fake: Any) -> checks.CheckResult:
         {
             "answer": answer,
             "exitCode": code,
+            "gameExitCrash": game_crash,
             "countdownSeconds": SHUTDOWN_SECONDS,
             "budgetSeconds": budget,
             "problems": problems,
