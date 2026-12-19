@@ -146,6 +146,7 @@ public:
 
 private:
     static std::string RouteKey(const std::string& path) {
+        if (path == "/players/positions") return path;
         if (path.compare(0, 9, "/players/") == 0) {
             size_t e = path.find('/', 9);
             return "/players/:id" + (e == std::string::npos ? "" : path.substr(e));
@@ -200,6 +201,20 @@ private:
             const JsonValue* v = hasBody ? body.get(k) : nullptr;
             return v && v->type == JsonValue::String ? v->str : "";
         };
+        if (method == "GET" && path == "/players/positions") {
+            JsonValue rows = native::JArr();
+            for (auto& p : players.arr) {
+                const JsonValue* on = p.get("online");
+                if (on && on->type == JsonValue::Bool && !on->b) continue;
+                const JsonValue* l = locations.get(p.get("gameId")->str);
+                if (!l) l = p.get("position");
+                if (!l) continue;
+                JsonValue row = *l;
+                native::Put(row, "gameId", *p.get("gameId"));
+                rows.arr.push_back(row);
+            }
+            return Json(200, rows);
+        }
         if (method == "GET" && path.compare(0, 9, "/players/") == 0) {
             std::string rest = path.substr(9);
             size_t sl = rest.find('/');

@@ -662,6 +662,21 @@ Response Route(const Request& r) {
     }
     if (p0 == "players" && get) {
         if (parts.size() == 1) return {200, st.PlayersJson()};
+        if (parts.size() == 2 && parts[1] == "positions") {
+            auto listed = st.ListedPlayers();
+            std::vector<std::string> names;
+            for (auto& p : listed) names.push_back(p.second);
+            std::map<size_t, Vec3> at;
+            std::string err;
+            if (!WorldGetLocations(names, at, err)) return Err(503, err);
+            std::string o = "[";
+            for (auto& kv : at) {
+                char b[160];
+                snprintf(b, sizeof b, ",\"x\":%.3f,\"y\":%.3f,\"z\":%.3f}", kv.second.x, kv.second.y, kv.second.z);
+                o += (o.size() > 1 ? "," : "") + ("{\"gameId\":" + JsonStr(listed[kv.first].first)) + b;
+            }
+            return {200, o + "]"};
+        }
         std::string pj;
         if (!st.PlayerJson(parts[1], pj)) return Err(404, "player not online");
         if (parts.size() == 2) return {200, pj};

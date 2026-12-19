@@ -4,6 +4,10 @@
 #include "common.h"
 #include "gamedata.h"
 
+#include <map>
+#include <string>
+#include <vector>
+
 void WorldInitCapabilities();  // marks world capabilities "degraded: initializing" before resolution
 void WorldHooksInit();         // resolve + hook; degrades per capability, never throws
 void WorldHousekeep();         // periodic (250 ms) from the plugin thread
@@ -16,6 +20,9 @@ struct Vec3 {
 // All of these run the game-side work on the server thread and wait for it (never call from a game thread).
 // `playerName` is the Steam persona name as the server stores it in the player slot.
 bool WorldGetLocation(const std::string& playerName, Vec3& out, std::string& err);
+// Positions of several players in one game-thread task. `out` is keyed by index into `playerNames`; a player without a
+// spawned entity, or sharing a name with another, is left out.
+bool WorldGetLocations(const std::vector<std::string>& playerNames, std::map<size_t, Vec3>& out, std::string& err);
 bool WorldTeleport(const std::string& playerName, const Vec3& to, std::string& err);
 bool WorldInventoryJson(const std::string& playerName, std::string& json, std::string& err);
 // level: AdminInventoryCreateAction.level (1-255); 0 = the game's default level for the item.

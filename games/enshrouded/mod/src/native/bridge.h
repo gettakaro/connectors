@@ -73,6 +73,9 @@ public:
     static constexpr size_t kMaxNotices = 4096;
     static constexpr size_t kMaxNoticeBytes = 16u << 20;
     static constexpr size_t kMaxPendingActions = 128;
+    static constexpr int64_t kPositionIntervalMs = 3000;  // the intervalSeconds declared in capabilities.cpp
+    static constexpr int64_t kPositionReadTimeoutMs = 5000;
+    static constexpr int64_t kPositionAckTimeoutMs = 30000;
     static constexpr size_t kMaxRequestIdBytes = 128;
     static constexpr int64_t kLocationFallbackMs = 60000;
     static constexpr size_t kMaxPositions = 256;
@@ -104,6 +107,7 @@ private:
         bool expiry = false;  // internal timed-ban expiry
         bool deferred = false;  // internal: applies a deferred ban now that its player is online (no response)
         bool sample = false;  // internal position read (getPlayerLocation of an online player, no response)
+        bool positionBatch = false;  // fresh online-player snapshot, never persisted
         std::string expiryGameId;
         std::string intentId;
         std::shared_ptr<const ActionView> view;
@@ -142,6 +146,7 @@ private:
     std::shared_ptr<const ActionView> View();
     void RememberPosition(const std::string& gameId, const JsonValue& position, int64_t now);
     void SamplePositions(int64_t now);
+    void SchedulePositionBatch(int64_t now);
     std::string Redact(std::string text) const;
     void ApplyPendingSettings();
 
@@ -181,6 +186,11 @@ private:
     std::set<std::string> sampleInFlight_;
     bool positionsDirty_ = false;
     int64_t lastPositionsSave_ = 0, nextSample_ = 0;
+    int64_t nextPositionBatch_ = 0, lastPositionBatchSent_ = -5000;
+    bool positionBatchInFlight_ = false;
+    bool positionBatchAwaitingAck_ = false;
+    uint64_t positionBatchSeq_ = 0, positionBatchReadTimeouts_ = 0;
+    std::string positionBatchStream_;
     std::map<std::string, int> missingStrikes_;
     bool reconcilePending_ = true;
     std::set<std::string> expiryInFlight_, deferredInFlight_;

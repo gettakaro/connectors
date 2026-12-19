@@ -52,6 +52,8 @@ std::string CapabilityManifestJson(const std::string& gameVersion) {
                .Raw("parameters", ObjBuilder().S("held", "client").Done())
                .Done() +
            ",";
+    out += ObjBuilder().S("name", "events.player-positions")
+               .Raw("parameters", ObjBuilder().Raw("intervalSeconds", "3").Done()).Done() + ",";
     out += ObjBuilder()
                .S("name", "map")
                .Raw("parameters", ObjBuilder().Raw("dimensions", "[" + MapDimensionJson() + "]").Done())

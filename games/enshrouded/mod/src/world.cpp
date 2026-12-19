@@ -1148,6 +1148,39 @@ bool WorldGetLocation(const std::string& name, Vec3& out, std::string& err) {
     return sscanf(res.c_str(), "%lf %lf %lf", &out.x, &out.y, &out.z) == 3 || (err = "bad transform", false);
 }
 
+bool WorldGetLocations(const std::vector<std::string>& names, std::map<size_t, Vec3>& out, std::string& err) {
+    out.clear();
+    if (names.empty()) return true;
+    if (!g_worldOk) {
+        err = "player location unavailable (world hooks unresolved)";
+        return false;
+    }
+    // shared: the task may still run after a timeout here
+    auto found = std::make_shared<std::map<size_t, Vec3>>();
+    std::string res;
+    if (!RunOnWorld(
+            [names, found](uint64_t server) -> std::string {
+                for (size_t i = 0; i < names.size(); i++) {
+                    uint32_t eid;
+                    std::string e;
+                    if (!PlayerEntity(server, names[i], eid, e)) continue;
+                    CompRef r = Read(World(server), kCurrentTransform, eid);
+                    if (!r.ptr || r.size < 24) continue;
+                    const int64_t* p = (const int64_t*)r.ptr;
+                    Vec3 v;
+                    v.x = FromFixed(p[0]);
+                    v.y = FromFixed(p[1]);
+                    v.z = FromFixed(p[2]);
+                    (*found)[i] = v;
+                }
+                return "";
+            },
+            res, err))
+        return false;
+    out = *found;
+    return true;
+}
+
 bool WorldTeleport(const std::string& name, const Vec3& to, std::string& err) {
     if (!g_teleportOk) {
         err = "teleport unavailable (addComponent/updatePlayers unresolved)";
