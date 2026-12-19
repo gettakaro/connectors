@@ -100,6 +100,8 @@ local function world(opts)
     { "Wood", nil, 0 }, { "PalSphere", nil, 0 }, { "Head001", nil, 0 }, { "Head001_2", "Head001", 1 },
     { "Head001_3", "Head001", 2 }, { "BlueprintTest", nil, 0 }, { "PalSphere_Debug", nil, 0 }, { "Corn", nil, 0 },
     { "Gasoline", nil, 0 }, { "GunPowder", nil, 0 }, { "GunPowder2", nil, 0 },
+    { "FlameThrower", nil, 0 }, { "FlameThrower_2", "FlameThrower", 1 }, { "BossReward", nil, 0 },
+    { "IconOnly", nil, 0 },
   }) do
     items[#items + 1] = obj({ ID = fname(it[1]), ItemBaseName = fname(it[2] or "None"), Rarity = it[3] })
   end
@@ -107,6 +109,9 @@ local function world(opts)
     ITEM_NAME_Wood = "Wood", ITEM_DESC_Wood = "Material for structures.\nCan be broken down at a <mapObjectName id=|Crusher|/>.",
     ITEM_NAME_PalSphere = "Pal Sphere", ITEM_NAME_Head001 = "Monarch's Crown", ITEM_NAME_PalSphere_Debug = "Pal Sphere",
     ITEM_NAME_Corn = "en Text", ITEM_NAME_Gasoline = "-", ITEM_NAME_GunPowder = "Gunpowder", ITEM_NAME_GunPowder2 = "Gunpowder",
+    -- Names ignore case in Unreal: the missing text of FlameThrower_2 comes back in another spelling.
+    ITEM_NAME_FlameThrower = "Flamethrower", ITEM_NAME_FlameThrower_2 = "ITEM_NAME_Flamethrower_2",
+    ITEM_NAME_BossReward = "<characterName id=|PinkCat|/>'s Plume", ITEM_NAME_IconOnly = "<img src=Rare/>",
     PAL_NAME_SheepBall = "Lamball", PAL_NAME_Horus = "Faleris", PAL_NAME_PinkCat = "Cattiva",
     MAPOBJECT_NAME_Crusher = "Crusher Machine", ITEM_DESC_PalSphere = "Made from <itemName id=|Wood|/> at a <thing id=|Some_Thing|/>",
   }
@@ -492,6 +497,9 @@ t.test("item catalogue: human names, descriptions without tags, test items out, 
   t.eq(by.Gasoline, nil, "a '-' placeholder is not a name")
   t.eq(by.GunPowder.name, "Gunpowder", "the shortest code keeps the plain name")
   t.eq(by.GunPowder2.name, "Gunpowder [GunPowder2]")
+  t.eq(by.FlameThrower_2.name, "Flamethrower (Uncommon)", "a text key in another spelling is not a name")
+  t.eq(by.IconOnly, nil, "nothing left after the markup is not a name")
+  t.eq(by.BossReward.name, "Cattiva's Plume", "tags in a name are named like those in a description")
   for _, it in ipairs(r.value) do
     t.ok(it.name ~= it.code or it.code == "Wood", "human name for " .. it.code)
     t.eq(it.name:find("%[") ~= nil and it.code ~= "GunPowder2", false, "no code suffix on " .. it.code)
