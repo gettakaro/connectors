@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import io.takaro.minecraft.core.icons.ItemIconCatalog;
 import io.takaro.minecraft.core.map.WorldMap;
 import io.takaro.minecraft.core.model.*;
+import io.takaro.minecraft.core.pairing.Pairing;
 import io.takaro.minecraft.core.target.RuntimeIdentity;
 import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
@@ -71,6 +72,16 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     private volatile boolean attemptInFlight;
     private volatile boolean watchdogStarted;
 
+    // Null on the registration token path, which stays exactly as it was.
+    private final Pairing pairing;
+    // True while Takaro waits for a person to open the link; the socket is open but not identified.
+    private volatile boolean waiting;
+    private static final long NO_DECISION = -2;
+    // What a refusal on this connection decided, so the close that follows it does not decide again.
+    private volatile long refusalDelayMillis = NO_DECISION;
+    private volatile boolean openedThisAttempt;
+    private volatile String lastErrorReason = "connection failed";
+
     /** The v1 action capabilities this connector implements; testReachability needs none. */
     static final String[] ACTION_CAPABILITIES = {
             "players.list", "players.get", "players.location", "players.inventory", "players.teleport",
@@ -125,6 +136,25 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     TakaroWebSocketClient(URI serverUri, GameAdapter adapter, TakaroConfig config, String configPath,
                           EventOutbox outbox, WorldMap worldMap, ItemIconCatalog itemIcons,
                           ReconnectPolicy reconnectPolicy, LongSupplier positionClock, Executor positionSender) {
+        this(serverUri, adapter, config, configPath, outbox, worldMap, itemIcons, reconnectPolicy,
+                positionClock, positionSender, null);
+    }
+
+    /** A client on the pairing path when {@code pairing} is not null. */
+    TakaroWebSocketClient(URI serverUri, GameAdapter adapter, TakaroConfig config, String configPath,
+                          EventOutbox outbox, WorldMap worldMap, ItemIconCatalog itemIcons, Pairing pairing) {
+        this(serverUri, adapter, config, configPath, outbox, worldMap, itemIcons, new ReconnectPolicy(),
+                System::nanoTime, Executors.newSingleThreadExecutor(r -> {
+                    Thread t = new Thread(r, "takaro-positions");
+                    t.setDaemon(true);
+                    return t;
+                }), pairing);
+    }
+
+    TakaroWebSocketClient(URI serverUri, GameAdapter adapter, TakaroConfig config, String configPath,
+                          EventOutbox outbox, WorldMap worldMap, ItemIconCatalog itemIcons,
+                          ReconnectPolicy reconnectPolicy, LongSupplier positionClock, Executor positionSender,
+                          Pairing pairing) {
         super(serverUri, new org.java_websocket.drafts.Draft_6455(), null,
                 (int) ReconnectPolicy.HANDSHAKE_TIMEOUT_MILLIS);
         this.positionClock = positionClock;
@@ -136,6 +166,7 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         this.worldMap = worldMap;
         this.itemIcons = itemIcons;
         this.reconnectPolicy = reconnectPolicy;
+        this.pairing = pairing;
     }
 
     private synchronized void startWatchdog() {
@@ -164,7 +195,7 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
                 }
                 return;
             }
-            if (!identified) {
+            if (!identified && !waiting) {
                 if (now - attemptStartedMillis > handshakeTimeoutMillis) {
                     why = "Takaro did not accept identify within " + handshakeTimeoutMillis / 1000 + " s";
                 }
@@ -257,6 +288,9 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         }
         protocol = 0;
         identified = false;
+        waiting = false;
+        refusalDelayMillis = NO_DECISION;
+        openedThisAttempt = true;
         positionStreamId = UUID.randomUUID().toString().replace("-", "");
         positionSeq = 0;
         waitingPositionSeq = 0;
@@ -355,8 +389,13 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         identifiedAtMillis = 0;
         attemptInFlight = false;
         identified = false;
+        waiting = false;
         protocol = 0;
         waitingPositionSeq = 0;
+        if (pairing != null) {
+            onPairingClose(code, reason, remote);
+            return;
+        }
         adapter.logInfo("WebSocket closed (code=" + code + ", reason=" + reason + ", remote=" + remote + ")");
 
         if (!closed && (code == 1008 || code == 4001 || code == 4003) && !isTransientRefusal(reason)) {
@@ -384,8 +423,56 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         };
     }
 
+    /** The pairing path ignores the token path's "stop and show the token banner" rule: Takaro's answer decides. */
+    private void onPairingClose(int code, String reason, boolean remote) {
+        String closedLine = "WebSocket closed (code=" + code + ", reason=" + reason + ", remote=" + remote + ")";
+        quietUnlessPaired(closedLine);
+        boolean opened = openedThisAttempt;
+        openedThisAttempt = false;
+        if (closed || !shouldReconnect) return;
+
+        long delay = refusalDelayMillis;
+        refusalDelayMillis = NO_DECISION;
+        if (delay == NO_DECISION) {
+            if (code == 1008 && reason != null && !reason.isBlank()) {
+                delay = pairing.onRefusal(reason.trim(), null, null);
+            } else {
+                if (!opened) pairing.onUnreachable(targetUrl(), lastErrorReason);
+                delay = pairing.nextBackoffMillis();
+            }
+        }
+        if (delay == Pairing.NO_RECONNECT || !pairing.mayConnect() || !config.isReconnectEnabled()) return;
+        quietUnlessPaired("Reconnecting in " + delay + " ms");
+        try {
+            scheduler.schedule(this::attemptReconnect, delay, TimeUnit.MILLISECONDS);
+        } catch (RejectedExecutionException e) {
+            // shut down while the socket was closing
+        }
+    }
+
+    /** A server that is not paired yet retries for as long as nobody opens the link; that stays out of the console. */
+    private void quietUnlessPaired(String line) {
+        if (pairing.isPaired()) {
+            adapter.logInfo(line);
+        } else if (config.isDebugEnabled()) {
+            adapter.logDebug(line);
+        }
+    }
+
+    private String targetUrl() {
+        URI uri = getURI();
+        return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() > 0 ? ":" + uri.getPort() : "");
+    }
+
     @Override
     public void onError(Exception ex) {
+        if (pairing != null) {
+            lastErrorReason = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+            if (!pairing.isPaired()) {
+                if (config.isDebugEnabled()) adapter.logDebug("WebSocket error: " + lastErrorReason);
+                return;
+            }
+        }
         adapter.logWarning("WebSocket error: " + ex.getMessage());
     }
 
@@ -690,6 +777,10 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     private volatile boolean identified;
 
     private void sendIdentify() {
+        if (pairing != null) {
+            sendPairingIdentify();
+            return;
+        }
         JsonObject payload = new JsonObject();
         String identity = config.getIdentityToken();
         String registration = config.getRegistrationToken();
@@ -705,7 +796,36 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         versions.add(1);
         payload.add("protocolVersions", versions);
         payload.add("capabilities", capabilities());
+        addPartnerId(payload);
+        sendIdentifyMessage(payload);
+    }
 
+    /** No registration token, no name: the secret identifies the server and Takaro names it. */
+    private void sendPairingIdentify() {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("serverSecret", pairing.store().secret());
+        payload.addProperty("uptimeSeconds", pairing.uptimeSeconds());
+        addPartnerId(payload);
+        payload.addProperty("game", GameProfile.GAME);
+        JsonObject connector = GameProfile.connectorJson();
+        if (connector != null) {
+            payload.add("connector", connector);
+        }
+        JsonArray versions = new JsonArray();
+        versions.add(1);
+        payload.add("protocolVersions", versions);
+        payload.add("capabilities", capabilities());
+        sendIdentifyMessage(payload);
+    }
+
+    private void addPartnerId(JsonObject payload) {
+        String partnerId = config.getPartnerId();
+        if (partnerId != null && !partnerId.isEmpty()) {
+            payload.addProperty("referralPartnerId", partnerId);
+        }
+    }
+
+    private void sendIdentifyMessage(JsonObject payload) {
         JsonObject msg = new JsonObject();
         msg.addProperty("type", "identify");
         msg.add("payload", payload);
@@ -715,9 +835,72 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         send(msg.toString());
     }
 
+    /**
+     * Takaro's answers to a pairing identify. Returns true when the answer is dealt with (waiting for
+     * a person, or a refusal), false for "paired", which continues as an ordinary successful identify.
+     */
+    private boolean handlePairingAnswer(JsonObject json, JsonObject payload) {
+        JsonElement error = hasValue(payload, "error") ? payload.get("error")
+                : hasValue(json, "error") ? json.get("error") : null;
+        if (error != null) {
+            handlePairingRefusal(error);
+            return true;
+        }
+        JsonObject required = optObject(payload, "pairingRequired");
+        if (required != null) {
+            synchronized (outbox) {
+                waiting = true;
+                identified = false;
+                identifiedAtMillis = 0;
+                protocol = 0;
+            }
+            if (pairing.onPairingRequired(optString(required, "code", ""), optString(required, "url", ""))
+                    == Pairing.Required.SWITCHED_TO_TOKEN) {
+                shouldReconnect = false; // the connector replaces this client with a token one
+            }
+            return true;
+        }
+        if (hasValue(payload, "gameServerId")) {
+            waiting = false;
+            pairing.onPaired(optString(payload, "identityToken", ""), optString(payload, "domainName", ""));
+            return false;
+        }
+        adapter.logWarning("Takaro sent an answer to identify that this connector does not understand");
+        return true;
+    }
+
+    private void handlePairingRefusal(JsonElement error) {
+        String code = "";
+        String message = null;
+        Long retryAfter = null;
+        if (error.isJsonObject()) {
+            JsonObject obj = error.getAsJsonObject();
+            code = optString(obj, "code", "");
+            message = optString(obj, "message", null);
+            JsonObject details = optObject(obj, "details");
+            if (details != null && hasValue(details, "retryAfterSeconds")
+                    && details.get("retryAfterSeconds").getAsJsonPrimitive().isNumber()) {
+                retryAfter = details.get("retryAfterSeconds").getAsLong();
+            }
+            if (code.isEmpty() && message != null && message.startsWith("Pairing requires")) {
+                code = "pairing_requires_protocol_version";
+            }
+        } else {
+            message = error.getAsString();
+        }
+        waiting = false;
+        refusalDelayMillis = pairing.onRefusal(code.isEmpty() ? "unknown" : code, message, retryAfter);
+        // Takaro closes after a refusal, but a version 0 refusal leaves the socket open.
+        close();
+    }
+
     private void handleIdentifyResponse(JsonObject json) {
         JsonObject payloadOrNull = optObject(json, "payload");
         JsonObject payload = payloadOrNull != null ? payloadOrNull : new JsonObject();
+
+        if (pairing != null && handlePairingAnswer(json, payload)) {
+            return;
+        }
 
         // v0 puts the error in the payload; v1 sends a null payload and a top-level error.
         JsonElement errorElement = hasValue(payload, "error") ? payload.get("error")
