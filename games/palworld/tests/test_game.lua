@@ -720,6 +720,26 @@ t.test("shutdown saves first, then REST shutdown with a short warning, and repor
   t.eq(ev.list[#ev.list][2].gameId, STEAM)
 end)
 
+t.test("shutdown: a reading inside the shutdown wait is not a new join; a server that stays up is read again", function()
+  local w = online_world()
+  local g = adapter(w)
+  local ev = events_sink()
+  g:start_events(ev)
+  run(g, w, 3)
+  g:shutdown({}, function() end)
+  run(g, w, 2)
+  local sent = #ev.list
+  t.eq(ev.list[sent][1], "player_disconnected")
+  g:poll_players()
+  run(g, w, 2)
+  t.eq(#ev.list, sent, "the player is still in the REST list, but has been reported as gone")
+  t.deep(g:online_list(), {})
+  w.clock = w.clock + game.SHUTDOWN_IGNORE_MS
+  g:poll_players()
+  run(g, w, 2)
+  t.eq(ev.list[#ev.list][1], "player_connected", "the shutdown did not happen: the player is online again")
+end)
+
 t.test("game version from REST /v1/api/info", function()
   local w = online_world({ rest = { ["GET /v1/api/info"] = { 200, { version = "v1.0.5.102999" } } } })
   local g = adapter(w)

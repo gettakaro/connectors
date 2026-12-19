@@ -74,6 +74,8 @@ M.CATALOG_BUDGET_US = 3000     -- game-thread time per 100 ms tick for building 
 M.BAN_CHECK_EVERY_MS = 10000
 M.MAX_GIVE = 9999
 M.SHUTDOWN_WAIT_S = 5
+-- Online readings are ignored this long after an accepted shutdown; a server that is still up then is read again.
+M.SHUTDOWN_IGNORE_MS = 60000
 M.BANS_FILE = "takaro-bans.json"
 M.BANLIST_FILE = "Pal/Saved/SaveGames/banlist.txt"
 
@@ -299,6 +301,8 @@ end
 -- the name is the character name), one player-disconnected per leave. REST is the only owner of both events.
 function Game:apply_players(list)
   local now = self:now_ms()
+  -- The leaves are already sent; the players still standing in the shutdown wait must not count as new joins.
+  if self.stoppingUntil and now < self.stoppingUntil then return end
   self.restReadAt = now
   local seen = {}
   for _, raw in ipairs(list) do
@@ -1027,6 +1031,7 @@ function Game:shutdown(_params, done)
     self.rest:post("/v1/api/shutdown", { waittime = M.SHUTDOWN_WAIT_S, message = "Server shutting down" }, function(ok, why)
       if not ok then return done({ ok = false, reason = "game_error: " .. tostring(why) }) end
       -- The connector stops with the server, so the leaves are sent now, inside the shutdown wait.
+      self.stoppingUntil = self:now_ms() + M.SHUTDOWN_IGNORE_MS
       for id, rec in pairs(self.online) do
         if rec.announced and self.events then self.events:player_disconnected(rec.player) end
         self.online[id] = nil
