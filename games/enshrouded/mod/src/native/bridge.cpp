@@ -55,8 +55,10 @@ ActionOutcome ReadPositionBatch(GameApi& game) {
         if (!id || seen.count(*id) || positions.arr.size() >= 1000) continue;
         try {
             JsonValue entry = JObj();
+            JsonValue position = MapPosition(&player);
+            Put(position, "dimension", JStr(kMapDimensionId));  // as getPlayerLocation answers on protocol v1
             Put(entry, "gameId", JStr(*id));
-            Put(entry, "position", MapPosition(&player));
+            Put(entry, "position", std::move(position));
             positions.arr.push_back(std::move(entry));
             seen.insert(*id);
         } catch (const std::exception&) {

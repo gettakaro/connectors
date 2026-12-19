@@ -1526,6 +1526,7 @@ void ProtocolV1PositionBatch() {
         if (positions && positions->arr.size() == 2) {
             CHECK_EQ(Str(positions->arr[0].get("gameId")).value_or(""), std::string(LIMON));
             CHECK_EQ(Num(AsRecord(positions->arr[0].get("position")).get("x")).value_or(0), 10.5);
+            CHECK_EQ(Str(AsRecord(positions->arr[0].get("position")).get("dimension")).value_or(""), std::string("embervale"));
             CHECK_EQ(Str(positions->arr[1].get("gameId")).value_or(""), std::string(GUEST));
         }
         CHECK(ValidStreamId(PayloadStream(events[0])));
