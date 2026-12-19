@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/gettakaro/connectors/compare/palworld-v0.2.1...palworld-v0.2.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **palworld:** no false join while the server shuts down ([#1374](https://github.com/gettakaro/connectors/issues/1374)) ([5209027](https://github.com/gettakaro/connectors/commit/5209027e81e0c5431b6ecc098f4681c34aed3e67))
+
 ## [0.2.1](https://github.com/gettakaro/connectors/compare/palworld-v0.2.0...palworld-v0.2.1) (2026-12-19)
 
 
