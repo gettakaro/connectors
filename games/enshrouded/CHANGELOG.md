@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/gettakaro/connectors/compare/enshrouded-v0.14.0...enshrouded-v0.15.0) (2026-12-19)
+
+
+### Features
+
+* **enshrouded:** push live player positions ([#941](https://github.com/gettakaro/connectors/issues/941)) ([773972b](https://github.com/gettakaro/connectors/commit/773972bc75591c1202827bde330e240a56354acb))
+
 ## [0.14.0](https://github.com/gettakaro/connectors/compare/enshrouded-v0.13.0...enshrouded-v0.14.0) (2026-12-17)
 
 
