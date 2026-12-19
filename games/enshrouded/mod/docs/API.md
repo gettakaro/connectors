@@ -26,6 +26,15 @@ the game side of the plugin and the Takaro side:
   - `503`: the game thread is unavailable
 - POST bodies are validated before the 501 check, so a malformed request returns 400 even for unimplemented actions.
 
+## Native player position batches
+
+On Generic protocol v1, `events.player-positions` declares `intervalSeconds: 3`. The native connector
+reads `GET /players/positions` (one game-thread task for everybody), then sends
+`{positions:[{gameId,position:{x,y,z,dimension}}]}` on a connection-scoped stream. Only one snapshot
+awaits `eventAck`. The next snapshot starts three seconds after that acknowledgement, preventing a
+transport backlog from compressing arrival intervals. An acknowledgement timeout reconnects; snapshots
+are never persisted or replayed on a new connection.
+
 ## Identity
 `gameId` is the player's **SteamID64 as a decimal string**, the same value as `steamId`. `name` is the Steam persona name as the server prints it. It is not the in-game character name, which the server never logs.
 
@@ -85,6 +94,10 @@ Returns the same object, or `404 {"error":"player not online"}`.
 Returns `{x,y,z}` in metres (**y is up**), or 404 if the player is not online, 503 if the player has no spawned
 entity yet. Read from the player entity's `CurrentTransform` (WorldPosition = 3 x int64 32.32 fixed point).
 `{gameId}` may also be the exact player name.
+
+### GET /players/positions
+Returns `[{gameId,x,y,z}]` for the listed players, read in one game-thread task. A player without a spawned entity yet is
+left out. 503 if the game thread did not answer within 3 s.
 
 ### GET /players/{gameId}/inventory
 Returns `[{code,name,amount,inventory,slot,quality?,rarity?}]`:

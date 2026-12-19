@@ -474,20 +474,32 @@ std::string PluginState::PlayerJsonLocked(const PlayerRecord& p, bool online) co
            ",\"connectedAt\":" + JsonStr(p.connectedAt) + ",\"online\":" + (online ? "true" : "false") + "}";
 }
 
+// Listed once logged in, its permission block finalized and its player-connected sent, so getPlayers never shows a
+// name before the event does.
+bool PluginState::ListedLocked(size_t i) const {
+    auto& p = players_[i];
+    return p.online && !p.connectPending && !(collectingPerms_ && loginIdx_ == (int)i);
+}
+
 std::string PluginState::PlayersJson() const {
     Guard g(lock_);
     std::string o = "[";
     bool first = true;
     for (size_t i = 0; i < players_.size(); i++) {
-        auto& p = players_[i];
-        // listed once logged in, its permission block finalized and its player-connected sent, so getPlayers
-        // never shows a name before the event does
-        if (!p.online || p.connectPending || (collectingPerms_ && loginIdx_ == (int)i)) continue;
+        if (!ListedLocked(i)) continue;
         if (!first) o += ",";
         first = false;
-        o += PlayerJsonLocked(p);
+        o += PlayerJsonLocked(players_[i]);
     }
     return o + "]";
+}
+
+std::vector<std::pair<std::string, std::string>> PluginState::ListedPlayers() const {
+    Guard g(lock_);
+    std::vector<std::pair<std::string, std::string>> out;
+    for (size_t i = 0; i < players_.size(); i++)
+        if (ListedLocked(i)) out.emplace_back(players_[i].steamId, players_[i].name);
+    return out;
 }
 
 bool PluginState::PlayerJson(const std::string& gameId, std::string& out) const {

@@ -62,6 +62,8 @@ public:
     void Housekeep();
 
     std::string PlayersJson() const;
+    // (SteamID64, Steam persona name) of the players PlayersJson lists.
+    std::vector<std::pair<std::string, std::string>> ListedPlayers() const;
     bool PlayerJson(const std::string& gameId, std::string& out) const;
     bool IsOnline(const std::string& gameId) const;
     // machine index (as printed in "Machine 'M'") of an online player; false if unknown
@@ -99,6 +101,7 @@ private:
     void BindMachineLocked(size_t idx, const std::string& machine);
     PlayerRecord* OnlyOnlineNamedLocked(const std::string& persona);
     std::string PlayerJsonLocked(const PlayerRecord& p, bool online = true) const;
+    bool ListedLocked(size_t i) const;
     void LoadGroupsLocked();
 
     mutable SrwLock lock_;
