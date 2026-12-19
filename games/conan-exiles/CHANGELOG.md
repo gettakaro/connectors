@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.12.0](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.11.1...conan-exiles-v3.12.0) (2026-12-19)
+
+
+### Features
+
+* **conan-exiles:** support Steam build 27518758 ([#1366](https://github.com/gettakaro/connectors/issues/1366)) ([63204ac](https://github.com/gettakaro/connectors/commit/63204aced403ab8095c3bfe5985392fcc31eb8f8))
+
 ## [3.11.1](https://github.com/gettakaro/connectors/compare/conan-exiles-v3.11.0...conan-exiles-v3.11.1) (2026-12-14)
 
 
