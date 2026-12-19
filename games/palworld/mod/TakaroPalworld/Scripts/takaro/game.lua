@@ -489,7 +489,8 @@ function Game:localized(category, id)
   if not U or not gs then return nil end
   local key = (M.TEXT_PREFIX[category] or "") .. id
   local ok, text = pcall(function() return U:GetLocalizedText(gs, category, self.env.FName(key)):ToString() end)
-  if not ok or type(text) ~= "string" or text == key or not M.real_text(text) then return nil end
+  -- A missing text comes back as its key. FNames ignore case, so the key can return in another spelling.
+  if not ok or type(text) ~= "string" or text:lower() == key:lower() or not M.real_text(text) then return nil end
   return text
 end
 
@@ -522,6 +523,8 @@ function Game:catalog_entry(o)
     local cat = M.TAG_CATEGORY[tag]
     return cat and self:localized(cat, ref) or nil
   end
+  name = M.plain_text(name, resolve)
+  if not M.real_text(name) then return false end
   return { code = id, name = name, description = desc and M.plain_text(desc, resolve) or nil,
     rarity = okR and tonumber(rarity) or 0 }
 end
