@@ -17,6 +17,7 @@
 #include "common.h"
 #include "conan/adapter.h"
 #include "conan/coverage.h"
+#include "conan/events_payload.h"
 #include "pins/pins.h"
 #include "takaro/bridge.h"
 #include "takaro/config.h"
@@ -33,8 +34,25 @@
 #include <thread>
 
 namespace {
-conan::Adapter* g_adapter = nullptr;  // for the atexit handler of the `exit` command
+conan::Adapter* g_adapter = nullptr;  // for ExitMarker; set by the `exit` command
+
+// Through Sanitize, as the server log tail sends its lines.
+void EmitLog(conan::Adapter& adapter, const std::string& line) {
+    takaro::GameEvent ev;
+    ev.type = "log";
+    ev.data = conan::events::Sanitize("log", conan::events::LogPayload(line));
+    adapter.Emit(std::move(ev));
 }
+
+// Registered before every C++ static is constructed, so it runs after all of them are destroyed
+// (atexit is LIFO): the marker event and the events of the next 0.5 s are sent without them.
+void ExitMarker() {
+    if (!g_adapter) return;
+    EmitLog(*g_adapter, "teardown started");
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+}
+__attribute__((constructor(101))) void RegisterExitMarker() { std::atexit(ExitMarker); }
+}  // namespace
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--registry") {
@@ -113,16 +131,6 @@ int main(int argc, char** argv) {
     bo.healthFile = cfg.stateDir + "/health.json";
     takaro::Bridge bridge(bo);
     bridge.Start();
-    // Registered first, so it runs after every static destructor registered later (atexit is LIFO):
-    // the marker event and the events of the next 0.5 s are sent with those statics already gone.
-    g_adapter = &adapter;
-    std::atexit([] {
-        takaro::GameEvent ev;
-        ev.type = "log";
-        takaro::ParseJson("{\"msg\":\"teardown started\"}", ev.data);
-        g_adapter->Emit(std::move(ev));
-        std::this_thread::sleep_for(std::chrono::milliseconds(500));
-    });
     say("READY");
 
     std::string line;
@@ -130,12 +138,10 @@ int main(int argc, char** argv) {
         FlushNativeLogs();
         if (line == "quit") break;
         if (line == "exit") {
+            g_adapter = &adapter;  // main's locals outlive exit(), not a return from main
             std::thread([&adapter] {
                 for (int i = 0;; i++) {
-                    takaro::GameEvent ev;
-                    ev.type = "log";
-                    takaro::ParseJson("{\"msg\":\"exiting " + std::to_string(i) + "\"}", ev.data);
-                    adapter.Emit(std::move(ev));
+                    EmitLog(adapter, "exiting " + std::to_string(i));
                     std::this_thread::sleep_for(std::chrono::milliseconds(20));
                 }
             }).detach();
