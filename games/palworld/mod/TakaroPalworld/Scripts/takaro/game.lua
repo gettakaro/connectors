@@ -472,12 +472,12 @@ end
 
 -- ---------------------------------------------------------------- catalogue
 
--- The game ships placeholder texts for unused rows ("en Text", "-"); those are not names.
+-- The game ships placeholder texts for unused rows ("en Text", "en_text", "-"); those are not names.
 function M.real_text(text)
   if type(text) ~= "string" then return false end
   local t = util.trim(text)
   if t == "" or not t:find("%a") then return false end
-  if t:lower():find("^en text") then return false end
+  if t:lower():find("^en[ _]text") then return false end
   return true
 end
 
