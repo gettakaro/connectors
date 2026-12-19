@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/gettakaro/connectors/compare/palworld-v0.2.0...palworld-v0.2.1) (2026-12-19)
+
+
+### Bug Fixes
+
+* **palworld:** leave out Pals whose name is the "en_text" placeholder ([#1347](https://github.com/gettakaro/connectors/issues/1347)) ([3a29bb8](https://github.com/gettakaro/connectors/commit/3a29bb899bd4f1a489d9759d91f21684278bff3f))
+* **palworld:** show in-game item names instead of text keys and markup ([#1369](https://github.com/gettakaro/connectors/issues/1369)) ([d1b1f75](https://github.com/gettakaro/connectors/commit/d1b1f7513716e40d939a19edc3cf3594fb5dce49))
+
 ## [0.2.0](https://github.com/gettakaro/connectors/compare/palworld-v0.1.1...palworld-v0.2.0) (2026-12-18)
 
 
