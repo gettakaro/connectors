@@ -34,12 +34,13 @@ const char* const kPlayerKeys[] = {"gameId", "name", "steamId", "epicOnlineServi
                                    "platformId", "ip", "ping", "character"};
 const char* const kPositionKeys[] = {"x", "y", "z"};
 
+// Plain arrays, not std::vector: log lines are still sanitized while exit() runs the static destructors.
 struct EventKeys {
     const char* type;
-    std::vector<const char*> keys;
+    const char* keys[6];  // nullptr after the last
 };
 // Takaro BaseEvent (timestamp, msg) plus each event's own fields.
-const EventKeys kEvents[] = {
+constexpr EventKeys kEvents[] = {
     {"player-connected", {"player", "msg", "timestamp"}},
     {"player-disconnected", {"player", "msg", "timestamp"}},
     {"chat-message", {"player", "channel", "recipient", "position", "msg", "timestamp"}},
@@ -156,8 +157,7 @@ JsonValue Sanitize(const std::string& type, const JsonValue& data) {
         if (type != e.type) continue;
         JsonValue out = JObj();
         for (auto& kv : data.obj) {
-            if (std::find_if(e.keys.begin(), e.keys.end(), [&](const char* k) { return kv.first == k; }) ==
-                e.keys.end())
+            if (std::none_of(std::begin(e.keys), std::end(e.keys), [&](const char* k) { return k && kv.first == k; }))
                 continue;
             if (kv.first == "player" || kv.first == "attacker" || kv.first == "recipient") {
                 JsonValue p = Filter(kv.second, kPlayerKeys);

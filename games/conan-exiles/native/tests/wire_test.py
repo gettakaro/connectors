@@ -81,7 +81,9 @@ class Harness:
     def quit(self):
         self.send('quit')
         self.expect('BYE', timeout=15)
-        self.proc.wait(timeout=10)
+        code = self.proc.wait(timeout=10)
+        if code != 0:
+            raise AssertionError(f'the harness exited {code} after quit')
 
     def kill(self):
         self.proc.send_signal(signal.SIGKILL)
