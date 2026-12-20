@@ -3520,6 +3520,12 @@ Actions::Result Actions::UnbanIfRevision(const JsonValue& body, uint64_t expecte
     return UnbanWithRevision(body, true, expectedRevision);
 }
 
+void Actions::NoteEngineExit() {
+    Guard g(g_snapLock);
+    g_snapRows.clear();
+    g_snapAtMs = NowMs();
+}
+
 Actions::Result Actions::Shutdown() {
     if (g_shutdownRequested.exchange(true)) return {200, "{\"success\":true,\"detail\":\"already shutting down\"}"};
     pthread_t t;

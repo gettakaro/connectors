@@ -35,6 +35,8 @@ std::atomic<uint64_t> g_jobsRun{0};
 std::atomic<uint64_t> g_jobsTimedOut{0};
 std::atomic<uint64_t> g_maxDrainMs{0};
 std::atomic<bool> g_installed{false};
+std::atomic<bool> g_exiting{false};
+std::function<void()> g_exitHandler;  // set before the hook exists, then only read
 // Written by Init and RetryInstall (init thread), read by StatsJson (diagnostics threads).
 Mutex g_howLock;
 std::string g_how = "not installed";
@@ -201,6 +203,42 @@ size_t SwapLiveEngine(const char* symName, void* detour, size_t& slotOut, std::s
     return 1;
 }
 
+using FnPreExit = void (*)(void* self);
+FnPreExit g_origPreExit = nullptr;
+
+void OnEngineExit() {
+    if (g_exiting.exchange(true)) return;
+    {
+        Guard g(g_q);
+        pthread_cond_broadcast(&g_cv);
+    }
+    PluginLog("gamethread: the engine is exiting");
+    if (!g_exitHandler) return;
+    try { g_exitHandler(); } catch (...) { PluginLog("gamethread: exit handler threw"); }
+}
+
+void PreExitDetour(void* self) {
+    OnEngineExit();
+    if (g_origPreExit) g_origPreExit(self);
+}
+
+// Called once the Tick hook is in place, by the same route that found it.
+void InstallPreExit() {
+    const char* symName = "UGameEngine::PreExit";
+    uint64_t addr = Resolve::Addr(symName);
+    if (!addr) {
+        PluginLog("gamethread: %s unresolved; players online at a server stop are reported offline on the next start",
+                  symName);
+        return;
+    }
+    g_origPreExit = (FnPreExit)(uintptr_t)addr;
+    size_t slot = SIZE_MAX;
+    std::string tables;
+    size_t n = SwapEverywhere(symName, (void*)&PreExitDetour, slot, tables);
+    if (!n) n = SwapLiveEngine(symName, (void*)&PreExitDetour, slot, tables);
+    PluginLog("gamethread: %s hooked in %zu vtable(s) at slot %zd (%s)", symName, n, (ssize_t)slot, tables.c_str());
+}
+
 bool InstallOne(size_t idx, bool liveOnly) {
     const char* symName = g_tick[idx].symbol;
     uint64_t addr = Resolve::Addr(symName);
@@ -270,6 +308,7 @@ void GameThread::Init() {
                   "until then");
         return;
     }
+    InstallPreExit();
     g_installed = true;
     ReportInstalled();
 }
@@ -281,6 +320,7 @@ bool GameThread::RetryInstall() {
     bool any = false;
     for (size_t i = 0; i < kTickCount && !any; i++) any = InstallOne(i, true);
     if (!any) return false;
+    InstallPreExit();
     g_installed = true;
     ReportInstalled();
     return true;
@@ -288,19 +328,23 @@ bool GameThread::RetryInstall() {
 
 bool GameThread::Alive() {
     uint64_t last = g_lastTickMs.load();
-    return last && NowMs() - last < 5000;
+    return last && !g_exiting && NowMs() - last < 5000;
 }
+
+void GameThread::SetExitHandler(std::function<void()> fn) { g_exitHandler = std::move(fn); }
+bool GameThread::Exiting() { return g_exiting; }
 
 uint64_t GameThread::TickCount() { return g_ticks.load(); }
 
 #ifdef TAKARO_GAMETHREAD_TEST
 void GameThread::TestEnable() { g_installed = true; }
 void GameThread::TestPumpOnce() { OnTick(); }
+void GameThread::TestEngineExit() { OnEngineExit(); }
 size_t GameThread::TestQueued() { Guard g(g_q); return g_jobs.size(); }
 #endif
 
 bool GameThread::Run(std::function<void()> fn, uint32_t timeoutMs) {
-    if (!g_installed) return false;
+    if (!g_installed || g_exiting) return false;
     Perf::RecordEntry();
     auto job = std::make_shared<Job>();
     job->fn = std::move(fn);
@@ -313,7 +357,7 @@ bool GameThread::Run(std::function<void()> fn, uint32_t timeoutMs) {
     Guard g(g_q);
     while (!job->done) {
         uint64_t now = NowMs();
-        if (now >= deadline) {
+        if (now >= deadline || (g_exiting && !job->started)) {
             if (!job->started) job->cancelled = true;
             g_jobsTimedOut++;
             return false;

@@ -341,6 +341,8 @@ def console_status(cert, key):
     secret = 'sekret-registration-value'
     run = Run(cert, key, env_overrides={'TAKARO_REGISTRATION_TOKEN': secret},
               reject_first=f'Invalid registration token {secret}')
+    # The accepting identifyResponse is only on its way here; closing now could stop the bridge first.
+    eventually(lambda: 'connected to Takaro as' in run.stderr_so_far(), detail=run.stderr_so_far)
     run.close()
     lines = [l for l in run.stderr.splitlines() if l.startswith('[Takaro] ')]
     assert secret not in run.stderr, run.stderr
@@ -353,6 +355,7 @@ def console_status(cert, key):
     assert not any('not set' in l for l in lines), lines
     # No token: a banner, and no connection attempt at all.
     run = Run(cert, key, env_overrides={'TAKARO_REGISTRATION_TOKEN': ''}, identify_now=False)
+    eventually(lambda: 'no restart needed' in run.stderr_so_far(), detail=run.stderr_so_far)
     time.sleep(1.5)
     assert run.peer.connections.empty(), 'connected without a registration token'
     run.close()

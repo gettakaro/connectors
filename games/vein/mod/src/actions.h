@@ -47,6 +47,8 @@ Result UnbanIfRevision(const JsonValue& body, uint64_t expectedRevision);
 size_t PendingBanJobs();
 Result Command(const JsonValue& body);
 Result Shutdown();
+// The engine is exiting: nobody is online any more, so reads stop answering from the last snapshot.
+void NoteEngineExit();
 
 // Kicks an online player that the plugin's ban list refuses. Must be called on the game thread
 // (lane L2's join resolver already is); a no-op when the player is not online.

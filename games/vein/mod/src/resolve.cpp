@@ -83,6 +83,7 @@ const Want kWanted[] = {
     FN("UGameEngine::Tick", "UGameEngine::Tick(float, bool)", false),
     FN("UEngine::Tick", "UEngine::Tick(float, bool)", false),
     FN("UVeinGameEngine::Tick", "UVeinGameEngine::Tick(float, bool)", false),
+    FN("UGameEngine::PreExit", "UGameEngine::PreExit()", false),
     DATA("GEngine"),
     FN("UGameplayStatics::GetGameMode", nullptr, false),
     FN("UGameplayStatics::GetGameState", nullptr, false),

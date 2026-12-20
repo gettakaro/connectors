@@ -12,6 +12,10 @@ using ActionHandler = std::function<std::string(const std::string&, const std::s
 void SetActionHandler(ActionHandler handler);
 bool Start();
 void Stop();
+// The server is stopping: reports every player still online as disconnected and waits until Takaro
+// confirmed it, at most `timeoutMs`. Without a Takaro connection it returns once the events are
+// stored, and the next start delivers them. Call from any thread but the bridge's own.
+bool DisconnectPlayersForExit(unsigned timeoutMs);
 std::string HealthJson();
 #ifdef TAKARO_BRIDGE_TEST
 void TestPauseCompletions(bool pause);
