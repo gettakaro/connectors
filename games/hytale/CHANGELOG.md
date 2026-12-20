@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/gettakaro/connectors/compare/hytale-v1.2.0...hytale-v1.2.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **hytale:** keep players in the right world on the map and when teleporting ([#1391](https://github.com/gettakaro/connectors/issues/1391)) ([7297199](https://github.com/gettakaro/connectors/commit/7297199b26cf42e18e1bbec4ebc07d484d4bdf19))
+
 ## [1.2.0](https://github.com/gettakaro/connectors/compare/hytale-v1.1.0...hytale-v1.2.0) (2026-12-18)
 
 
