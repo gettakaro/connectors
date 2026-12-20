@@ -4,16 +4,16 @@
   "game": "counter-strike2",
   "platform": "linux",
   "revision": "27215354",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
+    "status": "retired",
     "since": "2026-12-10",
     "evidence": [
       "Steam app info on 2026-12-10 recorded public build 27215354 (built 2026-12-07) and the listed depot manifests",
       "CounterStrikeSharp v1.0.381 and Metamod:Source 2.0.0.1494 were the current upstream releases on 2026-12-10",
       "SteamCMD validation on 2026-12-10 completed with StateFlags 4 and installed buildid 27215354"
     ],
-    "notes": "Candidate until build 27215354 gameplay, map and integration checks pass."
+    "notes": "CS2 Linux dedicated server public build 27215354. Retired 2026-12-20: public build 27459479 replaced it, and CS2 clients only join a server on the current build."
   },
   "inputs": {
     "server": {
