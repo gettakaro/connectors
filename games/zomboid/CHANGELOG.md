@@ -4,6 +4,13 @@ All notable changes to the Takaro Project Zomboid connector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/) and the
 project adheres to [Semantic Versioning](https://semver.org/).
 
+## [1.10.1](https://github.com/gettakaro/connectors/compare/zomboid-v1.10.0...zomboid-v1.10.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **zomboid:** name mod items as in the game and hide wound overlays ([#1393](https://github.com/gettakaro/connectors/issues/1393)) ([976aea3](https://github.com/gettakaro/connectors/commit/976aea38866db6e887ef6da532508d75f836ad5e))
+
 ## [1.10.0](https://github.com/gettakaro/connectors/compare/zomboid-v1.9.0...zomboid-v1.10.0) (2026-12-14)
 
 
