@@ -69,6 +69,9 @@ bool JsonParse(const std::string& text, JsonValue& out);
 // else (not numeric, fractional, out of range, wrong JSON type).
 bool ParseItemLevel(const std::string& text, uint8_t& level);
 bool ParseItemLevel(const JsonValue* v, uint8_t& level);
+// Why a give was refused for lack of space. fits: how many would have fitted; given: how many the player did get.
+std::string GiveNoRoomText(const std::string& player, const std::string& item, uint32_t amount, uint32_t fits, uint32_t given);
+
 // Item rarity for give (console `give ... [level] [rarity]`): common, uncommon, rare, epic or legendary, any case, as
 // AdminInventoryCreateAction.rarity 0-4. Returns false on anything else.
 bool ParseItemRarity(const std::string& text, int& rarity);

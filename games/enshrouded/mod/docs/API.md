@@ -160,8 +160,15 @@ Returns `[{code,name,amount,inventory,slot,quality?,rarity?}]`:
   `inventory_actions` job, and makes `isAdminEntity` return true **only** for that player and **only** for the call from
   that job (return-address check), until the game's `ServerConsumedPlayerInput` shows the action consumed. The game's
   own admin create path then creates the item (stacking, unique item entities, replication). The game ignores the
-  action's `count`: each action creates 1, or a full stack with `createFullStack`. `amount` is therefore split into
-  full-stack actions plus single-item actions (max 64 actions per request; ~15 ms each). Non-admin players get items
+  action's `count` and would create 1, or a full stack with `createFullStack`. The plugin therefore also hooks the
+  game's add-item step (gamedata `inventoryAdd`), only for the call the admin create makes during a Takaro give, and
+  passes the whole `amount` (1 to 100000): one action tops up existing stacks and fills empty slots in one tick. A give
+  is **all or nothing**: when the game reports that part did not fit, the plugin turns that into the game's own error and
+  the game rolls the whole transaction back; the answer is `409` with `<player> has no inventory space for <n> x <item>
+  (<m> would fit); nothing was given`. Success also needs the player's total of the item to have gone up in that same
+  tick. On a build whose gamedata has no `inventoryAdd`, `amount` is split into full-stack plus single-item actions (max
+  64 per request, ~15 ms each), and the give stops with `409` at the first one that adds less than it should, saying how
+  many were given. Non-admin players get items
   without being granted anything else. `quality` (Takaro's giveItem quality, also sent by shop orders and modules)
   sets the action's `level` and `rarity`, the same as the console's `give ... [level] [rarity]`: an integer 1-255 is
   the level, a rarity word (`common`, `uncommon`, `rare`, `epic`, `legendary`, any case) the rarity, and both may be

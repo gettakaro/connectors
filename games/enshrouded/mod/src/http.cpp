@@ -404,8 +404,11 @@ Response DoGive(const std::string& id, const std::string& code, double amount, u
     if (!ItemTablesUsable()) return Err(503, "giveItem unavailable: " + ItemTablesReason());
     const ItemDef* item = FindItemByCode(code);
     if (!item) return Err(400, "unknown item code '" + code + "' (see GET /items)");
-    if (!(amount >= 1) || amount > 100000) return Err(400, "amount must be >= 1");
-    if (!WorldGiveItem(name, *item, (uint32_t)amount, err, detail, level, rarity)) return Err(503, err + (detail.empty() ? "" : " (" + detail + ")"));
+    if (!(amount >= 1) || amount > 100000 || amount != (double)(uint32_t)amount)
+        return Err(400, "amount must be a whole number from 1 to 100000");
+    GiveResult given = WorldGiveItem(name, *item, (uint32_t)amount, err, detail, level, rarity);
+    if (given == GiveResult::NoRoom) return Err(409, err);
+    if (given != GiveResult::Ok) return Err(503, err + (detail.empty() ? "" : " (" + detail + ")"));
     return {200, "{\"success\":true,\"code\":" + JsonStr(item->code) + ",\"detail\":" + JsonStr(detail) + "}"};
 }
 

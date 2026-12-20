@@ -274,3 +274,10 @@ bool ParseItemLevel(const JsonValue* v, uint8_t& level) {
     level = (uint8_t)v->num;
     return true;
 }
+
+std::string GiveNoRoomText(const std::string& player, const std::string& item, uint32_t amount, uint32_t fits, uint32_t given) {
+    std::string text = player + " has no inventory space for " + std::to_string(amount) + " x " + item;
+    if (given) return text + ": " + std::to_string(given) + " given, " + std::to_string(amount - given) + " not delivered";
+    if (fits) return text + " (" + std::to_string(fits) + " would fit); nothing was given";
+    return text + "; nothing was given";
+}

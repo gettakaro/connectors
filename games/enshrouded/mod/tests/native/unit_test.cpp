@@ -166,6 +166,16 @@ void ItemQualityTests() {
     }
 }
 
+// the sentence a refused give shows the admin or shop buyer
+void GiveNoRoomTests() {
+    t::Group("give-no-room");
+    CHECK_EQ(GiveNoRoomText("Limon", "Torch", 1, 0, 0), std::string("Limon has no inventory space for 1 x Torch; nothing was given"));
+    CHECK_EQ(GiveNoRoomText("Limon", "Wood Logs", 25000, 750, 0),
+             std::string("Limon has no inventory space for 25000 x Wood Logs (750 would fit); nothing was given"));
+    CHECK_EQ(GiveNoRoomText("Limon", "Torch", 5, 2, 2),
+             std::string("Limon has no inventory space for 5 x Torch: 2 given, 3 not delivered"));
+}
+
 void IsoTests() {
     t::Group("iso-dates");
     int64_t ms = 0;
@@ -691,6 +701,7 @@ void RunUnitTests() {
     ItemLevelTests();
     ItemRarityTests();
     ItemQualityTests();
+    GiveNoRoomTests();
     IsoTests();
     HeartbeatTests();
     ReconnectPolicyTests();
