@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/gettakaro/connectors/compare/palworld-v0.2.2...palworld-v0.2.3) (2026-12-20)
+
+
+### Bug Fixes
+
+* **palworld:** keep item and Pal codes the same after a restart ([#1387](https://github.com/gettakaro/connectors/issues/1387)) ([102ff1f](https://github.com/gettakaro/connectors/commit/102ff1fe6281d8c88ff0724bfc7a4f26bf90bd6d))
+
 ## [0.2.2](https://github.com/gettakaro/connectors/compare/palworld-v0.2.1...palworld-v0.2.2) (2026-12-19)
 
 
