@@ -249,15 +249,18 @@ async function main(): Promise<void> {
 
   const pluginEvents: EventPoller | undefined = plugin.enabled()
     ? new EventPoller({
-        getEvents: (since) => plugin.getEvents(since),
+        getEvents: async (since) => {
+          const response = await plugin.getEvents(since);
+          await pluginJoin?.prepareForEvents(Array.isArray(response.events) ? response.events : []);
+          return response;
+        },
         // The plugin's payloads carry Postgres row ids, so the mapper is given the join and the entity
         // catalogue. An event whose subject cannot be joined is dropped by the mapper rather than
         // forwarded with a character name standing in for a `gameId`.
         mapEvent: (event) =>
           mapPluginEvent(event, {
             resolvePlayer: (source) => {
-              const ref = typeof source.ref === 'string' ? source.ref : null;
-              const joined = ref ? pluginJoin?.flsIdForCached(ref) ?? null : null;
+              const joined = pluginJoin?.playerForEventCached(source) ?? null;
               if (!joined) return null;
               // The FULL IGamePlayer, not just gameId+name: Takaro matches a player on `steamId`/`platformId` too, and
               // a plugin kill that arrived with only the two fields was the odd one out among our events. The known
