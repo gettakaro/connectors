@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/gettakaro/connectors/compare/rust-v0.8.0...rust-v0.8.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **rust:** pin Carbon 2.0.273 ([#1390](https://github.com/gettakaro/connectors/issues/1390)) ([0f8b47d](https://github.com/gettakaro/connectors/commit/0f8b47d570e840cd273e9a170b557105254e6032))
+
 ## [0.8.0](https://github.com/gettakaro/connectors/compare/rust-v0.7.1...rust-v0.8.0) (2026-12-18)
 
 
