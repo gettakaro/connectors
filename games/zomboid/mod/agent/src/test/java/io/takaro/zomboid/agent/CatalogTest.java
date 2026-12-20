@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class CatalogTest {
 
     @Test
-    void buildItemsMapsFieldsAndFallsBackToCodeForName() {
+    void buildItemsMapsFieldsAndFallsBackToAReadableName() {
         List<Catalog.ItemRow> rows = List.of(
                 new Catalog.ItemRow("Base.Axe", "Axe", "Weapon"),
                 new Catalog.ItemRow("Base.Nails", "", "Material"));
@@ -24,8 +24,42 @@ class CatalogTest {
         assertEquals("Base.Axe", items.get(0).code());
         assertEquals("Axe", items.get(0).name());
         assertEquals("Weapon", items.get(0).description());
-        // blank display name falls back to the code
-        assertEquals("Base.Nails", items.get(1).name());
+        assertEquals("Nails", items.get(1).name());
+    }
+
+    @Test
+    void itemNamePrefersTheTranslationThenTheScriptName() {
+        java.util.Map<String, String> mods = java.util.Map.of(
+                "Mod.CraftMag1", "Survivor's Craft Digest", "Base.Axe", "Renamed Axe");
+        // The game reports the code as the name of an item without one.
+        assertEquals("Survivor's Craft Digest", Catalog.itemName("Mod.CraftMag1", "Mod.CraftMag1", mods));
+        assertEquals("Renamed Axe", Catalog.itemName("Base.Axe", "Axe", mods));
+        assertEquals("Hammer", Catalog.itemName("Base.Hammer", "Hammer", mods));
+    }
+
+    @Test
+    void hiddenBodyOverlaysAreNotItems() {
+        List<InventoryItem> inventory = Catalog.groupInventory(List.of(
+                new Catalog.InvRow("Base.Wound_Neck_Laceration_Male", "Base.Wound_Neck_Laceration_Male", 10, 10, true),
+                new Catalog.InvRow("Base.Bandage_Neck", "Base.Bandage_Neck", 10, 10, true),
+                new Catalog.InvRow("Base.Bandage", "Bandage", 0, 0)));
+        assertEquals(List.of("Base.Bandage"), inventory.stream().map(InventoryItem::code).toList());
+
+        List<GameItem> items = Catalog.buildItems(List.of(
+                new Catalog.ItemRow("Base.Wound_Neck_Laceration_Male", "Base.Wound_Neck_Laceration_Male", "Wound", null, true),
+                new Catalog.ItemRow("Base.Bandage", "Bandage", "FirstAid")), icon -> null);
+        assertEquals(List.of("Base.Bandage"), items.stream().map(GameItem::code).toList());
+    }
+
+    @Test
+    void itemWithoutAnyNameGetsAReadableOne() {
+        assertEquals("Survivor Craft Mag 1", Catalog.nameFromCode("Mod.SurvivorCraftMag1"));
+        assertEquals("Fruit Salad Clay", Catalog.nameFromCode("Base.FruitSaladClay"));
+        assertEquals("AK 47 Magazine", Catalog.nameFromCode("Mod.AK_47_Magazine"));
+        assertEquals("USB Stick", Catalog.nameFromCode("Mod.USBStick"));
+        assertEquals("Mod._", Catalog.nameFromCode("Mod._"));
+        assertEquals("Survivor Craft Mag 1", Catalog.groupInventory(List.of(
+                new Catalog.InvRow("Mod.SurvivorCraftMag1", "Mod.SurvivorCraftMag1", 0, 0))).get(0).name());
     }
 
     @Test

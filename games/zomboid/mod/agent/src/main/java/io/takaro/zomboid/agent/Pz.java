@@ -58,8 +58,9 @@ import zombie.scripting.objects.VehicleScript;
  * {@code compileOnly} against {@code projectzomboid.jar}); the only reflection
  * is {@link ServerWorldDatabase}'s package-private {@code conn} field, read to
  * list banned usernames for {@code listBans} completeness, {@code Core}'s private
- * {@code buildVersion} for {@link #gameVersion}, and {@code ChatServer}'s private
- * {@code generalChat} for {@link #sendGeneralChat}.
+ * {@code buildVersion} for {@link #gameVersion}, {@code ChatServer}'s private
+ * {@code generalChat} for {@link #sendGeneralChat}, and {@code Translator}'s private
+ * file loaders for {@link #loadItemNames}.
  *
  * <p>All methods that touch {@link GameServer} state MUST be called on the game
  * main thread. The call sequences for {@link #teleport} and {@link #giveItem}
@@ -586,6 +587,45 @@ public final class Pz {
 
     // --- M2: item catalogue ---
 
+    private static volatile java.util.Map<String, String> itemNames = java.util.Map.of();
+
+    /**
+     * Reads the item names a client shows: {@code Translate/<lang>/ItemName.json} of the game
+     * and then of the enabled mods, per language. A dedicated server loads its translations
+     * before its mods, so {@code Translator} never holds the mods' names. Uses the game's own
+     * loader, into a map of our own. Reads files: call it once, at start.
+     */
+    public static void loadItemNames() {
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        try {
+            java.lang.reflect.Method fromFile = Translator.class.getDeclaredMethod("tryFillMapFromFile",
+                    String.class, String.class, java.util.Map.class, zombie.core.Language.class,
+                    java.util.function.Function.class);
+            java.lang.reflect.Method fromMods = Translator.class.getDeclaredMethod("tryFillMapFromMods",
+                    String.class, java.util.Map.class, zombie.core.Language.class);
+            fromFile.setAccessible(true);
+            fromMods.setAccessible(true);
+            String gameDir = ZomboidFileSystem.instance.base.canonicalFile.getPath();
+            Translator.forLanguageStack(language -> {
+                try {
+                    fromFile.invoke(null, gameDir, "ItemName", names, language,
+                            java.util.function.Function.<String>identity());
+                    fromMods.invoke(null, "ItemName", names, language);
+                } catch (ReflectiveOperationException e) {
+                    AgentLog.error("some item names are unavailable", e);
+                }
+            });
+        } catch (Throwable t) {
+            AgentLog.error("item names from mods are unavailable", t);
+        }
+        itemNames = names;
+        AgentLog.log("Item names: " + names.size() + " translated");
+    }
+
+    private static String itemName(Item item) {
+        return Catalog.itemName(item.getFullName(), item.getDisplayName(), itemNames);
+    }
+
     /** Raw rows from {@code ScriptManager.instance.getAllItems()} for {@link Catalog#buildItems}. */
     @SuppressWarnings("unchecked")
     public static List<Catalog.ItemRow> itemRows() {
@@ -602,7 +642,8 @@ public final class Pz {
             if (it == null) {
                 continue;
             }
-            rows.add(new Catalog.ItemRow(it.getFullName(), it.getDisplayName(), it.getDisplayCategory(), it.getIcon()));
+            rows.add(new Catalog.ItemRow(it.getFullName(), itemName(it), it.getDisplayCategory(), it.getIcon(),
+                    it.isHidden()));
         }
         return rows;
     }
@@ -652,8 +693,12 @@ public final class Pz {
                     if (it == null) {
                         continue;
                     }
-                    rows.add(new Catalog.InvRow(it.getFullType(), it.getDisplayName(),
-                            it.getCondition(), it.getConditionMax()));
+                    Item script = it.getScriptItem();
+                    // An item can carry its own name (a labelled bag, a titled magazine).
+                    String name = script == null || !script.getDisplayName().equals(it.getDisplayName())
+                            ? it.getDisplayName() : itemName(script);
+                    rows.add(new Catalog.InvRow(it.getFullType(), name,
+                            it.getCondition(), it.getConditionMax(), script != null && script.isHidden()));
                 }
             }
         }

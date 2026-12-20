@@ -139,12 +139,13 @@ Four classes are transformed as they load and the listener says so; `IsoZombie` 
 the watchdog retransforms `IsoZombie` and announces it, and `ZLogger`'s advice announces
 itself the first time the server writes a log line.
 
-`catalog` asks for human display names and states the limit rather than pretending there
-is none: Build 42 gives a few hundred of its ~5 000 item scripts — wounds, blood decals,
-zombie damage overlays — no display name at all, and the connector reports those by their
-script id. The check records how many and fails when the share passes 10%, which is what a
-broken display-name lookup would look like. Every row a player can hold is named
-(`Base.Axe` → "Firefighter Axe").
+`catalog` asks for human display names (`Base.Axe` → "Firefighter Axe"). The agent leaves out
+the ~200 item scripts marked `hidden`: the game uses them to draw wounds, worn bandages,
+make-up and zombie damage on a body. A dedicated server loads its translations before its
+mods, so the agent reads the mods' `ItemName.json` itself, with the game's own loader. The few
+items that still have no name get their code spelled out (`Base.FruitSaladClay` → "Fruit Salad
+Clay"). The check fails when more than 10% of the rows show a script id, or more than half of
+the item names are only the code spelled out: that is what a broken lookup looks like.
 
 ### Coverage limits
 

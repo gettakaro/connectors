@@ -21,23 +21,31 @@ public final class Catalog {
     private Catalog() {
     }
 
-    /** One raw row read from {@code ScriptManager.getAllItems()}. */
-    public record ItemRow(String fullName, String displayName, String displayCategory, String icon) {
+    /**
+     * One raw row read from {@code ScriptManager.getAllItems()}. The game marks a script
+     * {@code hidden} when it only draws something on a body (wounds, worn bandages, make-up,
+     * zombie damage) and is never shown to a player as an item.
+     */
+    public record ItemRow(String fullName, String displayName, String displayCategory, String icon, boolean hidden) {
 
         public ItemRow(String fullName, String displayName, String displayCategory) {
-            this(fullName, displayName, displayCategory, null);
+            this(fullName, displayName, displayCategory, null, false);
         }
     }
 
     /** One raw row read from an {@code ItemContainer.getItems()} entry. */
     /** One inventory entry, which is one item; the item script's {@code count} is a bundle size, not a quantity. */
-    public record InvRow(String fullType, String displayName, int condition, int conditionMax) {
+    public record InvRow(String fullType, String displayName, int condition, int conditionMax, boolean hidden) {
+
+        public InvRow(String fullType, String displayName, int condition, int conditionMax) {
+            this(fullType, displayName, condition, conditionMax, false);
+        }
     }
 
     /**
      * Build the Takaro {@code listItems} payload: {@code code}=fullName,
-     * {@code name}=displayName (fallback to code), {@code description}=category.
-     * Rows with a null/blank code are skipped, and duplicate codes are collapsed
+     * {@code name}=displayName (fallback to {@link #nameFromCode}), {@code description}=category.
+     * Hidden rows and rows with a null/blank code are skipped, and duplicate codes are collapsed
      * (first occurrence wins) so the catalogue has no dupes. {@code iconHash} maps a
      * row's icon name to the hash of its art, or null when it has none.
      */
@@ -47,7 +55,7 @@ public final class Catalog {
             return new ArrayList<>();
         }
         for (ItemRow row : rows) {
-            if (row == null) {
+            if (row == null || row.hidden()) {
                 continue;
             }
             String code = row.fullName();
@@ -57,10 +65,7 @@ public final class Catalog {
             if (byCode.containsKey(code)) {
                 continue;
             }
-            String name = row.displayName();
-            if (name == null || name.isEmpty()) {
-                name = code;
-            }
+            String name = itemName(code, row.displayName(), Map.of());
             String description = row.displayCategory() == null ? "" : row.displayCategory();
             byCode.put(code, new GameItem(code, name, description, iconHash.apply(row.icon())));
         }
@@ -72,6 +77,7 @@ public final class Catalog {
      * number of entries of that type, and the quality is the
      * first entry's {@code condition/conditionMax} (e.g. {@code "8/10"}; empty when
      * the item has no condition track). First occurrence sets name and quality.
+     * Hidden rows are skipped.
      */
     public static List<InventoryItem> groupInventory(List<InvRow> rows) {
         Map<String, int[]> amounts = new LinkedHashMap<>();    // code -> {amount}
@@ -81,7 +87,7 @@ public final class Catalog {
             return new ArrayList<>();
         }
         for (InvRow row : rows) {
-            if (row == null) {
+            if (row == null || row.hidden()) {
                 continue;
             }
             String code = row.fullType();
@@ -91,8 +97,7 @@ public final class Catalog {
             int[] acc = amounts.get(code);
             if (acc == null) {
                 amounts.put(code, new int[] {1});
-                String name = row.displayName();
-                names.put(code, name == null || name.isEmpty() ? code : name);
+                names.put(code, itemName(code, row.displayName(), Map.of()));
                 qualities.put(code, formatQuality(row.condition(), row.conditionMax()));
             } else {
                 acc[0]++;
@@ -104,6 +109,28 @@ public final class Catalog {
             out.add(new InventoryItem(code, names.get(code), e.getValue()[0], qualities.get(code)));
         }
         return out;
+    }
+
+    /**
+     * An item's player-facing name: the translation a client shows, then the script's name.
+     * The game reports the code itself for an item without a name; that one is made readable.
+     */
+    public static String itemName(String code, String scriptName, Map<String, String> translations) {
+        String name = translations.get(code);
+        if (name == null || name.isBlank()) {
+            name = scriptName;
+        }
+        return name == null || name.isBlank() || name.equals(code) ? nameFromCode(code) : name;
+    }
+
+    /** {@code Base.FruitSaladClay} to {@code Fruit Salad Clay}. */
+    static String nameFromCode(String code) {
+        String words = code.substring(code.lastIndexOf('.') + 1)
+                .replace('_', ' ')
+                .replaceAll("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[A-Za-z])(?=[0-9])", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        return words.isEmpty() ? code : words;
     }
 
     /**

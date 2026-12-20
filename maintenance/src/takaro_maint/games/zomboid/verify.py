@@ -91,9 +91,13 @@ LATE_HOOKED_CLASSES = {
 }
 
 # What share of a catalogue may be reported by script id before the display-name lookup
-# itself is suspect. Build 42 leaves ~4% of its item scripts unnamed (206 of 5092 on
-# 42.20.4); the ceiling is that with room, not a target.
+# itself is suspect.
 UNNAMED_CEILING = 0.10
+
+# The agent spells out the code of an item the game gives no name (``Base.FruitSaladClay`` to
+# "Fruit Salad Clay"). Vanilla names that read the same as their code are ~17% of 42.23.0's
+# items (``Base.Acorn``, "Acorn"); a broken lookup would make it nearly all of them.
+SPELLED_OUT_CEILING = 0.50
 
 
 def _is_script_id(code: str, name: str) -> bool:
@@ -104,6 +108,13 @@ def _is_script_id(code: str, name: str) -> bool:
     catalogue's ``Zombie`` is both the id and what a player calls the thing.
     """
     return name.startswith("Base.") or (name == code and "." in code)
+
+
+def _is_spelled_out_code(code: str, name: str) -> bool:
+    def letters(text: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", text.lower())
+
+    return letters(name) == letters(code.rsplit(".", 1)[-1])
 
 
 COVERAGE_NOTE = (
@@ -293,15 +304,11 @@ async def _check_hooks_bound(run: Any, alive: Any) -> checks.CheckResult:
 
 
 def _catalogue_problems(entries: Any, kind: str, spot: tuple[str, str]) -> tuple[list[str], dict[str, Any]]:
-    """Human display names, and an honest count of the entries Build 42 does not name.
+    """Human display names for the rows a player deals with.
 
-    Most of this game's 5 000-odd item scripts carry a display name. A few hundred do not:
-    wounds, blood decals and zombie damage overlays are script rows the game itself never
-    shows a player, and the connector reports those by their script id because inventing a
-    name for them would be a lie. So the rule is not "no id is ever a name" — it is that
-    the entries a player deals with are named, and that the share of unnamed rows stays
-    where this build leaves it. A display-name lookup that broke would take that share far
-    past the ceiling below, and this check would fail.
+    The agent leaves out the item scripts the game hides from players (wounds, worn
+    bandages, zombie damage) and spells out the code of the few others that have no name.
+    A display-name lookup that broke would take either share below far past its ceiling.
     """
     problems: list[str] = []
     detail: dict[str, Any] = {"count": 0, "spotCheck": {}}
@@ -309,6 +316,7 @@ def _catalogue_problems(entries: Any, kind: str, spot: tuple[str, str]) -> tuple
         return [f"{kind}: expected a non-empty list, got {entries!r}"], detail
     detail["count"] = len(entries)
     unnamed: list[str] = []
+    spelled_out = 0
     for entry in entries:
         if not isinstance(entry, dict):
             problems.append(f"{kind}: entry {entry!r} is not an object")
@@ -319,21 +327,26 @@ def _catalogue_problems(entries: Any, kind: str, spot: tuple[str, str]) -> tuple
             continue
         if _is_script_id(str(code), str(name)):
             unnamed.append(str(code))
+        elif kind == "items" and _is_spelled_out_code(str(code), str(name)):
+            spelled_out += 1
     detail["unnamed"] = {
         "count": len(unnamed),
         "share": round(len(unnamed) / len(entries), 4),
         "ceiling": UNNAMED_CEILING,
         "examples": unnamed[:5],
-        "note": (
-            "Build 42 gives these script rows no display name of their own — wounds, blood "
-            "decals and zombie damage overlays — so the connector reports them by id; every "
-            "row a player can hold is named"
-        ),
     }
+    if kind == "items":
+        share = spelled_out / len(entries)
+        detail["spelledOut"] = {"count": spelled_out, "share": round(share, 4), "ceiling": SPELLED_OUT_CEILING}
+        if share > SPELLED_OUT_CEILING:
+            problems.append(
+                f"{kind}: {spelled_out} of {len(entries)} names are only the code spelled out; "
+                "the display-name lookup looks broken"
+            )
     if len(unnamed) / len(entries) > UNNAMED_CEILING:
         problems.append(
             f"{kind}: {len(unnamed)} of {len(entries)} entries are reported by script id "
-            f"(over the {UNNAMED_CEILING:.0%} this build leaves unnamed); the display-name lookup looks broken"
+            f"(over {UNNAMED_CEILING:.0%}); the display-name lookup looks broken"
         )
     code, expected = spot
     match = next((e for e in entries if isinstance(e, dict) and e.get("code") == code), None)
