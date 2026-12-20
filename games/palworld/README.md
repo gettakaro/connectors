@@ -56,7 +56,8 @@ About a minute after start, `ue4ss\Mods\TakaroPalworld\takaro.log` shows
 API is off or the password is wrong, `takaro.log` says so and the server shows as not reachable.
 
 **Upgrading:** stop the server and unzip the new release over `Pal\Binaries\Win64`. Keep
-`TakaroConfig.txt` and `TakaroIdentity.txt`.
+`TakaroConfig.txt`, `TakaroIdentity.txt` and `takaro-codes.txt` (it keeps item and Pal codes the same
+after every restart).
 
 ### Linux: run the Windows server under Wine
 
@@ -115,6 +116,8 @@ Checked on Palworld v1.1.0.106683 (Steam build 27199143), 2026-12-15. ✅ works,
 ## Known issues
 
 - Linux hosts: run the Windows server under Wine (see above). The Linux server build cannot load UE4SS.
+- Up to 0.2.2, a server restart could add a second row for the same item or Pal in Takaro (`Cheeseburger` and
+  `CheeseBurger`). New rows no longer appear, and shop listings with either code deliver. The old double rows stay.
 - After a Palworld update, wait for a connector release for the new game build.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
