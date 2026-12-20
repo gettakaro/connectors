@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.1](https://github.com/gettakaro/connectors/compare/enshrouded-v0.15.0...enshrouded-v0.15.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **enshrouded:** giveItem tells the truth about a full inventory and delivers large amounts ([#1392](https://github.com/gettakaro/connectors/issues/1392)) ([c946562](https://github.com/gettakaro/connectors/commit/c94656242d7f61300378a0adabc7116cc7f8ec18))
+
 ## [0.15.0](https://github.com/gettakaro/connectors/compare/enshrouded-v0.14.0...enshrouded-v0.15.0) (2026-12-19)
 
 
