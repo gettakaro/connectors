@@ -47,6 +47,15 @@ All Lua runs on the game thread (`LoopInGameThreadWithDelay(100)`); an idle tick
   the engine's set of players changes (checked once a second without REST), while a joining player loads, when
   Takaro asks and the last reading is stale, and once a minute.
 
+Unreal names ignore case and read back in whichever spelling was loaded first, so a code can differ between two
+starts of the same server. `Game:code_of` keeps the first spelling seen in `takaro-codes.txt`; everything sent to
+Takaro uses it, and every lookup by code ignores case.
+
+Takaro refuses to sell an item whose code is missing from the last `listItems`, before the connector is asked. So the
+file can hold further spellings of a code, on the lines after the one in use, and items are listed under those too.
+The first start after an upgrade (`TakaroRegistered.txt` without `takaro-codes.txt`) adds `OLD_ITEM_CODES`, the items
+that 0.2.2 and older are known to have reported both ways. Pals cannot be sold and keep one spelling.
+
 Hooks whose parameter is a struct can crash UE4SS on this game (`BroadcastChatMessage`, the `FPalDeadInfo`
 death delegates on Pals); prefer functions with object or scalar parameters. The admin login line
 (`/AdminPassword …`) arrives through the chat hook and is dropped before anything is sent or logged.

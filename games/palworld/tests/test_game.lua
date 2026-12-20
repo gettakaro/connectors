@@ -20,7 +20,7 @@ local function obj(fields)
 end
 local NAME_INDEX = {}
 local function name_index(s)
-  local base = game.split_fname(s)
+  local base = game.split_fname(s):lower() -- FNames ignore case
   if not NAME_INDEX[base] then NAME_INDEX[base] = 1000 + #(function() local n = 0 for _ in pairs(NAME_INDEX) do n = n + 1 end return string.rep("x", n) end)() end
   return NAME_INDEX[base]
 end
@@ -95,6 +95,9 @@ local function world(opts)
     end
   end
 
+  w.spelling = {}
+  for _, s in ipairs({ "Wood", "PalSphere", "Head001" }) do w.spelling[s:lower()] = s end
+  for _, it in ipairs(opts.items or {}) do w.spelling[game.split_fname(it[1]):lower()] = game.split_fname(it[1]) end
   local items = {}
   for _, it in ipairs(opts.items or {
     { "Wood", nil, 0 }, { "PalSphere", nil, 0 }, { "Head001", nil, 0 }, { "Head001_2", "Head001", 1 },
@@ -116,12 +119,14 @@ local function world(opts)
     PAL_NAME_PinkKangaroo = "en_text", PAL_NAME_BeardedDragon = "en_text",
     MAPOBJECT_NAME_Crusher = "Crusher Machine", ITEM_DESC_PalSphere = "Made from <itemName id=|Wood|/> at a <thing id=|Some_Thing|/>",
   }
+  local lowerTexts = {}
+  for k, v in pairs(texts) do lowerTexts[k:lower()] = v end
   local prefix = { [game.TEXT_ITEM_NAME] = "ITEM_NAME_", [game.TEXT_ITEM_DESC] = "ITEM_DESC_",
     [game.TEXT_PAL_NAME] = "PAL_NAME_", [game.TEXT_MAPOBJECT_NAME] = "MAPOBJECT_NAME_" }
   w.textUtil = obj({ GetLocalizedText = function(_, _ctx, cat, id)
     local key = id:ToString()
     local text = key
-    if prefix[cat] and key:sub(1, #prefix[cat]) == prefix[cat] then text = texts[key] or key end
+    if prefix[cat] and key:sub(1, #prefix[cat]) == prefix[cat] then text = lowerTexts[key:lower()] or key end
     return { ToString = function() return text end }
   end })
   w.util = obj({
@@ -149,6 +154,7 @@ local function world(opts)
   end })
   local byIndex = function(index, number)
     for base, i in pairs(NAME_INDEX) do
+      base = w.spelling[base] or base
       if i == index then return number > 0 and (base .. "_" .. (number - 1)) or base end
     end
   end
@@ -521,6 +527,131 @@ t.test("entity catalogue: Pal species with the game's names, variants labelled a
     { code = "PinkCat", name = "Cattiva", type = "neutral" },
     { code = "SheepBall", name = "Lamball", type = "neutral" },
   })
+end)
+
+-- Two starts of the same server: the engine spells the same names differently.
+local function boot(items, rows, files, inventory)
+  local w = online_world({ files = files, rows = rows, items = items,
+    players = { [UID] = { name = "Limon", pos = { 1, 2, 3 }, inventory = { CommonContainerId = inventory } } },
+    texts = { ITEM_NAME_Cheeseburger = "Cheeseburger", ITEM_NAME_Gunpowder = "Gunpowder", ITEM_NAME_Gunpowder2 = "Gunpowder",
+      PAL_NAME_Cowpal = "Mozzarina", PAL_NAME_IceDeer = "Reindrix" } })
+  local g = adapter(w)
+  run(g, w, 8)
+  return g, w
+end
+local BOOT1 = { { { "Cheeseburger", nil, 0 }, { "Gunpowder", nil, 0 }, { "Gunpowder2", nil, 0 } },
+  { "Cowpal", "BOSS_IceDeer" } }
+local BOOT2 = { { { "CheeseBurger", nil, 0 }, { "GunPowder", nil, 0 }, { "GunPowder2", nil, 0 }, { "NewItem", nil, 0 } },
+  { "CowPal", "Boss_Icedeer" } }
+
+t.test("codes keep the first spelling this server saw when the engine spells them differently on the next start", function()
+  local files = {}
+  local g1 = boot(BOOT1[1], BOOT1[2], files, { { "Cheeseburger", 2 } })
+  local g2 = boot(BOOT2[1], BOOT2[2], files, { { "CheeseBurger", 2 } })
+  t.eq(g1:list_items().value[1].code, "Cheeseburger")
+  t.deep(g2:list_items().value, g1:list_items().value, "same codes and names, also the [code] suffix")
+  t.eq(#g2:list_entities().value, 2)
+  t.deep(g2:list_entities().value, g1:list_entities().value)
+  t.deep(g2:get_player_inventory({ gameId = STEAM }).value, { { code = "Cheeseburger", name = "Cheeseburger", amount = 2 } })
+  t.eq(g2:entity_name("Boss_Icedeer"), "Reindrix (Alpha)")
+end)
+
+t.test("giveItem accepts a code in any spelling and still counts what landed", function()
+  local g, w = boot(BOOT2[1], BOOT2[2], { [MOD .. "/" .. game.CODES_FILE] = "Cheeseburger\n" }, {})
+  for _, code in ipairs({ "Cheeseburger", "CheeseBurger", "cheeseburger" }) do
+    local r = g:give_item({ gameId = STEAM, item = code, amount = 3 })
+    t.eq(r.ok, true, tostring(r.reason))
+    t.eq(r.value, "gave 3 x Cheeseburger")
+    t.eq(w.calls[#w.calls][3], "CheeseBurger", "the same engine name")
+  end
+end)
+
+t.test("the codes file: a cut-off last line is ignored, it is written only when a code is new, a failed write only warns", function()
+  local path = MOD .. "/" .. game.CODES_FILE
+  local files = { [path] = "CHEESEBURGER\r\nGunpow" }
+  local g, w = boot(BOOT1[1], BOOT1[2], files, {})
+  t.eq(g:list_items().value[1].code, "CHEESEBURGER")
+  t.eq(files[path], "BOSS_IceDeer\nCHEESEBURGER\nCowpal\nGunpowder\nGunpowder2\n")
+  local writes = 0
+  w.fs.write = function() writes = writes + 1 return false end
+  w.clock = w.clock + game.CODES_SAVE_MS
+  run(g, w, 2)
+  t.eq(writes, 0)
+  g:code_of("Brandnew")
+  for _ = 1, 2 do w.clock = w.clock + game.CODES_SAVE_MS run(g, w, 1) end
+  t.eq(writes, 2, "retried")
+  local warned = 0
+  for _, l in ipairs(g.log.lines) do if l:find("^warn .*" .. game.CODES_FILE:gsub("%p", "%%%0")) then warned = warned + 1 end end
+  t.eq(warned, 1)
+end)
+
+t.test("an upgrade from 0.2.x lists the items known in two spellings under both, on every later start too", function()
+  local path, reg = MOD .. "/" .. game.CODES_FILE, MOD .. "/" .. game.REGISTERED_FILE
+  local files = { [reg] = "digest\n" }
+  local g1 = boot(BOOT1[1], BOOT1[2], files, {})
+  local function codes(g)
+    local out = {}
+    for i, it in ipairs(g:list_items().value) do out[i] = it.code .. "=" .. it.name end
+    return out
+  end
+  local want = { "Cheeseburger=Cheeseburger", "Gunpowder=Gunpowder", "Gunpowder2=Gunpowder [Gunpowder2]",
+    "CheeseBurger=Cheeseburger", "GunPowder=Gunpowder", "GunPowder2=Gunpowder [Gunpowder2]" }
+  t.deep(codes(g1), want, "only items this game has")
+  t.eq(files[path], "BOSS_IceDeer\nCheeseburger\nCheeseBurger\nCowpal\nGunpowder\nGunPowder\nGunpowder2\nGunPowder2\n")
+  local saved = files[path]
+  t.deep(codes((boot({ BOOT2[1][1], BOOT2[1][2], BOOT2[1][3] }, BOOT2[2], files, {}))), want, "the other spelling loaded first")
+  t.eq(files[path], saved)
+  t.eq(#g1:list_entities().value, 2, "Pals keep one spelling")
+end)
+
+t.test("an upgrade whose first start is cut short still adds the old spellings on the next start", function()
+  local path, reg = MOD .. "/" .. game.CODES_FILE, MOD .. "/" .. game.REGISTERED_FILE
+  local files = { [reg] = "digest\n" }
+  local w = online_world({ files = files, rows = BOOT1[2], items = BOOT1[1] })
+  local g = adapter(w)
+  g:code_of("Cheeseburger")
+  w.clock = w.clock + game.CODES_SAVE_MS
+  g:save_codes()
+  t.eq(files[path], nil, "no codes file before the items are done")
+  t.eq(#boot(BOOT1[1], BOOT1[2], files, {}):list_items().value, 6)
+end)
+
+t.test("an upgraded server does not write its codes file again when nothing is new", function()
+  local files = { [MOD .. "/" .. game.CODES_FILE] = "BOSS_IceDeer\nCheeseburger\nCheeseBurger\nCowpal\nGunpowder\nGunpowder2\n" }
+  local w = online_world({ files = files, rows = BOOT1[2], items = BOOT1[1],
+    texts = { ITEM_NAME_Cheeseburger = "Cheeseburger", ITEM_NAME_Gunpowder = "Gunpowder", ITEM_NAME_Gunpowder2 = "Gunpowder",
+      PAL_NAME_Cowpal = "Mozzarina", PAL_NAME_IceDeer = "Reindrix" } })
+  local writes, write = 0, w.fs.write
+  w.fs.write = function(path, ...) if path:find(game.CODES_FILE, 1, true) then writes = writes + 1 end return write(path, ...) end
+  local g = adapter(w)
+  run(g, w, 8)
+  t.eq(#g:list_items().value, 4)
+  t.eq(writes, 0)
+end)
+
+t.test("the old item codes are the eight pairs older connectors reported", function()
+  local pairs_ = { { "Bow_Triple", "Bow_triple" }, { "CheeseBurger", "Cheeseburger" }, { "CheeseBurger_2", "Cheeseburger_2" },
+    { "GunPowder", "Gunpowder" }, { "GunPowder2", "Gunpowder2" }, { "Poppy", "poppy" }, { "Potion", "potion" },
+    { "SkillCard_StoneShotGun", "SkillCard_StoneShotgun" } }
+  local has = {}
+  for _, code in ipairs(game.OLD_ITEM_CODES) do has[code] = true end
+  for _, p in ipairs(pairs_) do
+    t.ok(has[p[1]] and has[p[2]], p[1])
+    t.eq(p[1]:lower(), p[2]:lower())
+  end
+  t.eq(#game.OLD_ITEM_CODES, 2 * #pairs_)
+end)
+
+t.test("a new server lists every item once; an extra line in the codes file adds that spelling", function()
+  local path = MOD .. "/" .. game.CODES_FILE
+  local files = {}
+  t.eq(#boot(BOOT1[1], BOOT1[2], files, {}):list_items().value, 3)
+  files[MOD .. "/" .. game.REGISTERED_FILE] = "digest\n" -- registered after the first start: still not an upgrade
+  t.eq(#boot(BOOT2[1], BOOT2[2], files, {}):list_items().value, 3)
+  files[path] = files[path] .. "cheeseburger\nCheeseburger\nGone\ngone\n"
+  local r = boot(BOOT1[1], BOOT1[2], files, {}):list_items().value
+  t.eq(#r, 4)
+  t.eq(r[4].code, "cheeseburger")
 end)
 
 t.test("the catalogue is built under the per-tick budget", function()
