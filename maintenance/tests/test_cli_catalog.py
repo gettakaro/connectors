@@ -425,6 +425,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-26087496": "no repinner for platform 'linux'",
         "linux-26445667": "no repinner for platform 'linux'",
         "linux-27215354": "no repinner for platform 'linux'",
+        "linux-27459479": "no repinner for platform 'linux'",
         "windows-25169871": "no repinner for platform 'windows'",
         "windows-26815074": "no repinner for platform 'windows'",
         "server-0.7.7": "no repinner for platform 'server'",
@@ -440,6 +441,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-27426644": "no repinner for platform 'linux'",
         "windows-27426644": "no repinner for platform 'windows'",
         "windows-27030080": "no repinner for platform 'windows'",
+        "linux-5433925": "no repinner for platform 'linux'",
     }
     remaining = sorted(
         json.loads(path.read_text(encoding="utf-8"))["id"] for path in (wired.root / "catalog").glob("*/targets/*.json")

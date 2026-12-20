@@ -81,7 +81,6 @@ public sealed partial class Cs2ServerAdapter
                 return TakaroActionResult.Fail("player_not_ready", "Player is offline or has no spawned pawn.");
             var count = CountItem(target, code);
             var slot = Cs2ItemCatalog.FirearmSlot(code);
-            string? replacedCode = null;
             if (slot is not null)
             {
                 var occupied = services.MyWeapons.Select(handle => handle.Value)
@@ -90,26 +89,22 @@ public sealed partial class Cs2ServerAdapter
                 {
                     if (occupied.DesignerName == code)
                         return TakaroActionResult.Fail("slot_occupied", "Player already has this weapon in its CS2 equipment slot.");
-                    replacedCode = occupied.DesignerName;
-                    target.PlayerPawn.Value.RemovePlayerItem(occupied);
-                    occupied.Remove();
+                    // Drop it like a purchase does. Deleting a carried weapon crashes the player's game at the next round reset.
+                    // The game only drops the active weapon.
+                    services.ActiveWeapon.Raw = occupied.EntityHandle.Raw;
+                    target.DropActiveWeapon();
                 }
             }
             if (target.GiveNamedItem(code) == IntPtr.Zero)
-            {
-                if (replacedCode is not null) target.GiveNamedItem(replacedCode);
                 return TakaroActionResult.Fail("delivery_failed", "CS2 refused to create the requested item.");
-            }
-            return TakaroActionResult.Ok(new DeliveryBefore(count, replacedCode));
+            return TakaroActionResult.Ok(count);
         }, cancellationToken);
         if (!before.Success) return before;
         return await RunOnServerAsync(() =>
         {
             var target = FindController(identifier);
-            var previous = (DeliveryBefore)before.Payload!;
-            if (target is not null && CountItem(target, code) > previous.Count)
+            if (target is not null && CountItem(target, code) > (int)before.Payload!)
                 return TakaroActionResult.Ok();
-            if (target is not null && previous.ReplacedCode is not null) target.GiveNamedItem(previous.ReplacedCode);
             return TakaroActionResult.Fail("delivery_failed", "CS2 did not add the requested item to equipped inventory.");
         }, cancellationToken);
     }
@@ -151,7 +146,7 @@ public sealed partial class Cs2ServerAdapter
             }
             var target = FindController(identifier);
             if (bans is null) return TakaroActionResult.Fail("ban_store_unavailable", "Ban store is not loaded.");
-            bans.Add(steamId, target?.PlayerName ?? steamId, reason ?? "Takaro ban", expiry);
+            bans.Add(steamId, string.IsNullOrWhiteSpace(target?.PlayerName) ? playerStore?.Find(steamId)?.Name ?? steamId : target.PlayerName, reason ?? "Takaro ban", expiry);
             target?.Disconnect(NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED);
             return TakaroActionResult.Ok();
         }, cancellationToken);
@@ -163,7 +158,7 @@ public sealed partial class Cs2ServerAdapter
     public Task<TakaroActionResult> ListBansAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(bans is null
             ? TakaroActionResult.Fail("ban_store_unavailable", "Ban store is not loaded.")
-            : TakaroActionResult.Ok(bans.Active().Select(ban => new
+            : TakaroActionResult.Ok(bans.Named(playerStore).Select(ban => new
             {
                 player = new { gameId = ban.SteamId64, name = ban.Name, steamId = ban.SteamId64, platformId = $"steam:{ban.SteamId64}" },
                 reason = ban.Reason,
@@ -189,8 +184,6 @@ public sealed partial class Cs2ServerAdapter
     private static int CountItem(CCSPlayerController player, string code) =>
         player.PlayerPawn.Value?.WeaponServices?.MyWeapons.Count(handle =>
             handle.Value is { IsValid: true } weapon && weapon.DesignerName == code) ?? 0;
-
-    private sealed record DeliveryBefore(int Count, string? ReplacedCode);
 
     private static string? SteamId(string identifier)
     {

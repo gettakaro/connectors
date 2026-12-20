@@ -60,7 +60,7 @@ Stop the server, replace the files in `plugins/TakaroCs2/`, and start it again. 
 
 ## What works, what doesn't
 
-Checked on CS2 build 27215354, 2026-12-10. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on CS2 build 27459479, 2026-12-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -78,8 +78,8 @@ Checked on CS2 build 27215354, 2026-12-10. ✅ works, ⚠️ works with a limit,
 | Console commands | ⚠️ | Reads the value of a ConVar you allow; other commands are refused. |
 | Kick | ✅ | |
 | Ban and unban | ✅ | By SteamID64; bans survive a restart. |
-| Ban list | ✅ | |
-| Give an item | ⚠️ | One at a time; a weapon is lost when the round resets. |
+| Ban list | ✅ | A banned player this server has never seen is enforced, but not listed. |
+| Give an item | ⚠️ | One at a time; the weapon it replaces drops on the ground, and a weapon is lost when the round resets. |
 | Shop | ⚠️ | Currency and orders work. A listing with a quantity above one fails delivery, so sell single items. |
 | Shut down the server | ⚠️ | Off by default; turn it on with `AllowShutdown`. |
 | Player joined / left | ✅ | |
@@ -87,7 +87,7 @@ Checked on CS2 build 27215354, 2026-12-10. ✅ works, ⚠️ works with a limit,
 | Player death | ⚠️ | With the position. The killer is reported for real players only, not bots. |
 | Entity killed | ✅ | Chicken kills, with the weapon. |
 | Server log lines | ⚠️ | Connector messages only, not the full server log. |
-| Discord chat bridge | ⚠️ | Game chat reaches Discord. Discord to game has not been checked. |
+| Discord chat bridge | ✅ | Both ways. |
 | Modules | ✅ | Chat commands such as `@ping` work. |
 | Game name, version and icon | ⚠️ | Name and version; no icon. |
 | Restarts and outages | ✅ | Reconnects by itself; events from an outage arrive afterwards. |

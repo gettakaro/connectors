@@ -15,7 +15,7 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
     private readonly HashSet<string> connectedEmitted = new(StringComparer.OrdinalIgnoreCase);
 
     public override string ModuleName => "Takaro CS2 Bridge";
-    public override string ModuleVersion => "0.1.0"; // x-release-please-version
+    public override string ModuleVersion => "0.2.0"; // x-release-please-version
     public override string ModuleAuthor => "Takaro community";
 
     public Cs2TakaroConfig Config { get; set; } = new();
@@ -54,8 +54,6 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         adapter.SetMapAssets(new Cs2MapAssets(Path.Combine(dataDir, "maps"), message => Console.WriteLine($"[Takaro CS2] {message}")));
         adapter.SetBanStore(bans);
         adapter.SetPlayerStore(playerStore);
-        // Engine globals only exist once a map is up; OnMapStart fills these in on a normal boot.
-        if (hotReload) adapter.SetCurrentMap(CounterStrikeSharp.API.Server.MapName, CounterStrikeSharp.API.Server.MaxPlayers);
         adapter.SetGameVersion(ReadPatchVersion());
         runner = new TakaroWebSocketRunner(coreConfig, adapter, message => Console.WriteLine($"[Takaro CS2] {message}"));
         _ = runner.StartAsync();
@@ -69,6 +67,14 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         RegisterEventHandler<EventOtherDeath>(OnOtherDeath);
         AddCommandListener("say", OnSay, HookMode.Post);
         AddCommandListener("say_team", OnSayTeam, HookMode.Post);
+
+        // A plugin loaded on a running map never sees its OnMapStart. World updates only run on a live map.
+        CounterStrikeSharp.API.Server.NextWorldUpdate(() =>
+        {
+            var map = CounterStrikeSharp.API.Server.MapName;
+            if (adapter is not null && adapter.CurrentMap != map) UseMap(map);
+            AdoptOnlinePlayers();
+        });
 
         _ = EmitAsync("log", EventFactory.Log("Takaro CS2 bridge loaded."));
     }
@@ -86,9 +92,28 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         playerStore = null;
     }
 
+    /// <summary>
+    /// Players already in the game when the plugin loads send no connect event here. Takaro still has
+    /// them online, so count them as connected, without a new join, to report their deaths and leave.
+    /// </summary>
+    private void AdoptOnlinePlayers()
+    {
+        foreach (var controller in CounterStrikeSharp.API.Utilities.GetPlayers())
+        {
+            if (controller.Connected != PlayerConnectedState.Connected) continue;
+            RememberAuthenticatedPlayer(controller);
+            if (knownBySlot.TryGetValue(controller.Slot, out var player)) connectedEmitted.Add(player.GameId);
+        }
+    }
+
     private void OnMapStart(string map)
     {
         Console.WriteLine($"[Takaro CS2] Map started: {map}.");
+        UseMap(map);
+    }
+
+    private void UseMap(string map)
+    {
         adapter?.SetCurrentMap(map, CounterStrikeSharp.API.Server.MaxPlayers);
         var active = runner;
         if (active is not null) _ = Task.Run(() => active.UpdateCapabilitiesAsync());
@@ -171,7 +196,9 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         if (player is not null)
         {
             adapter?.RememberPosition(player, ev.Userid);
-            knownPlayers.Remove(player.GameId);
+            // Keep the name the player left with: an offline ban is listed under it.
+            if (knownPlayers.Remove(player.GameId, out var joined) && joined.Name != player.Name && player.Name != player.GameId)
+                playerStore?.Remember(player);
             if (connectedEmitted.Remove(player.GameId))
                 _ = EmitAsync("player-disconnected", EventFactory.PlayerDisconnected(player, ev.Reason.ToString()));
         }

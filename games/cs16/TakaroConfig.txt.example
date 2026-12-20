@@ -1,0 +1,33 @@
+# Takaro connector for Counter-Strike 1.6 - configuration.
+#
+# Copy this file to TakaroConfig.txt in the same folder (cstrike/addons/takaro/) and restart the server after a change.
+# Lines starting with # are comments.
+
+# Registration token from your Takaro dashboard (Settings > Game servers > Add > Generic). Required the first time.
+REGISTRATION_TOKEN=
+
+# Name the server gets in Takaro.
+SERVER_NAME=My Counter-Strike Server
+
+# Identifies this server to Takaro. Leave empty to derive it from SERVER_NAME. Keep it once the server is
+# registered: a new value creates a new server in Takaro.
+IDENTITY_TOKEN=
+
+# Takaro connection. Only change it if Takaro told you to.
+TAKARO_WS_URL=wss://connect.takaro.io/
+
+# Name shown in front of messages Takaro sends to players. Empty = SERVER_NAME.
+CHAT_SENDER_NAME=
+
+# Server commands Takaro may run (first word, comma separated). Add your own, for example amx_map.
+CONSOLE_ALLOWLIST=help,players,status,say,changelevel,sv_restart,timeleft,mp_timelimit,mp_winlimit,mp_maxrounds,mp_roundtime,mp_freezetime,mp_buytime,mp_startmoney,mp_friendlyfire,mp_c4,mp_autoteambalance,sv_gravity
+
+# Allow Takaro to shut the server down (true/false).
+ENABLE_DESTRUCTIVE_COMMANDS=false
+
+# Send the game's log lines (rounds, kills, bomb) to Takaro as log events, at most this many per minute.
+FORWARD_LOG=true
+LOG_LINES_PER_MINUTE=60
+
+# Extra detail in the connector's log, logs/takaro.log in this folder (true/false).
+DEBUG=false

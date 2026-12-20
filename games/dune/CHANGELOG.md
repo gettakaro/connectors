@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.1](https://github.com/gettakaro/connectors/compare/dune-v0.11.0...dune-v0.11.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **dune:** keep kills made while the connector restarts ([#1403](https://github.com/gettakaro/connectors/issues/1403)) ([28335dc](https://github.com/gettakaro/connectors/commit/28335dc960defb424c63856cd93fa5161e0c80b1))
+* **dune:** ship the game's own item and NPC names, answer the entity list at once ([#1389](https://github.com/gettakaro/connectors/issues/1389)) ([6dfaa72](https://github.com/gettakaro/connectors/commit/6dfaa72d6df661e8b30849464fd3cdd59d67ce08))
+
 ## [0.11.0](https://github.com/gettakaro/connectors/compare/dune-v0.10.0...dune-v0.11.0) (2026-12-17)
 
 

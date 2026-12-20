@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/gettakaro/connectors/compare/arma3-v0.1.0...arma3-v0.1.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **arma3:** right weapon after a chain explosion, answer the first check at login ([#1388](https://github.com/gettakaro/connectors/issues/1388)) ([61637ed](https://github.com/gettakaro/connectors/commit/61637ed757248b00d148c7d0f82706dcf336a911))
+
 ## 0.1.0 (2026-12-08)
 
 
