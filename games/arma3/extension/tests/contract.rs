@@ -33,18 +33,27 @@ impl Takaro {
 
     /// Accepts one connection and answers its identify.
     fn session(&self, version: i64) -> Session {
+        let mut s = self.login();
+        s.confirm(version);
+        s
+    }
+
+    /// Accepts one connection and reads its identify, but does not answer it yet.
+    fn login(&self) -> Session {
         let (stream, _) = self.listener.accept().unwrap();
         stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let mut ws = accept(stream).unwrap();
         let identify: Value = serde_json::from_str(&ws.read().unwrap().into_text().unwrap()).unwrap();
         assert_eq!(identify["type"], "identify");
-        let mut s = Session { ws, identify: identify["payload"].clone(), next: 0, ack: true, seen: vec![] };
-        s.send(json!({"type": "identifyResponse", "payload": {"gameServerId": "gs", "protocolVersion": version}}));
-        s
+        Session { ws, identify: identify["payload"].clone(), next: 0, ack: true, seen: vec![] }
     }
 }
 
 impl Session {
+    fn confirm(&mut self, version: i64) {
+        self.send(json!({"type": "identifyResponse", "payload": {"gameServerId": "gs", "protocolVersion": version}}));
+    }
+
     fn send(&mut self, v: Value) {
         self.ws.send(Message::Text(v.to_string())).unwrap();
     }
@@ -153,6 +162,25 @@ fn identifies_with_the_catalogue_ready() {
     assert_eq!(s.ok("listLocations", json!({}))[0]["position"]["y"], 6000.0);
     assert_eq!(s.ok("testReachability", Value::Null)["connectable"], true);
     assert!(s.ok("getGameIcon", json!({}))["data"].as_str().unwrap().len() > 1000);
+}
+
+/// Takaro checks the server once before it confirms the login.
+#[test]
+fn answers_requests_before_the_login_is_confirmed() {
+    let t = Takaro::new();
+    let (app, _) = game(&t.url(), "");
+    let mut s = t.login();
+    tick(&app, &[(AL, "Al", 10)]);
+    assert_eq!(s.ok("testReachability", json!({}))["connectable"], true);
+    std::thread::sleep(Duration::from_millis(200));
+    s.send(json!({"type": "ping"}));
+    let mut early = std::mem::take(&mut s.seen);
+    while early.last().map_or(true, |v| v["type"] != "pong") {
+        early.push(s.read());
+    }
+    assert!(!early.iter().any(|v| v["type"] == "gameEvent"), "events wait for the login: {early:?}");
+    s.confirm(1);
+    assert_eq!(s.event("player-connected")["seq"], 1);
 }
 
 #[test]
