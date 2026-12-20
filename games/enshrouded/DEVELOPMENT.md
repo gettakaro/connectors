@@ -197,6 +197,10 @@ and `world.cpp` (written for 1024233).
    new build's `tkeen::ItemInfo` and TemplateResource exports still match the compiled tables, set
    `layout.itemTables` to the build they were exported on (`"1313305"`): that switches the catalogue and
    `giveItem` back on without a plugin release.
+   Carry over `functions.inventoryAdd` and `callsites.inventoryAdminAddRet` too: without them gives fall back to stack by
+   stack (max 64 actions, no rollback of a give that only partly fits; `/health` giveItem says which mode runs).
+   `inventoryAdd` is the second-to-last call in the admin create (the call `inventory_actions` makes after the admin gate),
+   right before it compares the remaining count and commits or rolls back.
 1. `takaro-maint steam pin --game enshrouded --metadata` to see what moved, then
    `--record-files … --write` to re-pin the record (id and `revision` follow the new game
    build, so the target is a new file).

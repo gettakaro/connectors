@@ -33,7 +33,7 @@
     },
     "giveItem": {
       "status": "proven",
-      "note": "non-admin player; game ignores count, plugin splits into full-stack + single actions (max 64); Admin-group player: give x5 + x4 arrived in client, a later client-driven backpack move was accepted server-side, no crash. Persistence across restart not verified (server was hard-killed before save and the character rolled back)"
+      "note": "non-admin player; one create action carries the whole amount (1-100000), all or nothing: a give that does not fit is rolled back by the game and answered with an error; Admin-group player: give x5 + x4 arrived in client, a later client-driven backpack move was accepted server-side, no crash. Persistence across restart not verified (server was hard-killed before save and the character rolled back)"
     },
     "listItems": {
       "status": "proven",

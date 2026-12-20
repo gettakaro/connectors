@@ -24,6 +24,10 @@ const std::vector<Shipped> kShipped = {
     {"1321983", "97e2e813b0eeb535"},  // game build 1321983 support (Steam 27235125)
     {"1326332", "96d14f226616ddb0"},  // game build 1326332 support (Steam 27410843)
     {"1287369", "6d1b47b8e6887085"},  // layout.slotCharacterId (players.characters)
+    {"1313305", "d6409fb4fd3d6c72"},  // inventoryAdd (whole-amount giveItem)
+    {"1317040", "95db9781cba831b3"},  // inventoryAdd (whole-amount giveItem)
+    {"1321983", "494dcfa480d6ca0c"},  // inventoryAdd (whole-amount giveItem)
+    {"1326332", "a4eba234eb760dd2"},  // inventoryAdd (whole-amount giveItem)
 };
 
 void Canonical(const JsonValue& v, std::string& out) {
