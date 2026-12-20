@@ -149,7 +149,7 @@ impl Client {
 
     pub fn reply(&self, to: &ReplyTo, result: Result<Value, Failure>) {
         let mut s = self.lock();
-        if !s.identified || s.epoch != to.epoch {
+        if s.epoch != to.epoch {
             return;
         }
         let frame = match result {
@@ -226,6 +226,7 @@ impl Client {
             let mut s = self.lock();
             s.epoch += 1;
             s.version = 0;
+            s.frames.clear(); // a late answer to the connection before this one
             s.epoch
         };
         let mut hello = self.opt.identify.clone();
@@ -255,6 +256,8 @@ impl Client {
                 if opened.elapsed() > self.opt.identify_deadline {
                     return Err("no answer to identify".into());
                 }
+                // Takaro checks the server once before it confirms the login.
+                self.send_all(&mut ws, self.answers())?;
                 continue;
             }
             if last_in.elapsed() > self.opt.silence {
@@ -264,14 +267,24 @@ impl Client {
                 last_ping = Instant::now();
                 send(&mut ws, "{\"type\":\"ping\"}".into())?;
             }
-            for frame in self.outgoing() {
-                self.log.debug(&format!("SEND {}", clip(&frame, 600)));
-                send(&mut ws, frame)?;
-            }
+            self.send_all(&mut ws, self.outgoing())?;
         }
         let _ = ws.close(None);
         let _ = ws.flush();
         Ok(())
+    }
+
+    fn send_all(&self, ws: &mut Socket, frames: Vec<String>) -> Result<(), String> {
+        for frame in frames {
+            self.log.debug(&format!("SEND {}", clip(&frame, 600)));
+            send(ws, frame)?;
+        }
+        Ok(())
+    }
+
+    /// Takes the queued replies. Events wait until Takaro confirmed the login and the protocol version.
+    fn answers(&self) -> Vec<String> {
+        self.lock().frames.drain(..).collect()
     }
 
     /// Takes the queued replies and events; numbers the events on v1.

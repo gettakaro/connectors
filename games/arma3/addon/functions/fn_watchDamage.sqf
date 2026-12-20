@@ -9,7 +9,10 @@ if (_unit getVariable ["takaro_watched", false]) exitWith {};
 _unit setVariable ["takaro_watched", true];
 // HandleDamage, because Dammaged only runs after EntityKilled. It returns nothing, so the damage stays as it is.
 _unit addEventHandler ["HandleDamage", {
-    params ["_unit", "", "", "", "_ammo"];
-    if (_ammo != "") then { _unit setVariable ["takaro_ammo", _ammo] };
+    params ["_unit", "", "", "_source", "_ammo", "", "_instigator"];
+    // A burning wreck explodes with no author, and the game still credits whoever did damage before it.
+    if (_ammo != "" && {!isNull _source || {!isNull _instigator} || {isNil { _unit getVariable "takaro_ammo" }}}) then {
+        _unit setVariable ["takaro_ammo", _ammo];
+    };
     nil
 }];
