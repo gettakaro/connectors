@@ -23,6 +23,7 @@
             "branch": "public"
           }
         },
+        "knownBranches": ["beta", "regex:^oldversion"],
         "readinessNote": "The Voxel Turf Dedicated Server (app 526340) has a Windows depot (526342) and a Linux depot (526341) under one build id. The connector is a Lua mod loaded by the server's own mod folder plus a relay program that talks to the server over its external UDP interface; nothing is compiled against the game, but the mod calls the server's Lua API by name, so every build needs a live retest before it is declared."
       }
     }

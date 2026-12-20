@@ -15,7 +15,7 @@
         "os": "linux",
         "depots": ["376031"],
         "channels": {"public": {"branch": "public"}},
-        "knownBranches": []
+        "knownBranches": ["experimental", "preaquatica", "timecapsule"]
       }
     }
   },

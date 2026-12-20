@@ -130,7 +130,8 @@ class _Watch:
         ]
 
     def is_known(self, label: str) -> bool:
-        return any(selector.match(label) for selector in self.known)
+        """Whether a selector covers the label, spelled as Steam does or as an issue shows it."""
+        return any(selector.match(name) for selector in self.known for name in (label, branch_name(label)))
 
 
 class SteamProvider(Provider):

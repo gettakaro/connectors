@@ -304,6 +304,7 @@ def test_steam_branches_classifies_against_the_watch_block(run: Any, steam: Any,
         steam.document, "latest_experimental", 25200000, {"294422": "3000000000000000001"}, pwdrequired=True
     )
     fake_steamcmd.add_branch(steam.document, "beta_test", 25300000, {"294422": "4000000000000000001"})
+    fake_steamcmd.add_branch(steam.document, "old_beta", 25100000, {"294422": "5000000000000000001"})
     steam.serve()
     watch_7d2d(
         repo,
@@ -317,7 +318,7 @@ def test_steam_branches_classifies_against_the_watch_block(run: Any, steam: Any,
                 "public": {"branch": "public"},
                 "latest_experimental": {"branch": "experimental", "enabled": False},
             },
-            "knownBranches": ["regex:^v[0-9]+(\\.[0-9]+)*$", "regex:^alpha[0-9]+(\\.[0-9]+)*$"],
+            "knownBranches": ["regex:^v[0-9]+(\\.[0-9]+)*$", "regex:^alpha[0-9]+(\\.[0-9]+)*$", "old-beta"],
         },
     )
 
@@ -333,6 +334,7 @@ def test_steam_branches_classifies_against_the_watch_block(run: Any, steam: Any,
     assert by_label["latest_experimental"]["encrypted"] == ["294422"]
     assert by_label["v3.2.0"]["classification"] == "known"
     assert by_label["alpha12.5"]["classification"] == "known"
+    assert by_label["old_beta"]["classification"] == "known"
     assert by_label["beta_test"]["classification"] == "unfamiliar"
 
 
@@ -1008,3 +1010,28 @@ def test_zomboid_unstable_branch_is_known() -> None:
     watch = _Watch({"id": "steam", "game": "zomboid", **record["sources"]["steam"]})
     assert watch.is_known("unstable")
     assert not watch.is_known("public")
+
+
+@pytest.mark.parametrize(
+    ("game", "known", "reviewed"),
+    [
+        ("ark", ["experimental", "preaquatica", "timecapsule"], ["experimental2"]),
+        ("bellwright", ["preview"], ["preview2"]),
+        ("css", ["prerelease", "previous_build"], ["beta"]),
+        ("empyrion", ["alpha5", "alpha12", "experimental", "previous-release"], ["alpha"]),
+        ("rust", ["new-engine", "new-engine-staging", "new-engine-release"], ["new-engines"]),
+        ("space-engineers", ["1.193", "1.203.6", "1.210", "dx9-32bit"], ["1", "1.210-test"]),
+        ("tf2", ["valve_ds", "prerelease", "double_physics_test"], ["valve"]),
+        ("voxelturf", ["beta", "oldversion1.1.1", "oldversion1.6.11a"], ["newversion"]),
+    ],
+)
+def test_archived_and_test_branches_are_known(game: str, known: list[str], reviewed: list[str]) -> None:
+    """Old versions and test branches never need a target; the public branch still does."""
+    from takaro_maint.providers.steam import _Watch
+
+    record = json.loads((REPO_ROOT / f"catalog/{game}/game.json").read_text())
+    watch = _Watch({"id": "steam", "game": game, **record["sources"]["steam"]})
+    for label in known:
+        assert watch.is_known(label), label
+    for label in ["public", *reviewed]:
+        assert not watch.is_known(label), label

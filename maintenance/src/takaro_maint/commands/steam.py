@@ -20,6 +20,7 @@ from typing import Any
 from .. import channels, net, output, paths
 from ..exit_codes import OK, ConflictError, IntegrityError, UpstreamUnavailable, UsageError
 from ..fingerprint import references_key
+from ..providers.steam import branch_name
 from ..steam import depotdownloader as dd
 from ..steam import steamcmd
 from ..steam.install import SteamInput
@@ -121,7 +122,8 @@ def _classify(label: str, watch: dict[str, Any]) -> str:
         return "watched"
     if label in channels.declared_labels(watch):
         return "declared"
-    return "known" if selects(label, _known(watch)) else "unfamiliar"
+    known = _known(watch)
+    return "known" if selects(label, known) or selects(branch_name(label), known) else "unfamiliar"
 
 
 def _branches(args: Any) -> int:
