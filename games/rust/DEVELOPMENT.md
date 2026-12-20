@@ -502,5 +502,5 @@ maintenance/bin/takaro-maint verify --game rust --artifacts dist --out reports \
 ## Testing status
 
 The rows the README marks ✅ are proven by `takaro-maint verify` with no client, on every CI run of
-the current target (build 27502668 with Carbon 2.0.271; see **Runtime CI**). Everything a client is
+the current target (build 27502668 with Carbon 2.0.273; see **Runtime CI**). Everything a client is
 needed for is still ⚠️ and unproven; see **Verification coverage** above.
