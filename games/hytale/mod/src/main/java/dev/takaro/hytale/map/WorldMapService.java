@@ -98,11 +98,6 @@ public final class WorldMapService {
         return tiles;
     }
 
-    /** Name of the world this map draws, or null until it is ready. */
-    public String worldName() {
-        return worldName;
-    }
-
     /** The protocol v1 Dimension id of the drawn world, or null until the map is ready. */
     public String dimensionId() {
         String name = worldName;

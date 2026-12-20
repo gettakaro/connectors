@@ -69,6 +69,23 @@ bool JsonParse(const std::string& text, JsonValue& out);
 // else (not numeric, fractional, out of range, wrong JSON type).
 bool ParseItemLevel(const std::string& text, uint8_t& level);
 bool ParseItemLevel(const JsonValue* v, uint8_t& level);
+// Ok only when the items are in the player's inventory. NoRoom: the amount does not fit; nothing was given, unless the
+// error text says how many were (only on a game build without the inventoryAdd gamedata).
+enum class GiveResult { Ok, NoRoom, Failed };
+// What the game reported for a give that carried the whole amount in one action.
+struct GiveReport {
+    bool added;          // the game ran its add-item step for this give
+    uint8_t gameError;   // its refusal code, 0 = none
+    uint32_t remaining;  // how many did not fit
+    bool measured;       // gained is known
+    int64_t gained;      // change of the player's total of this item
+};
+const uint8_t kGiveDidNotFit = 0x1f;  // the game's own code for "no inventory takes this item"
+GiveResult ExactGiveResult(const std::string& player, const std::string& item, uint32_t amount, const GiveReport& r, std::string& err);
+
+// Why a give was refused for lack of space. fits: how many would have fitted; given: how many the player did get.
+std::string GiveNoRoomText(const std::string& player, const std::string& item, uint32_t amount, uint32_t fits, uint32_t given);
+
 // Item rarity for give (console `give ... [level] [rarity]`): common, uncommon, rare, epic or legendary, any case, as
 // AdminInventoryCreateAction.rarity 0-4. Returns false on anything else.
 bool ParseItemRarity(const std::string& text, int& rarity);

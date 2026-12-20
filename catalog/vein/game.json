@@ -38,7 +38,7 @@
     }
   },
   "legacyAssetAliases": {
-    "takaro-vein-plugin.tar.gz": "linux-27466189/plugin"
+    "takaro-vein-plugin.tar.gz": "linux-27535638/plugin"
   },
   "devServers": {
     "composeFile": "vein.yml"

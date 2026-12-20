@@ -80,24 +80,13 @@ describe('the catalogue keeps non-giveable rows resolvable but out of listItems'
     expect(isGiveable({ code: 'X', category: 'weapon' })).toBe(true);
   });
 
-  // Only where the FULL catalogue has been generated (`npm run catalogue`): the published tree
-  // ships a placeholder of our own rows, which by design does not name the wiki-sourced codes.
-  const full = (() => {
-    try {
-      const f = path.resolve(import.meta.dirname, '..', '..', 'data', 'items.json');
-      return JSON.parse(readFileSync(f, 'utf8')).placeholder !== true;
-    } catch {
-      return false;
-    }
-  })();
-  it.runIf(full)('the shipped catalogue names every code seen in the live database', () => {
+  it('the shipped catalogue names every code seen in the live database', () => {
     const catalogue = new Catalogue({
       itemsFile: path.resolve(import.meta.dirname, '..', '..', 'data', 'items.json'),
       entitiesFile: '',
     });
     catalogue.load();
-    // Every template_id observed on TakaroTest's pawn, 2026-09-21. `sftnj`/`wy1ll` are wiki-generated codes for a real
-    // item and a contract item; they resolve, which is what matters for display.
+    // Every template_id observed on TakaroTest's pawn, 2026-09-21.
     const live = [
       'Ammo', 'AzuriteOre', 'Crysknife', 'Emote_Bow_01', 'Emote_Clap_01', 'Emote_Follow_01', 'Emote_IxianSecret_01',
       'Emote_No_01', 'Emote_Point_01', 'Emote_ShakeOffSand_01', 'Emote_Sit_01', 'Emote_Threaten_01', 'Emote_Yes_01',

@@ -335,6 +335,13 @@ enum GiveState : LONG { kGiveIdle = 0, kGiveActive = 1, kGiveDone = 2 };
 struct Give {
     uint32_t eid = 0, itemId = 0, version = 0, consumedAtDone = 0;
     uint16_t count = 0;  // informational: the game ignores AdminInventoryCreateAction.count
+    uint32_t want = 0;   // exact give: the amount AddItemDetour asks the game for; 0 = leave the game's own 1 / full stack
+    int addCalls = 0;    // exact give: times AddItemDetour saw the admin create
+    uint8_t gameError = 0;   // exact give: the game's own refusal code, 0 = none
+    uint32_t remaining = 0;  // exact give: how many did not fit (the game then rolled the whole give back)
+    bool cancelled = false;  // the request gave up waiting: an add that has not started yet must not run
+    bool measured = false;   // gained is known
+    int64_t before = -1, gained = 0;  // the player's total of this item around the job run that consumed the action
     bool fullStack = false;
     uint8_t level = 0;  // AdminInventoryCreateAction.level; 0 = the item's default level
     int rarity = -1;    // AdminInventoryCreateAction.rarity 0 Common .. 4 Legendary; -1 = the item's default rarity
@@ -345,24 +352,88 @@ Give g_give;
 volatile LONG g_giveState = kGiveIdle;
 volatile LONG g_bypassEid = 0;
 SrwLock g_giveSerial;  // one give at a time
+volatile LONG g_giveTid = 0;  // thread inside the game's inventory_actions job with a give pending, 0 = none
+
+// The player's total of one item over every linked inventory; -1 when it cannot be read.
+int64_t InventoryTotal(uint64_t world, uint32_t eid, uint32_t itemId) {
+    CompRef su = Read(world, kInventorySetup, eid);
+    if (!su.ptr || su.size < 0x50) return -1;
+    int64_t total = 0;
+    for (int k = 0; k < 16; k++) {
+        uint32_t inv = *(uint32_t*)((uint8_t*)su.ptr + 4 * k);
+        if (!inv) continue;
+        CompRef r = Read(world, kInventory, inv);
+        if (!r.ptr) continue;
+        for (size_t j = 0; j < (size_t)(r.size / 12); j++) {
+            const uint32_t* st = (const uint32_t*)((uint8_t*)r.ptr + j * 12);
+            if (st[0] == itemId) total += st[1];
+        }
+    }
+    return total;
+}
+
+// The game's "add N of an item to this player" transaction step. It tops up existing stacks, then fills empty slots, and
+// reports how many did not fit. The admin create calls it with 1 or a full stack and keeps a partial result; for our give
+// it gets the whole amount, and a result that did not fit completely becomes an error, on which the admin create rolls
+// the transaction back (the path the game itself takes when nothing fits). Every other caller passes straight through.
+struct AddItemResult {
+    uint8_t error;
+    uint8_t pad[7];
+    uint32_t remaining;
+};
+static_assert(offsetof(AddItemResult, remaining) == 8, "result layout");
+using AddItemFn = AddItemResult*(__fastcall*)(AddItemResult* out, uint64_t tx, uint64_t eid, uint64_t slot, uint32_t itemId,
+                                              uint32_t count, uint64_t a7, uint64_t a8, uint64_t a9);
+AddItemFn g_origAddItem = nullptr;
+uintptr_t g_adminAddRet = 0;  // return address of the add call in the admin create
+
+AddItemResult* __fastcall AddItemDetour(AddItemResult* out, uint64_t tx, uint64_t eid, uint64_t slot, uint32_t itemId,
+                                        uint32_t count, uint64_t a7, uint64_t a8, uint64_t a9) {
+    if ((uintptr_t)__builtin_return_address(0) != g_adminAddRet || !g_giveTid || (DWORD)g_giveTid != GetCurrentThreadId())
+        return g_origAddItem(out, tx, eid, slot, itemId, count, a7, a8, a9);
+    bool ours;
+    {
+        Guard g(g_giveLock);
+        ours = g_give.want && (uint32_t)eid == g_give.eid && itemId == g_give.itemId && !g_give.addCalls;
+        if (ours && g_give.cancelled) {
+            *out = AddItemResult{kGiveDidNotFit, {}, count};
+            return out;
+        }
+        if (ours) count = g_give.want, g_give.addCalls++;
+    }
+    // Not under the lock: a slow game call must not block the waiting request. g_give cannot be replaced meanwhile, a new
+    // give does not start while g_giveTid is set.
+    AddItemResult* r = g_origAddItem(out, tx, eid, slot, itemId, count, a7, a8, a9);
+    if (!ours) return r;
+    Guard g(g_giveLock);
+    g_give.gameError = out->error;
+    g_give.remaining = out->error ? g_give.want : out->remaining;
+    if (!out->error && out->remaining) out->error = kGiveDidNotFit;
+    return r;
+}
+
+// Marks the give as consumed and measures what it brought. Needs g_giveLock.
+void GiveFinish(uint64_t world) {
+    g_give.consumedAtDone = g_give.version;
+    int64_t after = InventoryTotal(world, g_give.eid, g_give.itemId);
+    g_give.measured = g_give.before >= 0 && after >= 0;
+    if (g_give.measured) g_give.gained = after - g_give.before;
+    InterlockedExchange(&g_bypassEid, 0);
+    InterlockedExchange(&g_giveState, kGiveDone);
+}
 
 void GiveTryInject() {
     uint64_t server = (uint64_t)g_server;
     if (!server) return;
     Guard g(g_giveLock);
-    if (g_giveState != kGiveActive) return;
+    if (g_giveState != kGiveActive || g_give.cancelled) return;
     uint64_t world = World(server);
     CompRef pi = Read(world, kPlayerInput, g_give.eid);
     CompRef sc = Read(world, kServerConsumed, g_give.eid);
     if (!pi.ptr || !sc.ptr || pi.size < L.piCreateVer + 16 || sc.size < L.scCreateVer + 4) return;
     uint32_t consumed = *(uint32_t*)((uint8_t*)sc.ptr + L.scCreateVer);
     if (!g_give.version) g_give.version = consumed + 1;
-    if (consumed == g_give.version) {
-        g_give.consumedAtDone = consumed;
-        InterlockedExchange(&g_bypassEid, 0);
-        InterlockedExchange(&g_giveState, kGiveDone);
-        return;
-    }
+    if (consumed == g_give.version) return GiveFinish(world);
     uint8_t* a = (uint8_t*)pi.ptr + L.piCreateVer - 4;  // AdminInventoryCreateAction (20 B)
     memcpy(a, &g_give.itemId, 4);
     memcpy(a + 4, &g_give.version, 4);
@@ -372,6 +443,8 @@ void GiveTryInject() {
     if (g_give.rarity >= 0) a[10] = 1, a[11] = (uint8_t)g_give.rarity;  // hasItemRarity, rarity
     a[14] = g_give.fullStack ? 1 : 0;  // createFullStack: AdminInventoryCreate (0x153ef0) creates maxStackSize, else 1
     g_give.injections++;
+    g_give.before = InventoryTotal(world, g_give.eid, g_give.itemId);
+    InterlockedExchange(&g_giveTid, (LONG)GetCurrentThreadId());
     InterlockedExchange(&g_bypassEid, (LONG)g_give.eid);
 }
 
@@ -381,11 +454,8 @@ void GiveCheckConsumed() {
     Guard g(g_giveLock);
     if (g_giveState != kGiveActive || !g_give.version) return;
     CompRef sc = Read(World(server), kServerConsumed, g_give.eid);
-    if (sc.ptr && *(uint32_t*)((uint8_t*)sc.ptr + L.scCreateVer) == g_give.version) {
-        g_give.consumedAtDone = g_give.version;
-        InterlockedExchange(&g_bypassEid, 0);
-        InterlockedExchange(&g_giveState, kGiveDone);
-    }
+    if (sc.ptr && *(uint32_t*)((uint8_t*)sc.ptr + L.scCreateVer) == g_give.version)
+        GiveFinish(World(server));
 }
 
 uint64_t __fastcall InvJobDetour(uint64_t sys, uint64_t b, uint64_t c, uint64_t d) {
@@ -393,6 +463,7 @@ uint64_t __fastcall InvJobDetour(uint64_t sys, uint64_t b, uint64_t c, uint64_t 
     if (g_giveState == kGiveActive) GiveTryInject();
     uint64_t ret = g_origInvJob(sys, b, c, d);
     if (g_giveState == kGiveActive) GiveCheckConsumed();
+    if ((DWORD)g_giveTid == GetCurrentThreadId()) InterlockedExchange(&g_giveTid, 0);
     return ret;
 }
 
@@ -862,6 +933,26 @@ void WorldInitCapabilities() {
     st.SetCapability("executeCommand", "ok", "plugin-defined command set (see /command help)");
 }
 
+// Optional: lets one create action carry the whole amount, all or nothing (AddItemDetour). Without it (a build whose
+// gamedata has no inventoryAdd) a give runs stack by stack.
+static void InstallExactGive() {
+    std::string how, err;
+    uint32_t add = profile::Fn("inventoryAdd", how);
+    uint32_t ret = profile::CallsiteRet("inventoryAdminAddRet");
+    if (!add || !ret) how = add ? "gamedata lacks inventoryAdminAddRet" : how;
+    else if (scan::CallDest(ret - 5) != add) how = "gamedata inventoryAdminAddRet is not a call to inventoryAdd";
+    else {
+        g_adminAddRet = scan::Base() + ret;
+        if (InstallHook(add, (LPVOID)&AddItemDetour, (LPVOID*)&g_origAddItem, err)) {
+            RecordResolve("inventoryAdd", add, "hook installed", true);
+            return;
+        }
+        g_origAddItem = nullptr;
+        how = "inventoryAdd hook: " + err;
+    }
+    RecordResolve("inventoryAdd", 0, how + "; gives run stack by stack", false);
+}
+
 void WorldHooksInit() {
     auto& st = PluginState::Get();
     std::string how, err;
@@ -921,6 +1012,7 @@ void WorldHooksInit() {
             snprintf(b, sizeof b, "gamedata; gate ret=0x%x PlayerInput+0x%x ServerConsumed+0x%x", gate, L.piCreateVer, L.scCreateVer);
             RecordResolve("isAdminEntity", isAdmin, "hook installed", true);
             RecordResolve("inventoryActions", inv, std::string("hook installed; ") + b, true);
+            InstallExactGive();
         }
     } else if (isAdmin && inv) {
         for (uint32_t a = inv; a < inv + 0x200; a++)
@@ -1101,7 +1193,9 @@ void WorldHousekeep() {
         st.SetCapability("playerInventory", "ok", "InventorySetup -> Inventory via updatePlayers detour");
     }
     if (g_teleportOk) st.SetCapability("teleport", "ok", "Teleport component via World_addComponent");
-    if (g_giveOk) st.SetCapability("giveItem", "ok", "admin inventory-create action + isAdminEntity bypass");
+    if (g_giveOk)
+        st.SetCapability("giveItem", "ok", g_origAddItem ? "admin inventory-create action + isAdminEntity bypass, whole amount in one action"
+                                                         : "admin inventory-create action + isAdminEntity bypass, stack by stack");
     if (g_chatSendOk) st.SetCapability("sendMessage", "ok", "ChatSystem::addMessage broadcast (+recipient done-mask)");
 }
 
@@ -1293,11 +1387,11 @@ bool WorldInventoryJson(const std::string& name, std::string& json, std::string&
     return true;
 }
 
-bool WorldGiveItem(const std::string& name, const ItemDef& item, uint32_t amount, std::string& err, std::string& detail,
-                   uint8_t level, int rarity) {
+GiveResult WorldGiveItem(const std::string& name, const ItemDef& item, uint32_t amount, std::string& err, std::string& detail,
+                         uint8_t level, int rarity) {
     if (!g_giveOk) {
         err = "giveItem unavailable (inventory_actions/isAdminEntity unresolved)";
-        return false;
+        return GiveResult::Failed;
     }
     Guard serial(g_giveSerial);
     uint32_t eid = 0;
@@ -1311,33 +1405,24 @@ bool WorldGiveItem(const std::string& name, const ItemDef& item, uint32_t amount
             },
             res, e2)) {
         err = e2;
-        return false;
+        return GiveResult::Failed;
     }
     if (res.empty() || res[0] == '!') {
         err = res.empty() ? "player lookup failed" : res.substr(1);
-        return false;
+        return GiveResult::Failed;
     }
     eid = (uint32_t)strtoul(res.c_str(), nullptr, 10);
-    // AdminInventoryCreate ignores `count`: each action creates exactly 1, or maxStackSize with createFullStack.
-    // So `amount` = full-stack actions + single-item actions. PIDE items (unique instances) always come one by one.
-    uint32_t maxStack = item.pide ? 1 : (item.maxStack ? item.maxStack : 1);
-    uint32_t fullActions = maxStack > 1 ? amount / maxStack : 0;
-    uint32_t singles = maxStack > 1 ? amount % maxStack : amount;
-    uint32_t actions = fullActions + singles;
-    if (actions > 64) {
-        err = "amount needs " + std::to_string(actions) + " create actions (max 64 per request; use multiples of the stack size " +
-              std::to_string(maxStack) + ")";
-        return false;
-    }
-    uint32_t left = amount;
-    for (uint32_t k = 0; k < actions; k++) {
-        bool full = k < fullActions;
-        uint16_t count = (uint16_t)(full ? maxStack : 1);
+    auto run = [&](uint32_t want, bool full, uint16_t count, Give& snap) {
         {
             Guard g(g_giveLock);
+            if (g_giveTid) {
+                err = "the game is still busy with the previous give";
+                return false;
+            }
             g_give = Give{};
             g_give.eid = eid;
             g_give.itemId = item.itemId;
+            g_give.want = want;
             g_give.count = count;
             g_give.fullStack = full;
             g_give.level = level;
@@ -1346,28 +1431,79 @@ bool WorldGiveItem(const std::string& name, const ItemDef& item, uint32_t amount
         }
         uint64_t t0 = NowMs();
         while (g_giveState == kGiveActive && NowMs() - t0 < 4000) Sleep(10);
-        Give snap;
+        bool done, busy;
+        {
+            Guard g(g_giveLock);
+            if (g_giveState == kGiveActive) g_give.cancelled = true;
+            InterlockedExchange(&g_bypassEid, 0);
+        }
+        // Timed out in the middle of the game's job: its result decides, so let that job run end first.
+        for (t0 = NowMs(); g_giveTid && NowMs() - t0 < 3000;) Sleep(10);
         {
             Guard g(g_giveLock);
             snap = g_give;
-            if (g_giveState == kGiveActive) InterlockedExchange(&g_giveState, kGiveIdle);
-            InterlockedExchange(&g_bypassEid, 0);
-        }
-        char b[200];
-        snprintf(b, sizeof b, "action %u/%u: item=0x%08x count=%u version=%u injections=%d consumed=%s", k + 1, actions,
-                 item.itemId, count, snap.version, snap.injections, g_giveState == kGiveDone ? "yes" : "no");
-        PluginLog("give: %s eid=%u %s", name.c_str(), eid, b);
-        detail += (detail.empty() ? "" : "; ") + std::string(b);
-        if (g_giveState != kGiveDone) {
-            err = snap.injections ? "the game did not consume the create action within 4 s"
-                                  : "inventory_actions never ran with the player's input (no injection)";
+            busy = g_giveTid != 0;
+            done = g_giveState == kGiveDone;
             InterlockedExchange(&g_giveState, kGiveIdle);
-            return false;
         }
-        InterlockedExchange(&g_giveState, kGiveIdle);
-        left -= count < left ? count : left;
+        if (!done)
+            err = busy              ? "the game is stuck in the give; check the player's inventory before trying again"
+                  : snap.injections ? "the game did not consume the create action within 4 s"
+                                    : "inventory_actions never ran with the player's input (no injection)";
+        return done;
+    };
+    auto log = [&](const std::string& line) {
+        PluginLog("give: %s eid=%u item=0x%08x %s", name.c_str(), eid, item.itemId, line.c_str());
+        detail += (detail.empty() ? "" : "; ") + line;
+    };
+    const char* known = ItemLabelById(item.itemId);
+    std::string label = known ? known : DisplayName(item.code, NameKind::Item);
+    Give snap;
+    if (g_origAddItem) {
+        bool done = run(amount, false, 1, snap);
+        char b[220];
+        snprintf(b, sizeof b, "amount=%u version=%u injections=%d consumed=%s adds=%d gameError=0x%x remaining=%u gained=%lld",
+                 amount, snap.version, snap.injections, done ? "yes" : "no", snap.addCalls, snap.gameError, snap.remaining,
+                 (long long)snap.gained);
+        log(b);
+        if (!done) return GiveResult::Failed;
+        return ExactGiveResult(name, label, amount, {snap.addCalls > 0, snap.gameError, snap.remaining, snap.measured, snap.gained}, err);
     }
-    return true;
+    // A build whose gamedata lacks inventoryAdd: AdminInventoryCreate ignores `count`, so each action creates exactly 1, or
+    // maxStackSize with createFullStack. `amount` = full-stack actions + single-item actions; unique items come one by one.
+    uint32_t maxStack = item.pide ? 1 : (item.maxStack ? item.maxStack : 1);
+    uint32_t fullActions = maxStack > 1 ? amount / maxStack : 0;
+    uint32_t actions = fullActions + (maxStack > 1 ? amount % maxStack : amount);
+    if (actions > 64) {
+        err = "amount needs " + std::to_string(actions) + " create actions (max 64 per request; use multiples of the stack size " +
+              std::to_string(maxStack) + ")";
+        return GiveResult::Failed;
+    }
+    uint32_t given = 0;
+    for (uint32_t k = 0; k < actions; k++) {
+        bool full = k < fullActions;
+        uint32_t count = full ? maxStack : 1;
+        bool done = run(0, full, (uint16_t)count, snap);
+        char b[200];
+        snprintf(b, sizeof b, "action %u/%u: count=%u version=%u injections=%d consumed=%s gained=%lld", k + 1, actions, count,
+                 snap.version, snap.injections, done ? "yes" : "no", (long long)snap.gained);
+        log(b);
+        if (snap.gained > 0) given += (uint32_t)snap.gained;
+        if (!done) {
+            if (given) err += "; " + std::to_string(given) + " of " + std::to_string(amount) + " were given";
+            return GiveResult::Failed;
+        }
+        if (!snap.measured) {
+            err = "could not read the inventory after the give; " + std::to_string(given) + " of " + std::to_string(amount) +
+                  " confirmed";
+            return GiveResult::Failed;
+        }
+        if (snap.gained < (int64_t)count) {
+            err = GiveNoRoomText(name, label, amount, given, given);
+            return GiveResult::NoRoom;
+        }
+    }
+    return GiveResult::Ok;
 }
 
 // Account hash of the machine `handle` from the session manager's active record table (1.0 layout), 0 if absent.

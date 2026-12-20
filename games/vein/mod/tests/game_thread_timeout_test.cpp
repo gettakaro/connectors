@@ -75,7 +75,8 @@ int main() {
     if (GameThread::TestQueued() != 256) return 9;
     GameThread::Run([] {}, 0);
     if (GameThread::TestQueued() != 256) return 10;
-    for (int i = 0; i < 16; ++i) GameThread::TestPumpOnce();
+    // A tick always runs one job, and more only while its time budget lasts.
+    for (int i = 0; i < 256 && GameThread::TestQueued(); ++i) GameThread::TestPumpOnce();
     if (GameThread::TestQueued() != 0) return 11;
 
     puts("game-thread timeout ownership: passed");

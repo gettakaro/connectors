@@ -403,6 +403,10 @@ void Adversarial() {
     // explicit nulls in args (Takaro sends them for optional fields)
     resp = r.Call("giveItem", std::string("{\"gameId\":\"") + LIMON + "\",\"item\":\"Wood\",\"amount\":null,\"quality\":null}");
     CHECK(resp.get("payload") && !resp.get("error"));
+    // a give that does not fit answers an error, never success, in the plugin's own words
+    resp = r.Call("giveItem", std::string("{\"gameId\":\"") + LIMON + "\",\"item\":\"TooMany\",\"amount\":5}");
+    CHECK(!resp.get("payload") && resp.get("error") &&
+          resp.get("error")->str == "Limon has no inventory space for 5 x Torch; nothing was given");
     resp = r.Call("getPlayers", "null");  // (the kick above took Limon offline in the mock)
     CHECK(resp.get("payload") && resp.get("payload")->type == JsonValue::Array && resp.get("payload")->arr.size() == 1);
     // missing action / missing requestId

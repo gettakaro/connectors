@@ -123,7 +123,7 @@ cp -R "${PROJECT_ROOT}/sidecar/dist" \
       "${PROJECT_ROOT}/sidecar/scripts" \
       "${PROJECT_ROOT}/sidecar/data" "${SPKG}/"
 cp "${PROJECT_ROOT}/sidecar/package.json" "${PROJECT_ROOT}/sidecar/package-lock.json" \
-   "${PROJECT_ROOT}/sidecar/Dockerfile" "${PROJECT_ROOT}/sidecar/docker-entrypoint.sh" \
+   "${PROJECT_ROOT}/sidecar/Dockerfile" \
    "${PROJECT_ROOT}/sidecar/.env.example" "${PROJECT_ROOT}/docker-compose.example.yml" "${SPKG}/"
 # Not the source tree's .dockerignore: that one excludes dist/ for Dockerfile.dev, which builds it,
 # and the release Dockerfile COPYs the prebuilt dist/ instead.
@@ -138,14 +138,15 @@ rm -rf "${SPKG}/dist/__tests__" "${SPKG}/dist/testing"
 # points at has to exist in the packaged dist/.
 [ -f "${SPKG}/dist/index.js" ] || { echo "build-release: missing dist/index.js in the sidecar package" >&2; exit 1; }
 
-# The catalogue is generated, never shipped: make sure a local `npm run catalogue` has not
-# left a wiki-derived dataset in the tarball. See sidecar/data/ATTRIBUTION.md.
-rm -f "${SPKG}/data/SOURCES.md"
-if ! grep -q '"placeholder": true' "${SPKG}/data/items.json"; then
-  echo "!! sidecar/data/items.json is not the placeholder - refusing to ship a generated catalogue" >&2
-  echo "   (run: git checkout -- games/dune/sidecar/data/items.json)" >&2
-  exit 1
-fi
+# The wiki's data may not be redistributed (sidecar/data/ATTRIBUTION.md), so a local `npm run catalogue`
+# must not end up in the tarball; the bundled tables are the game's own and must be there.
+rm -f "${SPKG}/data/wiki-items.json"
+for table in items entities; do
+  if ! grep -q '"gameBuild": ' "${SPKG}/data/${table}.json"; then
+    echo "build-release: sidecar/data/${table}.json was not written by scripts/extract-catalogue.py" >&2
+    exit 1
+  fi
+done
 
 sed -e "s|@VERSION@|${VERSION}|g" -e "s|@REVISION@|${DUNE_REVISION}|g" -e "s|@TARGET@|${DUNE_TARGET}|g" \
     "${SCRIPT_DIR}/templates/sidecar-README.release.txt" > "${SPKG}/README.release.txt"

@@ -25,7 +25,7 @@
             "branch": "public"
           }
         },
-        "knownBranches": [],
+        "knownBranches": ["prerelease", "previous-build"],
         "readinessNote": "One Steam build id covers both platforms (shared content depot 232330, Linux depot 232336, Windows depot 232335). The connector is a SourceMod plugin that uses game events, netprops and SDK calls by name, not code addresses, so a new build usually keeps working; a new build can still break MetaMod:Source or SourceMod, and every build needs a live retest before it is declared."
       }
     }

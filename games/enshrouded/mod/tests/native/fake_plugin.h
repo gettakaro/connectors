@@ -275,6 +275,8 @@ private:
                 native::Put(pos, "z", *body.get("z"));
                 native::Put(locations, gid, pos);
             }
+            if (path == "/give" && bstr("code") == "TooMany")
+                return Err(409, "Limon has no inventory space for 5 x Torch; nothing was given");
             if (path == "/kick") native::Put(*p, "online", native::JBool(false));
             return {200, "{\"ok\":true}"};
         }

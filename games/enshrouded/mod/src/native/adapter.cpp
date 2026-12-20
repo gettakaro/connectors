@@ -167,7 +167,14 @@ public:
             const JsonValue* q = args.get("quality");
             if (q && q->type != JsonValue::Null && !(q->type == JsonValue::String && q->str.empty()))
                 b.S("quality", JsString(q));
-            plugin_.Post("/give", b.Done());
+            try {
+                plugin_.Post("/give", b.Done());
+            } catch (const NativeError& e) {
+                // no room: the plugin's sentence is for the admin or shop buyer, without the HTTP wrapping
+                if (e.status != 409) throw;
+                size_t at = std::string(e.what()).find(": ");
+                throw NativeError(e.kind, at == std::string::npos ? e.what() : std::string(e.what()).substr(at + 2), e.status);
+            }
             return JObj();
         }
         if (action == "listItems") return MapList(plugin_.Request("GET", "/items"), MapItemDefinition);

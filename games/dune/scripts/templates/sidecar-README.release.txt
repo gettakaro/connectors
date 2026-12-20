@@ -26,7 +26,7 @@ Option B - plain Node.js 22 on the host:
 2. Set at least DUNE_PG_URL, DUNE_RMQ_URL, DUNE_GM_AUTH_TOKEN and DUNE_GM_PUBLISHER in the
    environment (see .env.example). TAKARO_REGISTRATION_TOKEN can go in the environment or in
    ../.env (beside this folder), which is re-read every 5 s.
-3. npm run catalogue      # builds the item catalogue; see data/ATTRIBUTION.md
+3. Optional: npm run catalogue      # adds item descriptions from the wiki; see data/ATTRIBUTION.md
 4. node dist/index.js
 
 Verify: the sidecar log prints "Identified with Takaro (gameServerId=...)", the server shows as

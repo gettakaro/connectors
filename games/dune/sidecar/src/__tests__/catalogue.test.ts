@@ -1,11 +1,13 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { Catalogue } from '../dune/catalogue.js';
+import { loadConfig } from '../dune/config.js';
 // The generator is plain ESM with no dependencies, so the test suite imports its real predicates rather than
 // re-implementing them — the rule that decides what ships is the rule that is tested.
-import { buildEntities, buildItems, cleanText, fixMojibake, isDevName, validate } from '../../scripts/gen-catalogue.mjs';
+import { buildItems, cleanText, fixMojibake, isDevName, validate } from '../../scripts/gen-catalogue.mjs';
 import { FIXTURE_ENTITIES, FIXTURE_ITEMS, harness } from './helpers.js';
 import type { TakaroItem } from '../dune/types.js';
 
@@ -87,25 +89,11 @@ describe('generator', () => {
   it('its own validator passes on its own output', () => {
     const { rows } = buildItems(api);
     expect(validate(rows, 'items')).toEqual([]);
-    expect(validate(buildEntities(), 'entities')).toEqual([]);
   });
 
   it('the validator is what would stop a bad catalogue being written', () => {
     expect(validate([{ code: 'BP_X', name: 'BP_X_C' }], 'items')).toHaveLength(1);
     expect(validate([{ code: 'A', name: 'Alpha' }, { code: 'a', name: 'Alpha again' }], 'items')).toContain('items: duplicate code a');
-  });
-
-  it('ships only entities it can actually name', () => {
-    const entities = buildEntities();
-    expect(entities.length).toBeGreaterThan(0);
-    for (const entity of entities) {
-      expect(isDevName(entity.name, entity.code)).toBe(false);
-      expect(['hostile', 'friendly', 'neutral']).toContain(entity.type);
-    }
-    // Vehicle spawn codes live in the cooked `DT_VehicleTemplates` and are NOT recoverable from the Linux server
-    // binary or the wiki API, so no vehicle row may be invented here. If that ever changes, this test changes with
-    // it — deliberately.
-    expect(entities.some((e) => /sandbike|buggy|ornithopter/i.test(e.name))).toBe(false);
   });
 });
 
@@ -131,26 +119,73 @@ describe('the loader reports the catalogue honestly', () => {
   });
 });
 
-/**
- * The generated catalogue is a gitignored build artefact, so this block only runs where the generator has been run
- * (the rig, and any dev box that ran `npm run catalogue`). Where it exists it must hold up to the same rule as the
- * fixtures — a real regression guard against a wiki edit that puts an asset id in a title field.
- */
-const generated =
-  fs.existsSync(path.join(DATA_DIR, 'items.json')) &&
-  JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'items.json'), 'utf8')).placeholder !== true;
-describe.runIf(generated)('the generated catalogue on this machine', () => {
-  const parsed = generated ? JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'items.json'), 'utf8')) : { rows: [] };
+describe('the bundled tables', () => {
+  const bundled = { itemsFile: path.join(DATA_DIR, 'items.json'), entitiesFile: path.join(DATA_DIR, 'entities.json') };
+  const load = (wikiItemsFile?: string) => {
+    const catalogue = new Catalogue({ ...bundled, wikiItemsFile });
+    catalogue.load();
+    return catalogue;
+  };
+  const wikiFile = (content: string) => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dune-wiki-')), 'wiki-items.json');
+    fs.writeFileSync(file, content);
+    return file;
+  };
 
-  it('is large, licensed and attributed', () => {
-    expect(parsed.rows.length).toBeGreaterThan(1000);
-    expect(parsed.license).toBe('CC-BY-NC-SA-4.0');
-    expect(parsed.sourceUrl).toMatch(/awakening\.wiki/);
-    expect(fs.existsSync(path.join(DATA_DIR, 'SOURCES.md'))).toBe(true);
+  it('are what a default configuration loads, with no network and no generator run', () => {
+    const config = loadConfig({ DUNE_PG_URL: 'postgres://u:p@h/db', TAKARO_DATA_DIR: '/somewhere/else' });
+    expect(config).toMatchObject(bundled);
+    const catalogue = load(path.join(DATA_DIR, 'no-such-wiki-file.json'));
+    expect(catalogue.listItems().length).toBeGreaterThan(2000);
+    expect(catalogue.listEntities().length).toBeGreaterThan(300);
+    expect(catalogue.displayName('Ammo')).toBe('Light Darts');
+    expect(catalogue.displayName('SolarisCoin')).toBe('Solari');
   });
 
-  it('contains no dev-style name and no duplicate code', () => {
-    expect(validate(parsed.rows, 'items')).toEqual([]);
+  it('hold readable names and unique codes', () => {
+    for (const file of Object.values(bundled)) {
+      const { rows } = JSON.parse(fs.readFileSync(file, 'utf8')) as { rows: { code: string; name: string }[] };
+      expect(new Set(rows.map((r) => r.code)).size).toBe(rows.length);
+      expect(rows.filter((r) => /_/.test(r.name) || r.name !== r.name.trim() || !/[a-z]{2}/i.test(r.name))).toEqual([]);
+    }
+  });
+
+  it('tell hostile NPCs from neutral ones', () => {
+    const type = (code: string) => load().listEntities().find((e) => e.code === code)?.type;
+    expect(type('Atreides Hoplite')).toBe('hostile');
+    expect(type('Banker')).toBe('neutral');
+  });
+
+  it('keep a name for emotes and deprecated items but do not offer them', () => {
+    const catalogue = load();
+    const offered = new Set(catalogue.listItems().map((i) => i.code));
+    for (const code of ['Emote_Bow_01', 'D_KindjalSchematic']) {
+      expect(catalogue.displayName(code)).toBeTruthy();
+      expect(offered.has(code)).toBe(false);
+    }
+  });
+
+  it('take descriptions and new items from the wiki, but keep the game names', () => {
+    const before = load().listItems().length;
+    const catalogue = load(
+      wikiFile(
+        JSON.stringify({
+          rows: [
+            { code: 'Ammo', name: 'Wrong Name', description: 'Small darts.' },
+            { code: 'BrandNewThing', name: 'Brand New Thing' },
+            { code: 'D_RetiredThing', name: 'Retired Thing' },
+          ],
+        }),
+      ),
+    );
+    expect(catalogue.listItems('Ammo').find((i) => i.code === 'Ammo')).toEqual({ code: 'Ammo', name: 'Light Darts', description: 'Small darts.' });
+    expect(catalogue.listItems('BrandNewThing')).toHaveLength(1);
+    expect(catalogue.listItems('D_RetiredThing')).toEqual([]);
+    expect(catalogue.listItems()).toHaveLength(before + 1);
+  });
+
+  it('survive a broken wiki file', () => {
+    expect(load(wikiFile('<html>502 Bad Gateway</html>')).listItems()).toEqual(load().listItems());
   });
 });
 
