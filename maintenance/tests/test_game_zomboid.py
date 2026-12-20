@@ -702,9 +702,8 @@ def test_verify_hooks_regexes_and_check_ids() -> None:
     assert "BOUND, not FIRED" in hooks.COVERAGE_NOTE
 
 
-def test_the_catalogue_rule_states_the_limit_instead_of_pretending_there_is_none() -> None:
-    """Build 42 leaves a few hundred script rows unnamed; a broken lookup leaves thousands."""
-    named = [{"code": f"Base.Item{n}", "name": f"Item {n}"} for n in range(100)]
+def test_the_catalogue_rule_fails_when_the_display_name_lookup_is_broken() -> None:
+    named = [{"code": f"Base.Item{n}", "name": f"Thing {n}"} for n in range(100)]
     unnamed = [{"code": f"Base.Wound_{n}", "name": f"Base.Wound_{n}"} for n in range(4)]
     spot = {"code": "Base.Axe", "name": "Firefighter Axe"}
 
@@ -720,6 +719,12 @@ def test_the_catalogue_rule_states_the_limit_instead_of_pretending_there_is_none
     problems, _ = hooks._catalogue_problems(broken, "items", ("Base.Axe", "Firefighter Axe"))
     assert any("display-name lookup looks broken" in problem for problem in problems)
     assert any("Base.Axe" in problem for problem in problems)
+
+    # The agent spells out a code it has no name for, so a broken lookup can look like this too.
+    spelled = [{"code": row["code"], "name": row["code"].replace("Base.Item", "Item ")} for row in named]
+    problems, detail = hooks._catalogue_problems([*spelled, spot], "items", ("Base.Axe", "Firefighter Axe"))
+    assert detail["spelledOut"]["count"] == 100
+    assert any("display-name lookup looks broken" in problem for problem in problems)
 
 
 def test_a_catalogue_entry_that_keeps_its_script_id_as_a_name_is_named_in_the_detail() -> None:

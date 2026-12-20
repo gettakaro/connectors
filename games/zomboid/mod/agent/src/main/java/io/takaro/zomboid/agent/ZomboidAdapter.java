@@ -201,10 +201,12 @@ public final class ZomboidAdapter implements GameAdapter {
     }
 
     /**
-     * Reads which art the items use (main thread), hashes it on its own thread, then runs
-     * {@code then}, so the first Item sync after connecting already reports every hash.
+     * Reads the item names and which art the items use (main thread), hashes the art on its
+     * own thread, then runs {@code then}, so the first Item sync after connecting already
+     * reports every name and hash.
      */
     public void buildItemIconsThen(Runnable then) {
+        Pz.loadItemNames();
         Map<String, String> files;
         try {
             files = Pz.itemIconFiles();

@@ -72,10 +72,10 @@ Checked on Project Zomboid 42.23.0 (bda9fe80f6), 2026-12-14. ✅ works, ⚠️ w
 | Player list | ✅ | Steam id, IP and ping. |
 | Player location | ✅ | |
 | Teleport | ✅ | With protocol v1 Takaro shows the new position within a few seconds. |
-| Player inventory | ✅ | |
+| Player inventory | ✅ | What the player really carries; the wound and bandage overlays the game adds to a hurt survivor are left out. |
 | Player levels and skills | ✅ | Every skill as its own track with level, experience and progress. Project Zomboid has no overall character level. |
 | Characters | ✅ | Each survivor is its own character. A death ends it; the next survivor starts fresh. |
-| Item list | ✅ | |
+| Item list | ✅ | Items from mods show the same name as in the game. |
 | Item icons | ✅ | Icons of items added by mods, with no setup. Vanilla items keep Takaro's own icons. |
 | Entity list | ✅ | Zombies and vehicles. |
 | Locations | ⚠️ | Only player-claimed safehouses. |

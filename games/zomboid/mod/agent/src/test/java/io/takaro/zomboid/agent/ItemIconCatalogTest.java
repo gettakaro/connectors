@@ -140,8 +140,8 @@ class ItemIconCatalogTest {
     @Test
     void catalogPutsTheHashOnTheItemAndOmitsItWithoutArt() {
         List<Catalog.ItemRow> rows = new ArrayList<>();
-        rows.add(new Catalog.ItemRow("Mod.Sword", "Sword", "Weapon", "ModSword"));
-        rows.add(new Catalog.ItemRow("Base.Axe", "Axe", "Weapon", "Axe"));
+        rows.add(new Catalog.ItemRow("Mod.Sword", "Sword", "Weapon", "ModSword", false));
+        rows.add(new Catalog.ItemRow("Base.Axe", "Axe", "Weapon", "Axe", false));
         List<GameItem> items = Catalog.buildItems(rows, icon -> icon.equals("ModSword") ? "ab".repeat(32) : null);
         assertNotNull(items.get(0).iconHash());
         assertNull(items.get(1).iconHash());
