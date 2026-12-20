@@ -130,10 +130,10 @@ public class PlayerDeathSystem extends RefChangeSystem<EntityStore, DeathCompone
         }
     }
 
-    /** The declared map Dimension of the world the death happened in, or null. */
+    /** The Dimension of the world the death happened in, or null. */
     private String deathWorldDimension(CommandBuffer<EntityStore> commandBuffer) {
         try {
-            return plugin.mapDimensionFor(commandBuffer.getExternalData().getWorld().getName());
+            return TakaroPlugin.dimensionOf(commandBuffer.getExternalData().getWorld().getName());
         } catch (RuntimeException e) {
             return null;
         }

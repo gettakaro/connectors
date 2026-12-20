@@ -54,6 +54,8 @@ holds for that connection; a missing value is 0, and protocol 0 answers are unch
   thread and only from chunks that already exist (`map/`). When the map becomes ready or grows
   after identify, a full `capabilities` message replaces the manifest. Protocol 0 keeps
   `getMapInfo` / `getMapTile` in the older tile layout.
+- **Dimensions:** every position names the world it is in, also a world the map does not draw: Takaro
+  reads a missing dimension as "unchanged". A teleport's dimension picks the world.
 
 ## Build and test
 

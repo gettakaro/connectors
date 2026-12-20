@@ -280,12 +280,11 @@ public class TakaroPlugin extends JavaPlugin {
     }
 
     /**
-     * The protocol v1 map Dimension a position in {@code worldName} belongs to, or null (protocol
-     * 0, map not declared yet, or a world the map does not draw).
+     * The Dimension id of a world, or null when the world is unknown. Every world has one; the map
+     * Capability declares only the world the map draws.
      */
-    public String mapDimensionFor(String worldName) {
-        TakaroWebSocket ws = webSocket;
-        return ws == null ? null : ws.dimensionFor(worldName);
+    public static String dimensionOf(String worldName) {
+        return worldName == null ? null : dev.takaro.hytale.map.MapPyramid.dimensionId(worldName);
     }
 
     /**

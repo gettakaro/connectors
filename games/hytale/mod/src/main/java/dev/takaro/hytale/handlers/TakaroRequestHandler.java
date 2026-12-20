@@ -235,10 +235,9 @@ public class TakaroRequestHandler {
         return tile;
     }
 
-    /** The declared map Dimension for a position in {@code worldName} on this request's connection. */
+    /** The Dimension of a position in {@code worldName}, or null on protocol 0, which has none. */
     private String dimensionFor(String worldName) {
-        dev.takaro.hytale.websocket.TakaroWebSocket ws = currentSocket.get();
-        return ws == null ? null : ws.dimensionFor(worldName);
+        return isV1Request() ? dev.takaro.hytale.TakaroPlugin.dimensionOf(worldName) : null;
     }
 
     private boolean isV1Request() {
@@ -1287,8 +1286,8 @@ public class TakaroRequestHandler {
 
             Store<EntityStore> store = ref.getStore();
             World world = store.getExternalData().getWorld();
-            // On protocol 1 the position names the declared map Dimension when the player is in
-            // the world the map draws, so Takaro shows the player on that map.
+            // Always name the world: Takaro reads a position without a dimension as "unchanged", so
+            // a player who left the main world would stay on its map.
             String dimension = dimensionFor(world.getName());
 
             CompletableFuture<Map<String, Object>> future = new CompletableFuture<>();
@@ -2905,7 +2904,6 @@ public class TakaroRequestHandler {
                     position.put("z", transform.getPosition().z);
                 }
                 if (isV1Request()) {
-                    // Protocol 1 only takes declared Dimension ids: the map's world, or none.
                     String dimension = dimensionFor(warp.getWorld());
                     if (dimension != null) {
                         position.put("dimension", dimension);
