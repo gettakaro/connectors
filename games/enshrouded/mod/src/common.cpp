@@ -275,6 +275,26 @@ bool ParseItemLevel(const JsonValue* v, uint8_t& level) {
     return true;
 }
 
+GiveResult ExactGiveResult(const std::string& player, const std::string& item, uint32_t amount, const GiveReport& r, std::string& err) {
+    if (!r.added) {
+        err = "the game took the give but never added the item; nothing was given";
+        return GiveResult::Failed;
+    }
+    if (r.gameError && r.gameError != kGiveDidNotFit) {
+        err = "the game refused the give (code " + std::to_string(r.gameError) + "); nothing was given";
+        return GiveResult::Failed;
+    }
+    if (r.gameError || r.remaining) {
+        err = GiveNoRoomText(player, item, amount, r.gameError || r.remaining > amount ? 0 : amount - r.remaining, 0);
+        return GiveResult::NoRoom;
+    }
+    if (r.measured && r.gained == 0) {
+        err = "the game took the give but the item did not appear in the inventory";
+        return GiveResult::Failed;
+    }
+    return GiveResult::Ok;
+}
+
 std::string GiveNoRoomText(const std::string& player, const std::string& item, uint32_t amount, uint32_t fits, uint32_t given) {
     std::string text = player + " has no inventory space for " + std::to_string(amount) + " x " + item;
     if (given) return text + ": " + std::to_string(given) + " given, " + std::to_string(amount - given) + " not delivered";

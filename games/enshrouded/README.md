@@ -94,7 +94,7 @@ Checked on game build 1326332 (Enshrouded 1.0), 2026-12-16. ✅ works, ⚠️ wo
 | Kick | ✅ | |
 | Ban and unban | ✅ | A player who is offline is banned the moment they join. |
 | Ban list | ✅ | |
-| Give an item | ✅ | All or nothing: if the amount does not fit in the inventory, nothing is given and Takaro gets an error that says so. |
+| Give an item | ✅ | All or nothing: if the amount does not fit in the inventory, nothing is given and Takaro gets an error that says so. On a game build this release does not know yet, part of it can arrive; the error then says how many. |
 | Shop | ✅ | |
 | Shut down the server | ✅ | Saves, then quits. |
 | Player joined / left | ✅ | |

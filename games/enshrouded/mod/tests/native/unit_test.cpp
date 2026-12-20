@@ -174,6 +174,24 @@ void GiveNoRoomTests() {
              std::string("Limon has no inventory space for 25000 x Wood Logs (750 would fit); nothing was given"));
     CHECK_EQ(GiveNoRoomText("Limon", "Torch", 5, 2, 2),
              std::string("Limon has no inventory space for 5 x Torch: 2 given, 3 not delivered"));
+
+    t::Group("give-result");
+    std::string err;
+    auto result = [&](uint32_t amount, GiveReport r) {
+        err.clear();
+        return ExactGiveResult("Limon", "Torch", amount, r, err);
+    };
+    CHECK(result(5, {true, 0, 0, true, 5}) == GiveResult::Ok && err.empty());
+    CHECK(result(5, {true, 0, 0, true, 2}) == GiveResult::Ok);    // the player dropped some in the same tick
+    CHECK(result(5, {true, 0, 0, false, 0}) == GiveResult::Ok);   // inventory unreadable: the game's report decides
+    CHECK(result(5, {true, 0, 0, true, 0}) == GiveResult::Failed && !err.empty());
+    CHECK(result(5, {true, 0, 3, true, 0}) == GiveResult::NoRoom);
+    CHECK_EQ(err, std::string("Limon has no inventory space for 5 x Torch (2 would fit); nothing was given"));
+    CHECK(result(5, {true, kGiveDidNotFit, 5, true, 0}) == GiveResult::NoRoom);
+    CHECK_EQ(err, std::string("Limon has no inventory space for 5 x Torch; nothing was given"));
+    CHECK(result(5, {true, 7, 5, true, 0}) == GiveResult::Failed);
+    CHECK_EQ(err, std::string("the game refused the give (code 7); nothing was given"));
+    CHECK(result(5, {false, 0, 0, true, 0}) == GiveResult::Failed && !err.empty());
 }
 
 void IsoTests() {

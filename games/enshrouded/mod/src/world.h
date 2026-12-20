@@ -27,9 +27,6 @@ bool WorldTeleport(const std::string& playerName, const Vec3& to, std::string& e
 bool WorldInventoryJson(const std::string& playerName, std::string& json, std::string& err);
 // level: AdminInventoryCreateAction.level (1-255); 0 = the game's default level for the item.
 // rarity: AdminInventoryCreateAction.rarity 0 Common, 1 Uncommon, 2 Rare, 3 Epic, 4 Legendary; -1 = the item's default.
-// Ok only when the items are in the player's inventory. NoRoom: the amount does not fit; nothing was given, unless `err`
-// says how many were (only on a game build without the inventoryAdd gamedata).
-enum class GiveResult { Ok, NoRoom, Failed };
 GiveResult WorldGiveItem(const std::string& playerName, const ItemDef& item, uint32_t amount, std::string& err,
                          std::string& detail, uint8_t level = 0, int rarity = -1);
 // recipientMachine: "" broadcasts; otherwise the machine index printed in "[server] Machine 'M'" of the recipient.
