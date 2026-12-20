@@ -12,13 +12,6 @@ export interface CatalogueItem {
   description?: string;
 }
 
-export interface CatalogueEntity {
-  code: string;
-  name: string;
-  type: 'hostile' | 'friendly' | 'neutral';
-  description?: string;
-}
-
 export interface DroppedCounts {
   noCode: number;
   noName: number;
@@ -38,8 +31,6 @@ export function buildItems(raw: unknown[]): {
   dropped: DroppedCounts;
   droppedExamples: { code: string; name: string; why: string }[];
 };
-
-export function buildEntities(): CatalogueEntity[];
 
 /** Returns a human-readable problem per offending row; an empty array means the catalogue may be written. */
 export function validate(rows: { code: string; name: string }[], label: string): string[];

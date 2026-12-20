@@ -327,6 +327,7 @@ describe('listEntities against the plugin shape the live rig actually serves', (
     expect((await plugin.getEntities()).length).toBe(3);
 
     const { adapter } = await harness({ plugin });
+    await adapter.refreshEntities();
     const entities = await adapter.listEntities();
     const codes = entities.map((e) => e.code);
     expect(codes).toContain('Atreides Hoplite');
@@ -394,10 +395,11 @@ describe('listEntities answers inside Takaro\'s request window', () => {
         });
       }) as unknown as typeof fetch,
     });
-    const { adapter } = await harness({ plugin, entityWaitMs: 20 });
+    const { adapter } = await harness({ plugin });
     const started = Date.now();
     const first = await adapter.listEntities();
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(first.length).toBeGreaterThan(0);
     expect(first.map((e) => e.code)).not.toContain('Atreides Hoplite');
     release();
     await adapter.refreshEntities();
@@ -430,7 +432,7 @@ describe('the background entity refresh outlasts a slow plugin walk', () => {
     });
     await expect(plugin.getEntities()).rejects.toThrow(/timed out after 20ms/);
 
-    const { adapter } = await harness({ plugin, entityWaitMs: 5 });
+    const { adapter } = await harness({ plugin });
     await adapter.refreshEntities();
     expect((await adapter.listEntities()).map((e) => e.code)).toContain('Kirab Marauder');
   });

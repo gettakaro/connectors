@@ -28,7 +28,7 @@ export class UnsupportedActionError extends ActionError {}
  */
 export const MAX_SHUTDOWN_NOTICE_SECONDS = 120;
 /** How long the background entity refresh waits for the plugin's /entities walk. */
-export const ENTITY_REFRESH_TIMEOUT_MS = 60_000;
+export const ENTITY_REFRESH_TIMEOUT_MS = 180_000;
 
 type Args = Record<string, unknown>;
 
@@ -57,8 +57,6 @@ export interface AdapterOptions {
   verifyIntervalMs?: number;
   /** Argv run to stop the battlegroup after the shutdown notice. Empty = `shutdown` refuses with a clear message. */
   shutdownCmd?: string;
-  /** How long listEntities waits for the plugin before answering from the cache (default 3 s). */
-  entityWaitMs?: number;
   shutdownNoticeSeconds?: number;
   /** Injectable sleep so the shutdown notice wait is testable without real time. */
   sleep?: (ms: number) => Promise<void>;
@@ -339,26 +337,16 @@ export class DuneAdapter {
   }
 
   /**
-   * Takaro gives every action 10 s. The plugin's /entities can take longer while the map is still loading, and an
-   * answer that comes too late leaves a fresh server with no entities at all, so the plugin rows are cached and
-   * fetched in the background; listEntities waits for them only briefly.
+   * Answers at once from the bundled table plus whatever the plugin has reported so far. Takaro gives an action 10 s
+   * and the plugin's walk of every live actor can take over a minute, so the walk only refreshes the cache for the
+   * next call.
    */
   async listEntities(): Promise<TakaroEntity[]> {
-    const fromFile = this.options.catalogue.listEntities();
-    if (!this.options.plugin?.enabled()) return fromFile;
-    const pending = this.refreshEntities();
-    if (!this.pluginEntities.length) {
-      await Promise.race([pending, new Promise((resolve) => setTimeout(resolve, this.options.entityWaitMs ?? 3000).unref?.())]);
-    }
-    const merged = new Map(fromFile.map((e) => [e.code, e] as const));
-    // The file wins on `name`: it is the one carrying curated display names.
+    void this.refreshEntities();
+    const merged = new Map(this.options.catalogue.listEntities().map((e) => [e.code, e] as const));
+    // The bundled table wins: it knows which NPCs are hostile.
     for (const entity of this.pluginEntities) if (!merged.has(entity.code)) merged.set(entity.code, entity);
     return [...merged.values()];
-  }
-
-  /** Whether the plugin's live entity rows are cached (false until a walk has returned rows). */
-  hasPluginEntities(): boolean {
-    return this.pluginEntities.length > 0;
   }
 
   /** Fetches the plugin's live entity rows into the cache; concurrent calls share one request. */
@@ -367,8 +355,8 @@ export class DuneAdapter {
     if (!plugin?.enabled()) return Promise.resolve();
     this.entityFetch ??= (async () => {
       try {
-        // Off Takaro's request path, so it may wait: the plugin walks every live actor and takes 10 to 15 s even on a
-        // quiet map, which the default plugin timeout cut off nearly every time.
+        // Off Takaro's request path, so it may wait: the plugin walks every live actor, which takes 10 to 15 s on a
+        // quiet map and was measured at 74 s while the map was still loading.
         const rows = await plugin.getEntities(ENTITY_REFRESH_TIMEOUT_MS);
         const { mapEntity } = await import('./mapping.js');
         const mapped: TakaroEntity[] = [];

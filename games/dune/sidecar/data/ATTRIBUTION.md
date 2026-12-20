@@ -1,49 +1,22 @@
-# Item and entity catalogue — where the names come from
+# Item and entity tables
 
-Takaro shows an item's **name** in the item picker, in `itemSearch`, in every shop listing and in every module
-message. Dune: Awakening's item *template ids* (`ScrapMetal`, `T3UniqueComponent`) are what the game accepts, but
-they are not names a player reads, and they do not appear in the shipped Linux server binary at all — they live in
-the cooked content. So the human names have to come from somewhere else.
-
-## What ships in this repository
-
-| File | Contents | Rights |
+| File | Contents | Source |
 |---|---|---|
-| `items.json` | **Placeholder.** 15 rows — the emotes, CHOAM social cosmetics and the Solari currency stack — hand-written by us from template ids observed in a live battlegroup database. | Ours, same licence as this repository. |
-| `entities.json` | 1 row (Sandworm), hand-named by us from the server binary's C++ RTTI. | Ours, same licence as this repository. |
-| `scripts/gen-catalogue.mjs` | The generator that builds the full catalogue. | Ours. |
+| `items.json` | Every item of the game build it names, with the in-game English name. | The dedicated server's own data tables, read by `scripts/extract-catalogue.py`. |
+| `entities.json` | Every NPC with an in-game name, plus the sandworm. | Same. |
+| `wiki-items.json` | Optional, not in this repository or in a release: item descriptions, and items newer than `items.json`. | [Dune: Awakening Community Wiki](https://awakening.wiki), written by `npm run catalogue`. |
 
-The full ~2200-row catalogue is **not** redistributed here.
+The connector works fully without `wiki-items.json`. The Docker image tries to fetch it while it builds and carries on
+when the wiki is unreachable. The game's names always win over the wiki's.
 
-## Generating the full catalogue
+Rows marked `deprecated` (retired by the game) and rows with a `category` (emotes, cosmetics) keep a readable name in
+inventories but are not offered as items to give.
 
-The generator fetches the [Dune: Awakening Community Wiki](https://awakening.wiki) public read-only API
-(<https://api.awakening.wiki/items>), whose `item_id` field is the game's item template id, and keeps only rows that
-have both a usable code and a genuinely human name (it drops asset-id-looking names rather than passing them on to
-Takaro).
+## Rights
 
-```bash
-cd sidecar
-npm run catalogue        # writes data/items.json, data/entities.json and data/SOURCES.md
-```
+Dune: Awakening game content and materials © Funcom Oslo AS.
 
-The sidecar's Docker image runs this during the build, and its entrypoint runs it on first start if `items.json` is
-still the placeholder. Both fall back to the placeholder if the wiki is unreachable — the connector then resolves
-inventory rows by code instead of by name, and everything else keeps working.
-
-## Licence of the generated data
-
-> Item names and descriptions from the **Dune: Awakening Community Wiki** (<https://awakening.wiki>), licensed
-> **CC BY-NC-SA 4.0** — Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International
-> (<https://creativecommons.org/licenses/by-nc-sa/4.0/>).
->
-> Dune: Awakening game content and materials © Funcom Oslo AS.
-
-CC BY-NC-SA 4.0 is **non-commercial** and **share-alike**. A server operator generating this catalogue for their own
-server is squarely within it. Redistributing the dataset inside a connector build is not obviously within it, which
-is why this repository ships the generator and not the data. The generated JSON carries `source`, `sourceUrl`,
-`license`, `licenseUrl` and `generatedAt`, `SOURCES.md` is written beside it, and the sidecar echoes `itemsSource` on
-`/health`, so the attribution travels with the data wherever it ends up.
-
-The connector's test suite deliberately does **not** read these files — it uses committed fixtures under
-`src/testing/fixtures/` — so nothing in the build depends on who last ran the generator.
+`wiki-items.json` holds item names and descriptions from the Dune: Awakening Community Wiki, licensed **CC BY-NC-SA
+4.0** (<https://creativecommons.org/licenses/by-nc-sa/4.0/>): non-commercial and share-alike. An operator fetching it
+for their own server is within that licence; redistributing it in a connector build is not clearly so, which is why the
+repository and the release leave it out. The file carries its source and licence in its header.
