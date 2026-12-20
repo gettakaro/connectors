@@ -181,7 +181,9 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         if (player is not null)
         {
             adapter?.RememberPosition(player, ev.Userid);
-            knownPlayers.Remove(player.GameId);
+            // Keep the name the player left with: an offline ban is listed under it.
+            if (knownPlayers.Remove(player.GameId, out var joined) && joined.Name != player.Name && player.Name != player.GameId)
+                playerStore?.Remember(player);
             if (connectedEmitted.Remove(player.GameId))
                 _ = EmitAsync("player-disconnected", EventFactory.PlayerDisconnected(player, ev.Reason.ToString()));
         }

@@ -27,6 +27,18 @@ public sealed class Cs2BanStore
         }
     }
 
+    /// <summary>
+    /// Active bans with a real player name. Takaro writes the listed name onto the player, so a ban
+    /// whose player this server has never seen is left out instead of being listed under its id.
+    /// </summary>
+    public IReadOnlyList<Cs2Ban> Named(Cs2PlayerStore? players) =>
+        Active()
+            .Select(ban => HasName(ban) ? ban : ban with { Name = players?.Find(ban.SteamId64)?.Name ?? "" })
+            .Where(HasName)
+            .ToArray();
+
+    private static bool HasName(Cs2Ban ban) => !string.IsNullOrWhiteSpace(ban.Name) && ban.Name != ban.SteamId64;
+
     public bool IsBanned(string steamId64) => Active().Any(entry => entry.SteamId64 == steamId64);
 
     public void Add(string steamId64, string name, string reason, DateTimeOffset? expiresAt)
