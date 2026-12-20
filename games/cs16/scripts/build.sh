@@ -18,9 +18,10 @@ cache=$(cd -- "$cache" && pwd)
 docker build -q -t takaro-cs16-builder -f "$root/Dockerfile.builder" "$root" >/dev/null
 rm -rf "$out/addons/takaro"
 mkdir -p "$out/addons/takaro"
+read -ra steps <<<"${CS16_STEPS:-test linux windows}"
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e CARGO_HOME=/cargo -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS \
   -e TAKARO_VERSION="$version" -e SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}" \
   -e RUSTFLAGS="--remap-path-prefix=/cargo=cargo --remap-path-prefix=/src=takaro" \
   -v "$cache/cargo:/cargo" -v "$cache/target:/target" -v "$root:/src:ro" -v "$out/addons/takaro:/out" \
-  takaro-cs16-builder bash /src/scripts/compile.sh ${CS16_STEPS:-test linux windows}
+  takaro-cs16-builder bash /src/scripts/compile.sh "${steps[@]}"
 cp "$root/TakaroConfig.txt.example" "$out/addons/takaro/"
