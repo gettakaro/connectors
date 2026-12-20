@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/gettakaro/connectors/compare/counter-strike2-v0.1.0...counter-strike2-v0.2.0) (2026-12-20)
+
+
+### Features
+
+* **counter-strike2:** support Steam build 27459479 ([#1386](https://github.com/gettakaro/connectors/issues/1386)) ([35a9fd1](https://github.com/gettakaro/connectors/commit/35a9fd19a9dec139852fed174c36265760edae89))
+
+
+### Bug Fixes
+
+* **counter-strike2:** keep the world map when the plugin is loaded on a running map ([35a9fd1](https://github.com/gettakaro/connectors/commit/35a9fd19a9dec139852fed174c36265760edae89))
+* **counter-strike2:** list bans under the player's real name ([35a9fd1](https://github.com/gettakaro/connectors/commit/35a9fd19a9dec139852fed174c36265760edae89))
+* **counter-strike2:** report deaths and leaves of players online when the plugin loads ([#1408](https://github.com/gettakaro/connectors/issues/1408)) ([b5ffc9f](https://github.com/gettakaro/connectors/commit/b5ffc9f4c68afa1e9dd664156b24f25bf6a5a8ce))
+* **counter-strike2:** stop item gives from crashing the player's game ([#1411](https://github.com/gettakaro/connectors/issues/1411)) ([eaff7f7](https://github.com/gettakaro/connectors/commit/eaff7f716bb668d99be1285e510949485fd371de))
+
 ## 0.1.0 (2026-12-11)
 
 
