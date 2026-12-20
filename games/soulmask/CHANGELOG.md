@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/gettakaro/connectors/compare/soulmask-v0.1.0...soulmask-v0.2.0) (2026-12-20)
+
+
+### Features
+
+* **soulmask:** support Steam build 27461512 ([#1384](https://github.com/gettakaro/connectors/issues/1384)) ([4fb56fa](https://github.com/gettakaro/connectors/commit/4fb56fa9352a78b141ff91f61c6e1cd31a764d2d))
+
 ## 0.1.0 (2026-12-14)
 
 
