@@ -1590,13 +1590,29 @@ public class TakaroRequestHandler {
             Store<EntityStore> store = ref.getStore();
             World world = store.getExternalData().getWorld();
 
+            // A Dimension names the world to go to; without one the player stays in their own world.
+            String dimension = args.str("dimension");
+            World destination = world;
+            if (dimension != null && !dimension.isBlank()) {
+                Map<String, World> worlds = universe.getWorlds();
+                String worldName = dev.takaro.hytale.map.MapPyramid.worldForDimension(worlds.keySet(), dimension);
+                destination = worldName == null ? null : worlds.get(worldName);
+                if (destination == null) {
+                    Map<String, Object> result = new HashMap<>();
+                    result.put("success", false);
+                    result.put("error", "Dimension '" + dimension + "' not found on this server");
+                    return result;
+                }
+            }
+            World targetWorld = destination;
+
             CompletableFuture<Boolean> future = new CompletableFuture<>();
 
             world.execute(() -> {
                 try {
                     Vector3d position = new Vector3d(x, y, z);
                     com.hypixel.hytale.math.vector.Rotation3f rotation = new com.hypixel.hytale.math.vector.Rotation3f(0, 0, 0);
-                    Teleport teleport = new Teleport(world, position, rotation);
+                    Teleport teleport = new Teleport(targetWorld, position, rotation);
                     store.addComponent(ref, Teleport.getComponentType(), teleport);
                     future.complete(true);
                 } catch (Exception e) {

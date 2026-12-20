@@ -6,6 +6,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -187,5 +188,14 @@ class MapPyramidTest {
         raster.put(-3, 7, new int[ChunkRaster.CELLS], 1);
         raster.put(5, -2, new int[ChunkRaster.CELLS], 1);
         assertArrayEquals(new int[]{-3, 5, -2, 7}, raster.bounds());
+    }
+
+    @Test
+    void aDimensionResolvesToItsWorld() {
+        List<String> worlds = List.of("my world", "default", "my_world", "instance-Dungeon");
+        assertEquals("default", MapPyramid.worldForDimension(worlds, "default"));
+        assertEquals("my_world", MapPyramid.worldForDimension(worlds, "my_world"), "an exact name wins");
+        assertEquals("my world", MapPyramid.worldForDimension(List.of("my world"), "my_world"));
+        assertNull(MapPyramid.worldForDimension(worlds, "nope"));
     }
 }
