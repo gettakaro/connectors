@@ -20,9 +20,9 @@ from takaro_maint.exit_codes import ConflictError, UsageError
 from takaro_maint.games import adapter_for
 
 GAME = "tf2"
-BUILD = 27330483
+BUILD = 27429231
 TARGETS = (f"linux-{BUILD}", f"windows-{BUILD}")
-PREVIOUS = (25995664, 26334371, 27300933)
+PREVIOUS = (25995664, 26334371, 27300933, 27330483)
 PREVIOUS_TARGETS = tuple(f"{platform}-{build}" for build in PREVIOUS for platform in ("linux", "windows"))
 APP = 232250
 VERSION = "0.1.0-dev.abc1234"
