@@ -1,5 +1,6 @@
 package dev.takaro.hytale.map;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -131,6 +132,22 @@ public final class MapPyramid {
             id = id.substring(0, 64);
         }
         return DIMENSION_ID.matcher(id).matches() ? id : "default";
+    }
+
+    /**
+     * The world a Takaro Dimension names, or null when the server has no such world. An exact
+     * world name wins over a name that only becomes the id once its characters are replaced.
+     */
+    public static String worldForDimension(Collection<String> worldNames, String dimension) {
+        if (worldNames.contains(dimension)) {
+            return dimension;
+        }
+        for (String name : worldNames) {
+            if (dimensionId(name).equals(dimension)) {
+                return name;
+            }
+        }
+        return null;
     }
 
     /** The {@code tiled} map Dimension declaration for one world. */

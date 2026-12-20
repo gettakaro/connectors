@@ -235,10 +235,9 @@ public class TakaroRequestHandler {
         return tile;
     }
 
-    /** The declared map Dimension for a position in {@code worldName} on this request's connection. */
+    /** The Dimension of a position in {@code worldName}, or null on protocol 0, which has none. */
     private String dimensionFor(String worldName) {
-        dev.takaro.hytale.websocket.TakaroWebSocket ws = currentSocket.get();
-        return ws == null ? null : ws.dimensionFor(worldName);
+        return isV1Request() ? dev.takaro.hytale.TakaroPlugin.dimensionOf(worldName) : null;
     }
 
     private boolean isV1Request() {
@@ -1287,8 +1286,8 @@ public class TakaroRequestHandler {
 
             Store<EntityStore> store = ref.getStore();
             World world = store.getExternalData().getWorld();
-            // On protocol 1 the position names the declared map Dimension when the player is in
-            // the world the map draws, so Takaro shows the player on that map.
+            // Always name the world: Takaro reads a position without a dimension as "unchanged", so
+            // a player who left the main world would stay on its map.
             String dimension = dimensionFor(world.getName());
 
             CompletableFuture<Map<String, Object>> future = new CompletableFuture<>();
@@ -1590,13 +1589,29 @@ public class TakaroRequestHandler {
             Store<EntityStore> store = ref.getStore();
             World world = store.getExternalData().getWorld();
 
+            // A Dimension names the world to go to; without one the player stays in their own world.
+            String dimension = args.str("dimension");
+            World destination = world;
+            if (dimension != null && !dimension.isBlank()) {
+                Map<String, World> worlds = universe.getWorlds();
+                String worldName = dev.takaro.hytale.map.MapPyramid.worldForDimension(worlds.keySet(), dimension);
+                destination = worldName == null ? null : worlds.get(worldName);
+                if (destination == null) {
+                    Map<String, Object> result = new HashMap<>();
+                    result.put("success", false);
+                    result.put("error", "Dimension '" + dimension + "' not found on this server");
+                    return result;
+                }
+            }
+            World targetWorld = destination;
+
             CompletableFuture<Boolean> future = new CompletableFuture<>();
 
             world.execute(() -> {
                 try {
                     Vector3d position = new Vector3d(x, y, z);
                     com.hypixel.hytale.math.vector.Rotation3f rotation = new com.hypixel.hytale.math.vector.Rotation3f(0, 0, 0);
-                    Teleport teleport = new Teleport(world, position, rotation);
+                    Teleport teleport = new Teleport(targetWorld, position, rotation);
                     store.addComponent(ref, Teleport.getComponentType(), teleport);
                     future.complete(true);
                 } catch (Exception e) {
@@ -2889,7 +2904,6 @@ public class TakaroRequestHandler {
                     position.put("z", transform.getPosition().z);
                 }
                 if (isV1Request()) {
-                    // Protocol 1 only takes declared Dimension ids: the map's world, or none.
                     String dimension = dimensionFor(warp.getWorld());
                     if (dimension != null) {
                         position.put("dimension", dimension);

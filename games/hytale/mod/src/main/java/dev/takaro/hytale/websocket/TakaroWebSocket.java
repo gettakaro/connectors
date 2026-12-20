@@ -51,15 +51,9 @@ public class TakaroWebSocket extends WebSocketClient {
     private long lastDroppedLogged = 0L;
     /** The protocol Takaro chose in the last identifyResponse; 0 until then and after a drop. */
     private volatile int protocol = 0;
-    // The map declared in the pending identify, and the one Takaro last accepted. The dimension
-    // and its world outlive a dropped socket, so events raised during an outage still name it;
-    // pumpEvents strips it again if the next connection no longer holds that dimension.
+    // The map declared in the pending identify, and the one last sent to Takaro.
     private String offeredMapJson;
-    private String offeredDimension;
-    private String offeredMapWorld;
     private volatile String declaredMapJson;
-    private volatile String declaredDimension;
-    private volatile String declaredMapWorld;
     private static final long MAP_CHECK_SECONDS = 15;
     private static final long DROP_LOG_INTERVAL_MS = 30_000L;
 
@@ -121,9 +115,6 @@ public class TakaroWebSocket extends WebSocketClient {
                     break;
                 case "capabilitiesResponse":
                     if (json.has("error") && !json.get("error").isJsonNull()) {
-                        // Positions must not name a dimension Takaro refused.
-                        declaredDimension = null;
-                        declaredMapWorld = null;
                         plugin.getLogger().at(java.util.logging.Level.WARNING).log(getLogPrefix()
                             + "Takaro refused the capability update: " + describeError(json.get("error")));
                     } else {
@@ -189,8 +180,6 @@ public class TakaroWebSocket extends WebSocketClient {
 
         Map<String, Object> mapDeclaration = currentMapDeclaration();
         offeredMapJson = mapDeclaration == null ? null : gson.toJson(mapDeclaration);
-        offeredDimension = mapDeclaration == null ? null : String.valueOf(mapDeclaration.get("id"));
-        offeredMapWorld = mapDeclaration == null ? null : plugin.getWorldMap().worldName();
         payload.putAll(IdentifyPayload.build(plugin.getVersion(), plugin.getServerVersion(), mapDeclaration));
 
         Map<String, Object> identify = new LinkedHashMap<>();
@@ -199,7 +188,7 @@ public class TakaroWebSocket extends WebSocketClient {
 
         plugin.getLogger().at(java.util.logging.Level.INFO).log(getLogPrefix()
             + "Sending identify (protocol versions 0 and 1"
-            + (mapDeclaration != null ? ", map dimension '" + offeredDimension + "'" : ", no map yet") + ")");
+            + (mapDeclaration != null ? ", map dimension '" + mapDeclaration.get("id") + "'" : ", no map yet") + ")");
         send(gson.toJson(identify));
     }
 
@@ -234,11 +223,6 @@ public class TakaroWebSocket extends WebSocketClient {
             reconnectAttempts = 0;
             if (protocol >= 1) {
                 declaredMapJson = offeredMapJson;
-                declaredDimension = offeredDimension;
-                declaredMapWorld = offeredMapWorld;
-            } else {
-                declaredDimension = null;
-                declaredMapWorld = null;
             }
             plugin.getLogger().at(java.util.logging.Level.INFO).log(getLogPrefix()
                 + "Successfully identified (protocol v" + protocol + ")");
@@ -425,7 +409,7 @@ public class TakaroWebSocket extends WebSocketClient {
             }
             EventOutbox.Pending event = next.get(0);
             if (isV1()) {
-                sendEventFrame(EventOutbox.withDimension(event.payload(), declaredDimension));
+                sendEventFrame(event.payload());
             } else {
                 // Protocol 0 has no acks: send it once, in the old shape.
                 outbox.acknowledge(outbox.streamId(), event.seq());
@@ -500,10 +484,8 @@ public class TakaroWebSocket extends WebSocketClient {
             frame.put("requestId", java.util.UUID.randomUUID().toString());
             frame.put("payload", payload);
             declaredMapJson = json;
-            declaredDimension = declaration == null ? null : String.valueOf(declaration.get("id"));
-            declaredMapWorld = declaration == null ? null : plugin.getWorldMap().worldName();
             plugin.getLogger().at(java.util.logging.Level.INFO).log(getLogPrefix()
-                + "Sending capability update (map dimension " + (declaredDimension == null ? "none" : "'" + declaredDimension + "'") + ")");
+                + "Sending capability update (map dimension " + (declaration == null ? "none" : "'" + declaration.get("id") + "'") + ")");
             sendToTakaro(frame);
         } catch (RuntimeException e) {
             plugin.getLogger().at(java.util.logging.Level.WARNING).log(getLogPrefix() + "Map declaration check failed: " + e);
@@ -517,20 +499,6 @@ public class TakaroWebSocket extends WebSocketClient {
 
     public int protocolVersion() {
         return protocol;
-    }
-
-    /**
-     * The map Dimension id Takaro last accepted for a position in {@code worldName}, or null:
-     * on protocol 0, before a map is accepted, and for any other world than the one the map
-     * draws. Kept while the socket is down, so events queued in an outage keep their dimension.
-     */
-    public String dimensionFor(String worldName) {
-        String world = declaredMapWorld;
-        String dimension = declaredDimension;
-        if (world == null || dimension == null || worldName == null) {
-            return null;
-        }
-        return world.equals(worldName) ? dimension : null;
     }
 
     @SuppressWarnings("unchecked")

@@ -65,7 +65,7 @@ Checked on Hytale server 0.8.3, 2026-12-18. ✅ works, ⚠️ works with a limit
 | Connection | ✅ | Reconnects by itself; events made while offline are sent later |
 | Player list | ✅ | |
 | Player location | ✅ | |
-| Teleport | ✅ | |
+| Teleport | ✅ | Also brings a player back to the main world from another world |
 | Player inventory | ✅ | |
 | Item list | ✅ | Display names; test and template items left out |
 | Entity list | ✅ | Display names |
