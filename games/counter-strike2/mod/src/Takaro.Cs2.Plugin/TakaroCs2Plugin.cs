@@ -73,6 +73,7 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         {
             var map = CounterStrikeSharp.API.Server.MapName;
             if (adapter is not null && adapter.CurrentMap != map) UseMap(map);
+            AdoptOnlinePlayers();
         });
 
         _ = EmitAsync("log", EventFactory.Log("Takaro CS2 bridge loaded."));
@@ -89,6 +90,20 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         connectedEmitted.Clear();
         bans = null;
         playerStore = null;
+    }
+
+    /// <summary>
+    /// Players already in the game when the plugin loads send no connect event here. Takaro still has
+    /// them online, so count them as connected, without a new join, to report their deaths and leave.
+    /// </summary>
+    private void AdoptOnlinePlayers()
+    {
+        foreach (var controller in CounterStrikeSharp.API.Utilities.GetPlayers())
+        {
+            if (controller.Connected != PlayerConnectedState.Connected) continue;
+            RememberAuthenticatedPlayer(controller);
+            if (knownBySlot.TryGetValue(controller.Slot, out var player)) connectedEmitted.Add(player.GameId);
+        }
     }
 
     private void OnMapStart(string map)
