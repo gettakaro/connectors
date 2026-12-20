@@ -192,6 +192,8 @@ int main(int argc, char** argv) {
     while (std::getline(std::cin, command)) {
         if (command == "health") std::cout << "HEALTH " << NativeBridge::HealthJson() << std::endl;
         else if (command == "join" || command == "leave") {
+            // Joins and leaves come from the game hooks only while the player getter works.
+            PluginState::Get().SetCapability("players", "ok");
             PluginState::Get().EmitEvent(command == "join" ? "player-connected" : "player-disconnected",
                 R"({"player":{"gameId":"76561198000000001","name":"Test player"}})");
             std::cout << "EMITTED" << std::endl;

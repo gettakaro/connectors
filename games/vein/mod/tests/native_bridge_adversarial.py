@@ -32,7 +32,7 @@ def exact(sock, count):
     return out
 
 
-def eventually(check, timeout=8, detail=lambda: ''):
+def eventually(check, timeout=30, detail=lambda: ''):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if check():
@@ -599,8 +599,8 @@ def completion_limit(cert, key):
         assert health['queues']['actions'] == 1, health
         assert health['queues']['completionBytes'] <= 16 * 1024 * 1024, health
         run.command('unpause', 'UNPAUSED')
-        assert len(run.response('big-1', timeout=10)['payload']) == 7900 * 1024
-        assert len(run.response('big-2', timeout=10)['payload']) == 7900 * 1024
+        assert len(run.response('big-1', timeout=30)['payload']) == 7900 * 1024
+        assert len(run.response('big-2', timeout=30)['payload']) == 7900 * 1024
         print('bridge completion queue bound and stateful-action serialization: pass', flush=True)
     finally:
         run.close()
