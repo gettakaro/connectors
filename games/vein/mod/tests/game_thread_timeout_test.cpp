@@ -79,5 +79,21 @@ int main() {
     for (int i = 0; i < 256 && GameThread::TestQueued(); ++i) GameThread::TestPumpOnce();
     if (GameThread::TestQueued() != 0) return 11;
 
+    // The engine exits: a waiting caller is released at once, later ones do not wait, nothing runs.
+    std::atomic<bool> exitCompleted{true};
+    std::atomic<int> exitHandlers{0};
+    GameThread::SetExitHandler([&exitHandlers] { ++exitHandlers; });
+    const auto exitFrom = std::chrono::steady_clock::now();
+    std::thread exitCaller([&] { exitCompleted = GameThread::Run([&effects] { ++effects; }, 10000); });
+    if (!UntilQueued()) return 12;
+    GameThread::TestEngineExit();
+    GameThread::TestEngineExit();
+    exitCaller.join();
+    if (exitCompleted || exitHandlers != 1 || !GameThread::Exiting()) return 13;
+    if (GameThread::Run([&effects] { ++effects; }, 10000)) return 14;
+    if (std::chrono::steady_clock::now() - exitFrom > 5s) return 15;
+    GameThread::TestPumpOnce();
+    if (effects != 0) return 16;
+
     puts("game-thread timeout ownership: passed");
 }

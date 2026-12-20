@@ -5,6 +5,7 @@ Only calls into the unavailable VEIN engine are stubbed in the companion binary.
 import base64
 import hashlib
 import json
+import os
 import re
 import struct
 from datetime import datetime, timedelta, timezone
@@ -32,12 +33,12 @@ wire.send_frame = controlled_send
 
 
 class Run(wire.Run):
-    def __init__(self, cert, key, state):
+    def __init__(self, cert, key, state, env=None):
         self.peer = wire.Peer(cert, key)
         self.proc = subprocess.Popen(
             [str(BINARY), f'wss://localhost:{self.peer.port}/', str(cert), str(state)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, bufsize=1)
+            text=True, bufsize=1, env={**os.environ, **(env or {})})
         self.lines = queue.Queue()
         threading.Thread(target=self.read_lines, daemon=True).start()
         try:
@@ -570,6 +571,123 @@ def shutdown(cert, key, state):
         run.close()
 
 
+def server_stop(cert, key, state):
+    # Players online when the server stops are reported as disconnected before the process ends.
+    run = V1Run(cert, key, state)
+
+    def leaves_and_joins(seconds, want=None):
+        found, deadline = [], time.monotonic() + seconds
+        while time.monotonic() < deadline and (want is None or len(found) < want):
+            entries, run.pending = run.pending, []
+            try:
+                entries.append(run.peer.frames.get(timeout=0.1))
+            except queue.Empty:
+                pass
+            for _, opcode, data in entries:
+                value = json.loads(data) if opcode == 1 else {}
+                payload = value.get('payload') or {}
+                if value.get('type') == 'gameEvent' and payload['type'] in ('player-connected', 'player-disconnected'):
+                    assert payload['data']['player']['gameId'] == '76561198000000001', payload
+                    found.append(payload)
+        return found
+
+    def ack(payload):
+        run.peer.send(run.index, {'type': 'eventAck', 'payload': {'streamId': payload['streamId'], 'upTo': payload['seq']}})
+
+    def stopped():
+        line = run.lines.get(timeout=10)
+        assert line.startswith('STOPPED '), line
+        ok, ms = line.split()[1:]
+        return ok == 'true', int(ms)
+
+    def send(command):
+        run.proc.stdin.write(command + '\n')
+        run.proc.stdin.flush()
+
+    try:
+        run.command('join', 'EMITTED')
+        joined = leaves_and_joins(8, want=1)
+        assert [p['type'] for p in joined] == ['player-connected'], joined
+        ack(joined[0])
+        send('server-stop:5000')
+        left = leaves_and_joins(3, want=1)
+        assert [p['type'] for p in left] == ['player-disconnected'], left
+        assert run.lines.empty(), 'the stop did not wait for the acknowledgement'
+        ack(left[0])
+        ok, ms = stopped()
+        assert ok and ms < 5000, (ok, ms)
+        # The engine's own teardown reports the same leave later: not sent again.
+        run.command('leave', 'EMITTED')
+        assert leaves_and_joins(2.5) == [], 'second disconnect for one server stop'
+        assert read(state / 'event-outbox.json')['derivedOnline'] == []
+    finally:
+        run.close()
+
+    # Takaro never confirms: the stop is bounded and the next start delivers the event.
+    run = V1Run(cert, key, state)
+    try:
+        run.command('join', 'EMITTED')
+        ack(leaves_and_joins(8, want=1)[0])
+        send('server-stop:700')
+        ok, ms = stopped()
+        assert not ok and 700 <= ms < 3000, (ok, ms)
+    finally:
+        run.close()
+    run = V1Run(cert, key, state)
+    try:
+        resent = leaves_and_joins(8, want=1)
+        assert [p['type'] for p in resent] == ['player-disconnected'], resent
+        ack(resent[0])
+
+        # No connection: stored at once, no waiting for Takaro.
+        run.command('join', 'EMITTED')
+        ack(leaves_and_joins(8, want=1)[0])
+        eventually(lambda: not read(state / 'event-outbox.json')['pending'])
+        run.peer.listener.close()
+        run.peer.close_session(run.index)
+        eventually(lambda: not run.health()['connection']['identified'])
+        send('server-stop:5000')
+        ok, ms = stopped()
+        assert ok and ms < 3000, (ok, ms)
+        pending = [json.loads(row['frame'])['payload']['type'] for row in read(state / 'event-outbox.json')['pending']]
+        assert pending == ['player-disconnected'], pending
+    finally:
+        run.close()
+
+    # A join behind more unread events than one read returns still gets its disconnect.
+    run = V1Run(cert, key, state)
+    try:
+        ack(leaves_and_joins(8, want=1)[0])
+        run.command('emit-many:600', 'EMITTED')
+        run.command('join', 'EMITTED')
+        send('server-stop:0')
+        stopped()
+        both = leaves_and_joins(15, want=2)
+        assert [p['type'] for p in both] == ['player-connected', 'player-disconnected'], both
+        ack(both[1])
+        eventually(lambda: not read(state / 'event-outbox.json')['pending'])
+        run.command('join', 'EMITTED')
+        assert leaves_and_joins(2.5) == [], 'join reported after the stop'
+    finally:
+        run.close()
+
+    # The engine exits before the bridge has started: a player left online is still closed.
+    run = V1Run(cert, key, state)
+    try:
+        run.command('join', 'EMITTED')
+        ack(leaves_and_joins(8, want=1)[0])
+        eventually(lambda: not read(state / 'event-outbox.json')['pending'])
+    finally:
+        run.crash()
+    run = V1Run(cert, key, state, env={'VEIN_TEST_STOP_BEFORE_START': '1'})
+    try:
+        late = leaves_and_joins(8, want=1)
+        assert [p['type'] for p in late] == ['player-disconnected'], late
+    finally:
+        run.close()
+    print('production bridge server stop reports online players once, bounded, and survives an outage: pass', flush=True)
+
+
 def late_permanent(cert, key, state):
     run = Run(cert, key, state)
     player = '76561198000000001'
@@ -607,7 +725,7 @@ def main():
         for test in (protocol_v1, position_receipts, replay, backlog_request_latency, crash_write, directory_sync, mutations, stale_effect,
                      engine_before_plugin, ambiguous_engine_ban, newer_ban_after_crash, permanent_restart, timed_replacement,
                      failed_ban_write,
-                     late_ban, late_permanent, partial_unban, shutdown):
+                     late_ban, late_permanent, partial_unban, shutdown, server_stop):
             state = directory / test.__name__
             state.mkdir()
             print(f'production bridge case: {test.__name__}', flush=True)
