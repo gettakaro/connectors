@@ -178,13 +178,15 @@ size_t SwapLiveEngine(const char* symName, void* detour, size_t& slotOut, std::s
     void* engine = *(void* const*)(uintptr_t)gengineSym;
     if (!engine || !MemReadable(engine, sizeof(void*))) return 0;
     void* vt = *(void* const*)engine;
-    if (!vt || !MemReadable(vt, 8 * 512)) return 0;
-    // Still the class vtable here (nothing has swapped it yet): the ProcessEvent hooks need its slot
+    if (!vt || !MemReadable(vt, 8)) return 0;
+    // No hook has swapped the ProcessEvent entry at this point: the ProcessEvent hooks need its slot
     // and a binary without exported vtables offers no other place to measure it.
     Resolve::MeasureProcessEventSlotLive(engine, "GEngine");
     auto* words = (const uint64_t*)vt;
     size_t hits = 0, slot = SIZE_MAX;
     for (size_t i = 0; i < 512; i++) {
+        // Per entry: an earlier slot swap splits the table's memory mapping at a page boundary.
+        if (!MemReadable(words + i, 8)) break;
         if (words[i] == target) { slot = i; hits++; }
     }
     if (hits != 1) {
@@ -236,7 +238,8 @@ void InstallPreExit() {
     std::string tables;
     size_t n = SwapEverywhere(symName, (void*)&PreExitDetour, slot, tables);
     if (!n) n = SwapLiveEngine(symName, (void*)&PreExitDetour, slot, tables);
-    PluginLog("gamethread: %s hooked in %zu vtable(s) at slot %zd (%s)", symName, n, (ssize_t)slot, tables.c_str());
+    if (n) PluginLog("gamethread: %s hooked in %zu vtable(s) at slot %zd (%s)", symName, n, (ssize_t)slot, tables.c_str());
+    else PluginLog("gamethread: %s not hooked; players online at a server stop are reported offline on the next start", symName);
 }
 
 bool InstallOne(size_t idx, bool liveOnly) {
