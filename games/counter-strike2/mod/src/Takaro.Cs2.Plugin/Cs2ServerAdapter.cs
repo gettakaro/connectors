@@ -23,6 +23,8 @@ public sealed partial class Cs2ServerAdapter : ICs2TakaroAdapter
 
     public void SetMapAssets(Cs2MapAssets assets) => mapAssets = assets;
 
+    public string CurrentMap => currentMap;
+
     /// <summary>Records the running map. The manifest reads this so it never needs the game thread.</summary>
     public void SetCurrentMap(string map, int maxPlayers)
     {
