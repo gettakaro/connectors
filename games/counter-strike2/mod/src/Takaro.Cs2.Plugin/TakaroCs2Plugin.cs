@@ -15,7 +15,7 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
     private readonly HashSet<string> connectedEmitted = new(StringComparer.OrdinalIgnoreCase);
 
     public override string ModuleName => "Takaro CS2 Bridge";
-    public override string ModuleVersion => "0.1.0"; // x-release-please-version
+    public override string ModuleVersion => "0.2.0"; // x-release-please-version
     public override string ModuleAuthor => "Takaro community";
 
     public Cs2TakaroConfig Config { get; set; } = new();
