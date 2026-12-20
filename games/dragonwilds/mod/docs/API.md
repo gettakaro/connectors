@@ -28,6 +28,7 @@ when it is missing. Only the first four are re-read while the server runs.
 | `TAKARO_REGISTRATION_TOKEN` | — | registration token, sent with `identify` when set (trimmed) |
 | `Dragonwilds (<first 8 identity characters>)` | name sent with `identify`; last chat-sender fallback |
 | `TAKARO_SENDER_NAME` | — | chat sender name (`TAKARO_SERVER_CHAT_NAME` is the alias) |
+| `TAKARO_COMMAND_PREFIXES` | `/` | chat prefixes of silent native commands, separated by spaces; `none` turns them off and leaves `commands.native` out of `identify` |
 | `TAKARO_CA_FILE` | `/etc/ssl/certs/ca-certificates.crt` | CA bundle; chain and host name are always verified |
 | `TAKARO_RECONNECT_BASE_MS` / `TAKARO_RECONNECT_MAX_MS` | `2000` / `60000` | backoff for consecutive connect failures (2000..60000); the first retry after an established connection drops is always 0.1-0.5 s |
 | `TAKARO_REQUEST_DEADLINE_MS` | `8500` | every Takaro request is answered within this (1000..9500); Takaro gives up at 10 s |
@@ -44,12 +45,33 @@ when it is missing. Only the first four are re-read while the server runs.
 | `TAKARO_PLUGIN_TOKEN` | — | enables the diagnostic HTTP listener; not needed for Takaro |
 | `TAKARO_PLUGIN_PORT` | `18890` | diagnostic listener port (loopback only) |
 | `TAKARO_PLUGIN_DEBUG` | off | enables `/debug/*` and per-request logging |
-| `TAKARO_WIRE_DEBUG` | off | `1` logs every Takaro frame (requests, responses, events, error frames; truncated to 1500 bytes) to `plugin.log`; the identify frame is never logged |
+| `TAKARO_WIRE_DEBUG` | off | `1` logs every Takaro frame (requests, responses, events, error frames; truncated to 1500 bytes), and who each chat line was sent to, to `plugin.log`; the identify frame is never logged |
 | `TAKARO_SYM_PATH` | `<exe>.sym` | symbol database |
 | `TAKARO_PLUGIN_DATA_DIR` | `<exe dir>/takaro` | `plugin.log`, `symcache.json`, `bans.json` |
 
 `TAKARO_NATIVE_GATE=1` is a test-only transport mode (memory outbox, three actions); never use it in
 an installation. `plugin.log` lines are redacted (`*Password`, `*Token`, `Ticket` values).
+
+## Silent native commands
+
+`src/native_commands.{h,cpp}`, protocol version 1, capability `commands.native`.
+
+- Takaro sends its command catalog as `syncCommandCatalog` (`{revision, commands[]}`, a full snapshot);
+  the answer has a `null` payload. The last snapshot stays in memory across reconnects, not across a
+  server restart: until the first snapshot, every line is chat.
+- The chat hook takes a line only when it starts with a prefix directly followed by a trigger or alias
+  of the catalog (any letter case). The original `Server_SendChatMessage` is skipped and no
+  `chat-message` is emitted. Every other line is untouched, including unknown commands.
+- The sender comes from the chat component's owner, never from the message. A command whose sender
+  cannot be read is dropped and logged, never shown in chat.
+- The bridge thread splits the arguments like Takaro's chat parser and sends
+  `{type:"commandInvocation", requestId, payload:{invocationId, player, trigger, args, revision}}`.
+  Takaro answers `commandInvocationResponse` and sends every result itself as a private `sendMessage`.
+- The connector answers privately only when Takaro does not: offline, refused, connection lost, no
+  answer in 8 s, too long (32 arguments of 256 characters), or busy (4 waiting per player, 32 in
+  total). A command is never queued for later or sent twice, and a late answer is dropped.
+- `/health.native.commands` has the prefixes, the catalog revision and the counters. The arguments of
+  `link` are never logged. The vanilla chat box has no autocomplete.
 
 ## Takaro protocol behaviour
 

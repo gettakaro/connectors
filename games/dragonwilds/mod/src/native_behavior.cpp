@@ -1,6 +1,7 @@
 #include "native_behavior.h"
 #include "game_profile.h"
 #include "native_map.h"
+#include "native_commands.h"
 #include "native_log.h"
 #include "actions.h"
 #include "chat_sender.h"
@@ -1394,6 +1395,7 @@ std::string Engine::HealthJson() const {
 }
 
 NativePersistence::Result Engine::Publish() { return {true, {}}; }
+std::string PlayerDto(const std::string& rawPlayerJson) { return Player(Parse(rawPlayerJson)).dump(); }
 std::string CapabilityManifestJson(const std::string& gameVersion) {
     Json manifest = Json::array();
     for (const char* name : {"players.list", "players.get", "players.location", "players.inventory", "players.teleport",
@@ -1409,6 +1411,10 @@ std::string CapabilityManifestJson(const std::string& gameVersion) {
     manifest.push_back(Json{{"name", "players.characters"}, {"parameters", {{"held", "client"}}}});
     manifest.push_back(Parse(NativeMap::CapabilityJson()));
     manifest.push_back(Json{{"name", "events.player-positions"}, {"parameters", {{"intervalSeconds", 3}}}});
+    // Names are typed directly after the prefix; the game's chat box shows no list or descriptions.
+    if (NativeCommands::Enabled())
+        manifest.push_back(Json{{"name", "commands.native"},
+                                {"parameters", {{"root", false}, {"topLevel", true}, {"descriptions", false}}}});
     manifest.push_back(Parse(GameProfile::CapabilityJson(gameVersion)));
     return manifest.dump();
 }

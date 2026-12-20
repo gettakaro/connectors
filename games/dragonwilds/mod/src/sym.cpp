@@ -82,6 +82,7 @@ constexpr Want kWanted[] = {
     {"FNetworkMatcherSession::RequestRemoveBanPlayer", nullptr},
     // --- chat ---
     {"UPlayerChatComponent::Server_SendChatMessage", "UPlayerChatComponent::Server_SendChatMessage(FChatMessageData const&, FChatPlayerFilterData const&)"},
+    {"UPlayerChatComponent::Server_SendChatMessage_Implementation", "UPlayerChatComponent::Server_SendChatMessage_Implementation(FChatMessageData const&, FChatPlayerFilterData const&)"},
     {"UPlayerChatComponent::execServer_SendChatMessage", "UPlayerChatComponent::execServer_SendChatMessage(UObject*, FFrame&, void*)"},
     {"UPlayerChatComponent::Client_ReceiveChatMessage", "UPlayerChatComponent::Client_ReceiveChatMessage(FChatMessageData const&)"},
     {"UPlayerChatComponent::Client_ReceivePlayerEvent", "UPlayerChatComponent::Client_ReceivePlayerEvent(FChatPlayerEventData const&)"},

@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import queue
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -210,6 +211,164 @@ def protocol_v1(cert, key, state):
         error = run.response('v1-bad')['error']
         assert error == {'code': 'invalid_args', 'message': "giveItem requires 'item'"}, error
         print('production bridge protocol version 1 manifest, streamId/seq, eventAck and error codes: pass', flush=True)
+    finally:
+        run.close()
+
+
+CATALOG = {'revision': 'rev-1', 'commands': [
+    {'trigger': 'ping', 'aliases': ['p'], 'helpText': '', 'arguments': []},
+    {'trigger': 'link', 'aliases': [], 'helpText': '',
+     'arguments': [{'name': 'code', 'type': 'string', 'helpText': '', 'position': 0}]},
+    {'trigger': 'tell', 'aliases': [], 'helpText': '', 'arguments': [
+        {'name': 'player', 'type': 'player', 'helpText': '', 'position': 0},
+        {'name': 'text', 'type': 'string', 'helpText': '', 'position': 1}]}]}
+
+
+def whispers(state):
+    path = state / 'messages.fixture'
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def invocation(run, timeout=5):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for pos, (index, opcode, data) in enumerate(run.pending):
+            frame = json.loads(data) if opcode == 1 else {}
+            if frame.get('type') == 'commandInvocation':
+                run.pending.pop(pos)
+                assert frame['requestId'] and 1 <= len(frame['payload']['invocationId']) <= 128, frame
+                assert 'rawInput' not in frame['payload'], frame
+                return frame
+        try:
+            run.pending.append(run.peer.frames.get(timeout=0.2))
+        except queue.Empty:
+            pass
+    raise AssertionError('missing commandInvocation')
+
+
+def no_invocation(run, seconds=0.6):
+    try:
+        invocation(run, timeout=seconds)
+    except AssertionError:
+        return
+    raise AssertionError('unexpected commandInvocation')
+
+
+def native_commands(cert, key, state):
+    run = V1Run(cert, key, state, env={'TAKARO_TEST_COMMAND_DEADLINE_MS': '1500', 'TAKARO_WIRE_DEBUG': '1'})
+    answer = lambda frame, outcome='accepted': run.peer.send(run.index, {
+        'type': 'commandInvocationResponse', 'requestId': frame['requestId'], 'payload': {'outcome': outcome}})
+    try:
+        native = [c for c in run.identify_payload['capabilities'] if c['name'] == 'commands.native']
+        assert native == [{'name': 'commands.native',
+                           'parameters': {'root': False, 'topLevel': True, 'descriptions': False}}], native
+        eventually(lambda: run.health()['protocolVersion'] == 1)
+        # No catalog yet: every line is chat.
+        assert run.command('chat:/ping', 'CHAT ') == 'public'
+        run.event('/ping')
+        run.request('bad', 'syncCommandCatalog', {'revision': 'x', 'commands': [{'trigger': 'two words'}]})
+        assert run.response('bad')['error']['code'] == 'invalid_args'
+        run.request('sync', 'syncCommandCatalog', CATALOG)
+        ack = run.response('sync')
+        assert ack['type'] == 'response' and ack['payload'] is None and 'error' not in ack, ack
+
+        assert run.command('chat:/PING', 'CHAT ') == 'taken'
+        first = invocation(run)
+        payload = first['payload']
+        assert (payload['trigger'], payload['args'], payload['revision']) == ('PING', [], 'rev-1'), payload
+        assert payload['player']['gameId'] == PLAYER and payload['player']['name'] == 'Test player', payload
+        assert payload['player']['epicOnlineServicesId'] == PLAYER, payload
+        answer(first)
+        run.command('chat:/tell bob hello "big world"', 'CHAT ')
+        second = invocation(run)
+        assert second['payload']['args'] == ['bob', 'hello "big world"'], second
+        assert second['payload']['invocationId'] != payload['invocationId'], second
+        answer(second, 'duplicate')
+        # Unknown, colliding and @ lines are still chat.
+        for line in ('/pingx', '/ ping', '@ping', 'say /ping'):
+            assert run.command('chat:' + line, 'CHAT ') == 'public', line
+            run.event(line)
+        no_invocation(run)
+        assert whispers(state) == [], whispers(state)
+
+        # Takaro refuses: told privately, once.
+        run.command('chat:/ping', 'CHAT ')
+        refused = invocation(run)
+        run.peer.send(run.index, {'type': 'error', 'requestId': refused['requestId'], 'payload': {'message': 'nope'}})
+        eventually(lambda: len(whispers(state)) == 1)
+        assert whispers(state)[0] == f"{PLAYER} Takaro could not run 'ping'.", whispers(state)
+        answer(refused)
+        eventually(lambda: run.health()['commands']['lateAnswers'] == 1)
+
+        # No answer: one private timeout notice; the late answer changes nothing.
+        run.command('chat:/ping', 'CHAT ')
+        silent = invocation(run)
+        eventually(lambda: len(whispers(state)) == 2)
+        assert 'did not answer' in whispers(state)[1], whispers(state)
+        answer(silent)
+        eventually(lambda: run.health()['commands']['lateAnswers'] == 2)
+
+        # Limits: four waiting per player, and Takaro's argument size.
+        for _ in range(5):
+            run.command('chat:/ping', 'CHAT ')
+        waiting = [invocation(run) for _ in range(4)]
+        no_invocation(run, 0.3)
+        eventually(lambda: len(whispers(state)) == 3)
+        assert 'Too many commands' in whispers(state)[2], whispers(state)
+        for frame in waiting:
+            answer(frame)
+        run.request('fence', 'testReachability')  # frames are handled in order: the answers are in
+        run.response('fence')
+        run.command('chat:/link ' + 'x' * 257, 'CHAT ')
+        eventually(lambda: len(whispers(state)) == 4)
+        assert 'too long' in whispers(state)[3], whispers(state)
+
+        # A connection lost in flight, then offline: told at once, never replayed.
+        run.command('chat:/link secretcode', 'CHAT ')
+        assert invocation(run)['payload']['args'] == ['secretcode']
+        run.peer.close_session(run.index)
+        eventually(lambda: len(whispers(state)) == 5)
+        assert 'connection to Takaro dropped' in whispers(state)[4], whispers(state)
+        assert run.command('chat:/ping', 'CHAT ') == 'taken'
+        eventually(lambda: len(whispers(state)) == 6)
+        assert 'Takaro is offline' in whispers(state)[5], whispers(state)
+        run.index = run.identify()
+        run.pending = []
+        no_invocation(run, 1.0)
+        # The catalog survives the reconnect; a new snapshot replaces all of it.
+        assert run.command('chat:/ping', 'CHAT ') == 'taken'
+        answer(invocation(run))
+        # Changed settings reconnect: a known command stays private until the new snapshot arrives.
+        wire.write_cfg(state / 'takaro.cfg', 'TAKARO_SERVER_NAME=Renamed\n')
+        run.index, offered = wire.next_identify(run, timeout=15)
+        run.pending = []
+        assert offered['name'] == 'Renamed', offered['name']
+        run.peer.send(run.index, {'type': 'identifyResponse', 'payload': run.identify_reply})
+        eventually(lambda: run.health()['protocolVersion'] == 1)
+        assert run.command('chat:/ping', 'CHAT ') == 'taken'
+        answer(invocation(run))
+        run.request('resync', 'syncCommandCatalog', {'revision': 'rev-2', 'commands': CATALOG['commands'][1:2]})
+        run.response('resync')
+        assert run.command('chat:/ping', 'CHAT ') == 'public'
+        health = run.health()['commands']
+        assert (health['catalogRevision'], health['catalogCommands'], health['prefixes']) == ('rev-2', 1, ['/']), health
+        assert len(whispers(state)) == 6, whispers(state)
+        assert all(line.startswith(PLAYER + ' ') for line in whispers(state)), 'an answer went to everyone'
+        log = ''.join(p.read_text(errors='replace') for p in state.rglob('*.log'))
+        assert 'commandInvocation' in log and 'secretcode' not in log, 'link code logged'
+        print('production bridge native commands: pass', flush=True)
+    finally:
+        run.close()
+
+
+def native_commands_off(cert, key, state):
+    run = V1Run(cert, key, state, env={'TAKARO_COMMAND_PREFIXES': 'none'})
+    try:
+        assert 'commands.native' not in [c['name'] for c in run.identify_payload['capabilities']]
+        run.request('sync', 'syncCommandCatalog', CATALOG)
+        assert run.response('sync')['error']['code'] == 'unsupported'
+        assert run.command('chat:/ping', 'CHAT ') == 'public'
+        print('production bridge native commands turned off: pass', flush=True)
     finally:
         run.close()
 
@@ -933,11 +1092,13 @@ def main():
         subprocess.run(['openssl', 'x509', '-req', '-in', str(csr), '-signkey', str(key),
                         '-days', '1', '-extfile', str(ext), '-out', str(cert)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for test in (blocked_position_read, position_ack_cadence, protocol_v1, protocol_v0_forced, early_request, early_request_limits, answer_deadline, outage, reconcile_after_crash, log_events, whitelist, args_shapes, timed_expiry_restart, legacy_import,
+        for test in (blocked_position_read, position_ack_cadence, protocol_v1, native_commands, native_commands_off, protocol_v0_forced, early_request, early_request_limits, answer_deadline, outage, reconcile_after_crash, log_events, whitelist, args_shapes, timed_expiry_restart, legacy_import,
                      replay, backlog_request_latency, crash_write, directory_sync, mutations, stale_effect,
                      engine_before_plugin, ambiguous_engine_ban, newer_ban_after_crash, permanent_restart, timed_replacement,
                      failed_ban_write,
                      late_ban, late_permanent, partial_unban, shutdown):
+            if sys.argv[1:] and test.__name__ not in sys.argv[1:]:
+                continue
             state = directory / test.__name__
             state.mkdir()
             print(f'production bridge case: {test.__name__}', flush=True)

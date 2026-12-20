@@ -8,6 +8,7 @@
 #include "events.h"
 #include "state.h"
 #include "native_persistence.h"
+#include "native_commands.h"
 #include <atomic>
 #include <thread>
 #include <map>
@@ -16,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <stdexcept>
@@ -98,7 +100,13 @@ Actions::Result Actions::Bans() {
                 ",\"inPluginList\":" + (plugin.count(id.first) ? "true" : "false") + "}";
     return {200, json + "]"};
 }
-Actions::Result Actions::Message(const JsonValue&) { return {200,"{}"}; }
+Actions::Result Actions::Message(const JsonValue& body) {
+    std::lock_guard<std::mutex> lock(gameBanMu);
+    const auto* to = body.get("recipientGameId");
+    std::ofstream(PluginDataDir() + "/messages.fixture", std::ios::app)
+        << (to && to->isStr() ? to->str : "everyone") << " " << body.get("text")->str << "\n";
+    return {200,"{}"};
+}
 Actions::Result Actions::Teleport(const JsonValue&) { return {200,"{}"}; }
 Actions::Result Actions::Give(const JsonValue&) { return {200,"{}"}; }
 Actions::Result Actions::Kick(const JsonValue&) { return {200,"{}"}; }
@@ -271,6 +279,14 @@ int main(int argc, char** argv) {
                 "\"name\":\"Hendrik\",\"characterName\":\"Limon\"},\"attacker\":{\"gameId\":" + JsonStr(command.substr(11)) +
                 ",\"name\":\"Hendrik\",\"characterName\":\"Limon\"},\"source\":\"telemetry\"}");
             std::cout << "EMITTED" << std::endl;
+        }
+        else if (command.rfind("chat:", 0) == 0) {
+            // What the chat hook does with a line from the one online player.
+            const std::string id = "0123456789abcdef0123456789abcdef", line = command.substr(5);
+            const bool taken = NativeCommands::TakeLine(line, id, [id] {
+                return "{\"gameId\":" + JsonStr(id) + ",\"name\":\"Test player\",\"characterGuid\":\"41C4\"}"; });
+            if (!taken) PluginState::Get().EmitEvent("chat-message", "{\"msg\":" + JsonStr(line) + ",\"channel\":\"global\"}");
+            std::cout << "CHAT " << (taken ? "taken" : "public") << std::endl;
         }
         else if (command.rfind("emit:", 0) == 0) {
             PluginState::Get().EmitEvent("chat-message", "{\"msg\":" + JsonStr(command.substr(5)) + ",\"channel\":\"global\"}");
