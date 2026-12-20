@@ -1,20 +1,17 @@
 #!/usr/bin/env node
 /**
- * gen-catalogue.mjs — builds the sidecar's item and entity catalogues.
+ * gen-catalogue.mjs — fetches the optional wiki additions to the bundled item table.
  *
- * Why this exists: Takaro shows `name` in the item picker, in `itemSearch`, in every shop listing and in every
- * module message. A catalogue that ships `SMG_Unique_LargeMag_06` as a name is a catalogue that has burned a
- * previous campaign (memory: catalogue-human-names). So `code` is the id the GAME takes and `name` is what a
- * PLAYER reads, and a row that cannot supply both is dropped rather than faked.
+ * `data/items.json` ships with the connector and holds the game's own names (`scripts/extract-catalogue.py`). This
+ * writes `data/wiki-items.json` beside it, which the sidecar merges in at start: item descriptions, and items that a
+ * newer game build introduced. Nothing depends on it, so a wiki outage costs descriptions and nothing else.
  *
  *   code → `items.template_id` in Postgres, and what `AddItemToInventory.ItemName` expects
- *   name → the display name
+ *   name → the display name; a row with an asset id for a name is dropped
  *
  * Source: the Dune: Awakening Community Wiki's public read-only API (https://api.awakening.wiki/items), whose
- * `item_id` field is the game's template id. **It is CC BY-NC-SA 4.0** — see `data/SOURCES.md`; the generated file
- * is a regenerable artefact that carries its own attribution, not something we relicense.
- *
- * Nothing here is copied from a community tool: this script and its output shape are ours (own-code rule).
+ * `item_id` field is the game's template id. **It is CC BY-NC-SA 4.0**, so the output is never committed or released;
+ * see `data/ATTRIBUTION.md`.
  *
  * Usage:
  *   node gen-catalogue.mjs                       # fetch and write into the sidecar's data/
@@ -42,6 +39,7 @@ const SOURCE = {
 };
 
 const PAGE_SIZE = 200;
+const PAGE_TIMEOUT_MS = 20_000;
 
 // ---------------------------------------------------------------------------
 // Name quality — the whole point of the generator
@@ -114,7 +112,7 @@ async function fetchAllItems() {
   const rows = [];
   for (let page = 1; ; page += 1) {
     const url = `${SOURCE.url}?limit=${PAGE_SIZE}&page=${page}`;
-    const response = await fetch(url, { headers: { accept: 'application/json' } });
+    const response = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(PAGE_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`${url} answered HTTP ${response.status}`);
     const body = await response.json();
     const list = Array.isArray(body?.list) ? body.list : [];
@@ -168,111 +166,6 @@ export function buildItems(raw) {
   return { rows, dropped, droppedExamples };
 }
 
-/**
- * Entities.
- *
- * Honest state of play: `SpawnVehicleAt` takes a `ClassName` + `TemplateName` that live in the cooked content
- * (`DT_VehicleTemplates`), NOT in the shipped Linux server ELF and NOT in the wiki API — the wiki's `/vehicles`
- * endpoint lists vehicle MODULES (engines, hulls, wings), which are ordinary items and are already in items.json.
- * The only entity classes recoverable from the server binary are C++ RTTI names (`ASandwormPawn`,
- * `ADuneNpcCharacter`, …), and a C++ class name is not a display name.
- *
- * So this ships the one entity that can be both identified and NAMED, and says so. Adding rows whose `name` would
- * be `ADuneNpcCharacter` would fail the only rule this catalogue has.
- */
-export function buildEntities() {
-  return [
-    {
-      code: 'ASandwormPawn',
-      name: 'Sandworm',
-      // Takaro's entity type vocabulary is hostile | friendly | neutral.
-      type: 'hostile',
-      description: 'Shai-Hulud. Draws on ground vibration and destroys anything it reaches.',
-    },
-  ];
-}
-
-// ---------------------------------------------------------------------------
-// Supplement — codes the wiki does not carry, observed in a real inventory
-// ---------------------------------------------------------------------------
-
-/**
- * The wiki's item list is a list of *things players craft and use*, so a handful of template ids that really do appear
- * in `dune.items` are simply absent from it. When the catalogue has no row, the inventory mapper falls back to the code
- * — which is how Tester ended up looking at `Emote_Bow_01` and `SolarisCoin` in Takaro's inventory screen. A dev name
- * reaching Takaro as a display name is the one catalogue rule this campaign must not break.
- *
- * So these rows are hand-written here, from the live database
- * (`select distinct template_id from dune.items`, TakaroTest's pawn, 2026-09-21), and each carries:
- *
- *  - `name`     — the human name, derived from the code by a human (nothing is machine-guessed).
- *  - `category` — `emote` / `cosmetic` / `currency`.
- *  - `giveable` — `false` for anything it is not meaningful to grant. The sidecar keeps every row RESOLVABLE (so an
- *                 inventory or a log line shows "Emote: Bow") but withholds non-giveable rows from `listItems`, i.e.
- *                 from Takaro's item picker, the shop and module `giveItem`. The field is a marker for OUR loader
- *                 only: Takaro's `IItemDTO` validates with `forbidNonWhitelisted: false, whitelist: true`, so an extra
- *                 key on a listItems row is neither rejected nor preserved — which is exactly why the exclusion is
- *                 done on our side rather than by shipping a flag and hoping Takaro honours it.
- *
- * These are the only hand-written item rows, they are marked `derived: true`, and `SOURCES.md` says so.
- */
-const EMOTES = [
-  ['Emote_Bow_01', 'Bow'],
-  ['Emote_Clap_01', 'Clap'],
-  ['Emote_Follow_01', 'Follow Me'],
-  ['Emote_IxianSecret_01', 'Ixian Secret'],
-  ['Emote_No_01', 'No'],
-  ['Emote_Point_01', 'Point'],
-  ['Emote_ShakeOffSand_01', 'Shake Off Sand'],
-  ['Emote_Sit_01', 'Sit'],
-  ['Emote_Threaten_01', 'Threaten'],
-  ['Emote_Yes_01', 'Yes'],
-];
-
-const COSMETICS = [
-  ['Social_Choam_MaulaCastOffs01_Bottom', 'Maula Cast-Offs Trousers'],
-  ['Social_Choam_MaulaCastOffs01_Gloves', 'Maula Cast-Offs Gloves'],
-  ['Social_Choam_MaulaCastOffs01_Shoes', 'Maula Cast-Offs Boots'],
-  ['Social_Choam_MaulaCastOffs01_Top_Fremkit', 'Maula Cast-Offs Fremkit Top'],
-];
-
-export const SUPPLEMENT = [
-  ...EMOTES.map(([code, label]) => ({
-    code,
-    name: `Emote: ${label}`,
-    description: 'An unlocked emote animation. Not a carryable item; excluded from item lists and grants.',
-    category: 'emote',
-    giveable: false,
-    derived: true,
-  })),
-  ...COSMETICS.map(([code, name]) => ({
-    code,
-    name,
-    description: 'A cosmetic outfit piece from the CHOAM social wardrobe.',
-    category: 'cosmetic',
-    giveable: false,
-    derived: true,
-  })),
-  {
-    code: 'SolarisCoin',
-    // Funcom's own SQL confirms this id is the currency stack in the backpack:
-    // `migrate_clamp_max_allow_solaris` … `WHERE inventory_type = 0 AND template_id = 'SolarisCoin'`.
-    // The in-game name of the currency is Solari.
-    name: 'Solari',
-    description: 'The currency of the Imperium. Stored as a single stack in the backpack.',
-    category: 'currency',
-    giveable: true,
-    derived: true,
-  },
-];
-
-/** Adds the supplement, letting a real wiki row win on any code the wiki does cover. */
-export function withSupplement(rows, supplement = SUPPLEMENT) {
-  const have = new Set(rows.map((r) => r.code.toLowerCase()));
-  const added = supplement.filter((r) => !have.has(r.code.toLowerCase()));
-  return { rows: [...rows, ...added].sort((a, b) => a.name.localeCompare(b.name, 'en')), added: added.length };
-}
-
 // ---------------------------------------------------------------------------
 // Validate — the generator refuses to write a catalogue it would not defend
 // ---------------------------------------------------------------------------
@@ -285,63 +178,9 @@ export function validate(rows, label) {
     if (!row.name) problems.push(`${label}: ${row.code} has no name`);
     if (seen.has(row.code.toLowerCase())) problems.push(`${label}: duplicate code ${row.code}`);
     seen.add(row.code.toLowerCase());
-    // The dev-name gate applies to the hand-written supplement too. Its CODES are asset ids on purpose (that is what
-    // the game takes), but its NAMES were written by a human and must pass the same bar as a wiki row.
     if (isDevName(row.name, row.code)) problems.push(`${label}: ${row.code} has a dev-style name '${row.name}'`);
   }
   return problems;
-}
-
-function sourcesMarkdown(itemCount, entityCount, generatedAt) {
-  return `# Catalogue sources
-
-Generated by \`scripts/gen-catalogue.mjs\` on ${generatedAt}. **Do not edit \`items.json\` or \`entities.json\` by
-hand — re-run the generator.**
-
-## items.json (${itemCount} rows)
-
-| | |
-|---|---|
-| Source | [${SOURCE.name}](${SOURCE.url}) — [${SOURCE.site}](${SOURCE.site}) |
-| Fields used | \`item_id\` → \`code\`, \`name\` → \`name\`, \`short_description\`/\`long_description\` → \`description\` |
-| Licence | **${SOURCE.licence}** — ${SOURCE.licenceName} (<${SOURCE.licenceUrl}>) |
-| Game content | ${SOURCE.note} |
-
-\`code\` is the game's item template id: it is what \`dune.items.template_id\` stores and what the GM command
-\`AddItemToInventory.ItemName\` takes. \`name\` is the player-facing display name.
-
-### Licence caveat — read before shipping this file
-
-CC BY-NC-SA 4.0 is **non-commercial** and **share-alike**. That is unproblematic for an operator generating this
-catalogue on their own server. It is **not** obviously fine for a redistributed connector build, and that decision
-belongs to the release lane, not to this script:
-
-* \`data/items.json\` and \`data/entities.json\` are **regenerated artefacts**, not hand-maintained source. They are
-  currently tracked in git so that a clean checkout and CI can build an image with a working \`listItems\`, and
-  \`npm run catalogue\` refreshes them.
-* Attribution travels with the data: the generated JSON carries \`source\`, \`sourceUrl\`, \`license\`,
-  \`licenseUrl\` and \`generatedAt\`, this file is written beside it, and the sidecar echoes \`itemsSource\` on
-  \`/health\`.
-* **Open decision for the release lane:** whether the published tarball/image may bundle the dataset at all. If it
-  may not, untrack these two files and have the installer run the generator (it needs outbound HTTPS to
-  \`api.awakening.wiki\`, about a dozen requests).
-* The connector's test suite deliberately does **not** read these files — it uses committed fixtures under
-  \`src/testing/fixtures/\` — so nothing in the build depends on who last ran the generator.
-
-There is no second source for these names: the item template ids do not appear in the shipped Linux server ELF (they
-live in the cooked content), and the server's \`Config/Tags/ItemTags.ini\` carries gameplay tags, not template ids or
-display names. So the wiki is the only place a human name for a code can come from today, and no code in this file
-has been confirmed against a live \`AddItemToInventory\` yet.
-
-## entities.json (${entityCount} rows)
-
-Deliberately tiny. \`SpawnVehicleAt\` takes a \`ClassName\`/\`TemplateName\` pair that lives in the cooked
-\`DT_VehicleTemplates\` datatable — absent from the Linux server binary and from the wiki API (whose \`/vehicles\`
-endpoint lists vehicle *modules*, which are ordinary items and already in \`items.json\`). The only entity classes
-recoverable from the server ELF are C++ RTTI names such as \`ASandwormPawn\` and \`ADuneNpcCharacter\`, and a C++
-class name is not a display name. Everything that could not be given a proper human name was left out — see the
-report in \`research/2026-09-21-catalogue.md\`.
-`;
 }
 
 // ---------------------------------------------------------------------------
@@ -384,12 +223,9 @@ async function main() {
   }
 
   const generatedAt = new Date().toISOString();
-  const { rows: wikiItems, dropped, droppedExamples } = buildItems(raw);
-  // Codes that really appear in `dune.items` but the wiki does not list, with hand-written human names.
-  const { rows: items, added: supplemented } = withSupplement(wikiItems);
-  const entities = buildEntities();
+  const { rows: items, dropped, droppedExamples } = buildItems(raw);
 
-  const problems = [...validate(items, 'items'), ...validate(entities, 'entities')];
+  const problems = validate(items, 'items');
   if (problems.length) {
     process.stderr.write(`\nREFUSING TO WRITE — ${problems.length} problem(s):\n${problems.slice(0, 20).map((p) => `  ${p}`).join('\n')}\n`);
     process.exitCode = 1;
@@ -397,8 +233,7 @@ async function main() {
   }
 
   process.stderr.write(
-    `\n${raw.length} API row(s) → ${items.length} item(s) (${supplemented} hand-written supplement row(s)), ` +
-      `${entities.length} entity/entities.\n` +
+    `\n${raw.length} API row(s) → ${items.length} item(s).\n` +
       `Dropped: ${dropped.noCode} without a code, ${dropped.noName} without a name, ${dropped.devName} with a dev-style name, ${dropped.duplicate} duplicate.\n`,
   );
   if (droppedExamples.length) {
@@ -413,13 +248,9 @@ async function main() {
 
   fs.mkdirSync(args.out, { recursive: true });
   const meta = { source: SOURCE.name, sourceUrl: SOURCE.url, license: SOURCE.licence, licenseUrl: SOURCE.licenceUrl, generatedAt };
-  fs.writeFileSync(path.join(args.out, 'items.json'), `${JSON.stringify({ ...meta, rows: items }, null, 1)}\n`);
-  fs.writeFileSync(
-    path.join(args.out, 'entities.json'),
-    `${JSON.stringify({ ...meta, source: 'server ELF RTTI (hand-named)', sourceUrl: '', rows: entities }, null, 1)}\n`,
-  );
-  fs.writeFileSync(path.join(args.out, 'SOURCES.md'), sourcesMarkdown(items.length, entities.length, generatedAt));
-  process.stderr.write(`\nWrote ${path.join(args.out, 'items.json')}, entities.json and SOURCES.md\n`);
+  const file = path.join(args.out, 'wiki-items.json');
+  fs.writeFileSync(file, `${JSON.stringify({ ...meta, rows: items }, null, 1)}\n`);
+  process.stderr.write(`\nWrote ${file}\n`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {

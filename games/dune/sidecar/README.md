@@ -45,8 +45,8 @@ be filled in from the hard-test run, not from unit tests.
 | getPlayerInventory | untested | `inventories` type 0 + gear types ⋈ `items`, stacks aggregated |
 | getPlayerProgression | untested | the character's `FLevelComponent` (level from skill points, total XP) + `specialization_tracks` |
 | giveItem | untested | GM `AddItemToInventory`, read back from the DB; `verified:false` when not observed in time |
-| listItems | untested | placeholder catalogue only; the generator has not run yet |
-| listEntities | untested | placeholder catalogue only |
+| listItems | live | bundled table of the game's own names |
+| listEntities | live | bundled table, plus live NPCs from the plugin |
 | listLocations | untested | map partitions + static markers |
 | executeConsoleCommand | untested | connector command set + `gm <ServerCommand> <json>`; Dune has no console |
 | sendMessage (global) | untested | `chat.map` fan-out, optionally/also a `ServiceBroadcast` |

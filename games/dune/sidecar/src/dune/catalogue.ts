@@ -12,19 +12,20 @@ import type { TakaroEntity, TakaroItem } from './types.js';
  * item search, the give-item picker and every shop listing, and has burned a previous campaign
  * (memory: catalogue-human-names).
  *
- * The real dataset is produced by our own generator (`scripts/gen-catalogue.mjs`, a later lane) from the server's
- * datatables plus a display-name source. Until it exists this ships a small hand-written placeholder so the wire shape
- * and the aggregation logic are testable, and `listItems` is honestly reported as untested in the README.
+ * Both tables ship with the connector and are read out of the server's own files by `scripts/extract-catalogue.py`,
+ * once per supported build. The community wiki only adds to them (`wikiItemsFile`): descriptions, and items a newer
+ * game build introduced. A missing wiki file therefore never shortens either list.
  */
 export interface CatalogueFile<T> {
-  /** Where the rows came from, echoed on `/health` so an operator can tell a generated catalogue from the stub. */
+  /** Where the rows came from, echoed on `/health`. */
   source?: string;
-  generatedAt?: string;
   rows: T[];
 }
 
 export interface CatalogueOptions {
   itemsFile: string;
+  /** Optional output of `gen-catalogue.mjs`. */
+  wikiItemsFile?: string;
   entitiesFile: string;
 }
 
@@ -44,9 +45,9 @@ export const NON_CARRYABLE_CODE_RE = /^Emote_/i;
 /** Catalogue categories that are resolvable for display but excluded from `listItems`. */
 export const NON_GIVEABLE_CATEGORIES = new Set(['emote', 'contract', 'quest', 'cosmetic']);
 
-/** A catalogue row the generator marked as not meaningfully giveable (emote, contract/quest item, cosmetic). */
-export function isGiveable(row: { code: string; giveable?: boolean; category?: string }): boolean {
-  if (row.giveable === false) return false;
+/** False for a row that is not meaningfully giveable (emote, cosmetic) or that the game marks as deprecated. */
+export function isGiveable(row: { code: string; giveable?: boolean; deprecated?: boolean; category?: string }): boolean {
+  if (row.giveable === false || row.deprecated === true) return false;
   if (row.category && NON_GIVEABLE_CATEGORIES.has(row.category.toLowerCase())) return false;
   return !NON_CARRYABLE_CODE_RE.test(row.code);
 }
@@ -60,6 +61,7 @@ export class Catalogue {
   private itemsSource = 'none';
   private entitiesSource = 'none';
   private excluded = 0;
+  private wikiRows = 0;
 
   constructor(private readonly options: CatalogueOptions) {}
 
@@ -74,14 +76,15 @@ export class Catalogue {
         // Every row is resolvable by code (so inventory display always has a human name), but only giveable rows
         // reach `listItems` — Takaro's item picker, every shop listing and every module `giveItem`.
         this.byCode.set(item.code.toLowerCase(), item);
-        const meta = (raw ?? {}) as { giveable?: boolean; category?: string };
-        if (isGiveable({ code: item.code, giveable: meta.giveable, category: meta.category })) this.items.push(item);
+        const meta = (raw ?? {}) as { giveable?: boolean; deprecated?: boolean; category?: string };
+        if (isGiveable({ ...meta, code: item.code })) this.items.push(item);
         else this.excluded += 1;
       } catch (err) {
         logger.warn(`Skipping catalogue item: ${(err as Error).message}`);
       }
     }
     this.itemsSource = items.source ?? (this.items.length ? 'file' : 'none');
+    this.addWikiRows();
 
     const entities = readCatalogue(this.options.entitiesFile);
     this.entities = [];
@@ -94,6 +97,37 @@ export class Catalogue {
     }
     this.entitiesSource = entities.source ?? (this.entities.length ? 'file' : 'none');
     logger.info(`Catalogue loaded: ${this.items.length} item(s) [${this.itemsSource}], ${this.entities.length} entity/entities [${this.entitiesSource}]`);
+  }
+
+  /** The game's own names win; the wiki fills in descriptions and adds codes the bundled table does not know. */
+  private addWikiRows(): void {
+    this.wikiRows = 0;
+    const file = this.options.wikiItemsFile;
+    if (!file || !fs.existsSync(file)) return;
+    let rows: unknown[];
+    try {
+      rows = readCatalogue(file).rows;
+    } catch (err) {
+      logger.warn(`Ignoring the wiki item file: ${(err as Error).message}`);
+      return;
+    }
+    for (const raw of rows) {
+      try {
+        const item = mapItemDefinition(raw);
+        const known = this.byCode.get(item.code.toLowerCase());
+        if (known) {
+          known.description ??= item.description;
+        } else {
+          this.byCode.set(item.code.toLowerCase(), item);
+          // A `D_` code that the game's own table lacks is a retired item.
+          if (isGiveable({ ...(raw as object), code: item.code }) && !/^D_/i.test(item.code)) this.items.push(item);
+          else this.excluded += 1;
+        }
+        this.wikiRows += 1;
+      } catch (err) {
+        logger.warn(`Skipping wiki item: ${(err as Error).message}`);
+      }
+    }
   }
 
   listItems(search?: string): TakaroItem[] {
@@ -143,10 +177,11 @@ export class Catalogue {
   status(): Record<string, unknown> {
     return {
       items: this.items.length,
-      /** Rows resolvable for display but withheld from listItems (emotes, contract/quest items, cosmetics). */
+      /** Rows resolvable for display but withheld from listItems (emotes, cosmetics, deprecated items). */
       itemsNotGiveable: this.excluded,
       itemsResolvable: this.byCode.size,
       itemsSource: this.itemsSource,
+      wikiRows: this.wikiRows,
       entities: this.entities.length,
       entitiesSource: this.entitiesSource,
     };
@@ -160,7 +195,7 @@ function readCatalogue(file: string): CatalogueFile<unknown> {
     raw = fs.readFileSync(file, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-      logger.warn(`Catalogue file ${file} does not exist; that list will be empty until the generator has run`);
+      logger.warn(`Catalogue file ${file} does not exist; that list will be empty`);
       return { rows: [] };
     }
     throw new Error(`Cannot read catalogue ${file}: ${(err as Error).message}`);
@@ -173,5 +208,5 @@ function readCatalogue(file: string): CatalogueFile<unknown> {
   }
   if (Array.isArray(parsed)) return { rows: parsed };
   const rec = parsed as CatalogueFile<unknown>;
-  return { rows: Array.isArray(rec?.rows) ? rec.rows : [], source: rec?.source, generatedAt: rec?.generatedAt };
+  return { rows: Array.isArray(rec?.rows) ? rec.rows : [], source: rec?.source };
 }

@@ -2,6 +2,9 @@ import path from 'node:path';
 import type { PlayerIdKind } from './identity.js';
 import { parseTakaroProtocol } from '../takaro/settings.js';
 
+/** The tables that ship with the connector; the same place from src/ and from dist/. */
+const BUNDLED_DATA = path.resolve(import.meta.dirname, '..', '..', 'data');
+
 export type GmPublisherKind = 'amqp' | 'docker-exec' | 'kubectl-exec';
 export type GlobalMessageMode = 'chat' | 'broadcast' | 'both';
 
@@ -153,6 +156,7 @@ export interface SidecarConfig {
   banFile: string;
   knownPlayersFile: string;
   itemsFile: string;
+  wikiItemsFile: string;
   entitiesFile: string;
 
   // --- log forwarding ---
@@ -313,8 +317,9 @@ export function loadConfig(env: Env = process.env): SidecarConfig {
     onlineFile: env.TAKARO_ONLINE_FILE || path.join(dataDir, 'online-players.json'),
     banFile: env.TAKARO_BAN_FILE || path.join(dataDir, 'bans.json'),
     knownPlayersFile: env.TAKARO_KNOWN_PLAYERS_FILE || path.join(dataDir, 'known-players.json'),
-    itemsFile: env.DUNE_ITEMS_FILE || path.join(dataDir, 'items.json'),
-    entitiesFile: env.DUNE_ENTITIES_FILE || path.join(dataDir, 'entities.json'),
+    itemsFile: env.DUNE_ITEMS_FILE || path.join(BUNDLED_DATA, 'items.json'),
+    wikiItemsFile: env.DUNE_WIKI_ITEMS_FILE || path.join(BUNDLED_DATA, 'wiki-items.json'),
+    entitiesFile: env.DUNE_ENTITIES_FILE || path.join(BUNDLED_DATA, 'entities.json'),
 
     logFile: env.DUNE_LOG_FILE || '',
     logEvents,
