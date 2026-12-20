@@ -107,6 +107,10 @@ build-release-arma3 version out-dir='dist' target='linux-25600558':
 build-release-voxelturf version out-dir='dist' target='windows-27030080':
     ./games/voxelturf/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
+# Build the Counter-Strike 1.6 connector release zip (Metamod plugin for Linux and Windows) into <out-dir>
+build-release-cs16 version out-dir='dist' target='linux-5433925':
+    ./games/cs16/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
+
 # Package the StarRupture release zip
 build-release-starrupture version out-dir='dist' target='windows-27247824':
     ./games/starrupture/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}

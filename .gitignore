@@ -99,3 +99,8 @@ games/space-engineers/_data/
 games/voxelturf/bin/
 games/voxelturf/_data/
 games/voxelturf/relay/target/
+
+# Counter-Strike 1.6: local build output
+games/cs16/bin/
+games/cs16/_data/
+games/cs16/core/target/

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "cs16",
+  "name": "Counter-Strike 1.6",
+  "connector": "cs16",
+  "platforms": [
+    "linux"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "cs16",
+        "app": 90,
+        "os": "linux",
+        "depots": [
+          "4",
+          "1006"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          },
+          "steam_legacy": {
+            "branch": "steam_legacy"
+          }
+        },
+        "knownBranches": [
+          "beta"
+        ],
+        "readinessNote": "The Half-Life Dedicated Server (app 90) serves Counter-Strike 1.6 with the app config mod=cstrike. ReHLDS replaces the engine of the steam_legacy branch. The connector is a Metamod plugin on the engine's published binary interface; nothing is compiled against game files, so a new build usually keeps working, but every build needs a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/cs16"
+  },
+  "componentRoles": {
+    "mod": {
+      "description": "The plugin folder addons/takaro, unpacked into cstrike/ and listed in Metamod's plugins.ini: one 32-bit library for Linux and one for Windows servers, which holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-cs16-{revision}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}

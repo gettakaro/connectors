@@ -1,0 +1,170 @@
+{
+  "game": "cs16",
+  "connector": "takaro-cs16",
+  "statusVocabulary": [
+    "live-supported",
+    "schema-fallback",
+    "unsupported"
+  ],
+  "note": "Checked against the code by core/tests/contract.rs; liveVerified is set only by a live run.",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "answered inside the server process; false while a map loads",
+      "liveVerified": true
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "the plugin's own player table, reported every second; gameId = SteamID64. Bots, HLTV and LAN players without a SteamID are left out",
+      "liveVerified": true
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer",
+      "reason": "online list, else players.json, else the requested Steam id",
+      "liveVerified": true
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z,dimension}|null",
+      "reason": "the player's origin; dimension = map name",
+      "liveVerified": true
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "weapon mask and armor of the player, ammo, money, helmet and defuse kit as the game shows them in the HUD",
+      "liveVerified": true
+    },
+    "getPlayerProgression": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "Counter-Strike 1.6 has no levels or skills a player earns",
+      "liveVerified": false
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "pfnSetOrigin after a hull check; refuses a spot without room",
+      "liveVerified": true
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "fixed list: the game has no item catalogue to read",
+      "liveVerified": true
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game's own item entities, touched by the player; what the player cannot take waits in deliveries.json",
+      "liveVerified": true
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "bots of both teams and hostages",
+      "liveVerified": true
+    },
+    "listLocations": {
+      "status": "live-supported",
+      "responseShape": "ILocationDTO[]",
+      "reason": "spawns, bomb sites, hostages, rescue, VIP and escape zones of the running map",
+      "liveVerified": true
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "SayText to everyone or one player",
+      "liveVerified": true
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "CommandOutput",
+      "reason": "allowlist; output is read on ReHLDS, the original HLDS gives the value of the setting or a plain answer",
+      "liveVerified": true
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the server's kick command, by user id, with the reason",
+      "liveVerified": true
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "own list (bans.json) with reason and end date, enforced when a player connects",
+      "liveVerified": true
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "bans.json",
+      "liveVerified": true
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "IBanDTO[]",
+      "reason": "bans.json",
+      "liveVerified": true
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "quit, after the answer; off unless ENABLE_DESTRUCTIVE_COMMANDS=true",
+      "liveVerified": true
+    },
+    "getMapTile": {
+      "status": "live-supported",
+      "responseShape": "{mimeType,data}",
+      "reason": "the game's own overview picture, turned north-up",
+      "liveVerified": true
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{revision,data}",
+      "reason": "game.profile icon",
+      "liveVerified": true
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "responseShape": "-",
+      "reason": "first time in the game after connecting; a map change is not a new session",
+      "liveVerified": true
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "responseShape": "-",
+      "reason": "ClientDisconnect",
+      "liveVerified": true
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "responseShape": "-",
+      "reason": "say and say_team, once the game showed the line or another plugin took it as a command",
+      "liveVerified": true
+    },
+    "player-death": {
+      "status": "live-supported",
+      "responseShape": "-",
+      "reason": "DeathMsg; attacker when it was another player",
+      "liveVerified": true
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "responseShape": "-",
+      "reason": "DeathMsg for bots, the game log for hostages",
+      "liveVerified": true
+    },
+    "log": {
+      "status": "live-supported",
+      "responseShape": "-",
+      "reason": "the game's log lines, at most LOG_LINES_PER_MINUTE",
+      "liveVerified": true
+    }
+  }
+}

@@ -394,6 +394,11 @@
       "release-type": "simple",
       "component": "voxelturf",
       "changelog-path": "CHANGELOG.md"
+    },
+    "games/cs16": {
+      "release-type": "simple",
+      "component": "cs16",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
