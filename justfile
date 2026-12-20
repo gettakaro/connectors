@@ -58,7 +58,7 @@ build-release-valheim version out-dir='dist':
     ./games/valheim/scripts/build-release.sh {{version}} {{out-dir}}
 
 # Build the Team Fortress 2 connector release zip for one catalog target into <out-dir>
-build-release-tf2 version out-dir='dist' target='linux-27330483':
+build-release-tf2 version out-dir='dist' target='linux-27429231':
     ./games/tf2/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 build-release-l4d2 version out-dir='dist' target='linux-26770943':

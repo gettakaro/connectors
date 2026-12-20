@@ -287,7 +287,13 @@ export function mapPluginEvent(
       // Takaro can credit, so it is dropped rather than attributed to nobody.
       const killerSource = Object.keys(asRecord(d.player)).length ? asRecord(d.player) : asRecord(d.killer);
       const player = resolve(killerSource);
-      if (!player) return null;
+      if (!player) {
+        if (Object.keys(killerSource).length) {
+          options.onDrop?.('entityKilledUnknownPlayer');
+          logger.info(`Dropping entity-killed: the killer (${str(killerSource.ref) ?? 'no ref'}) is not a known player`);
+        }
+        return null;
+      }
       const out: Record<string, unknown> = { player };
       // ⚠️ Catalogue rule (memory: catalogue-human-names). The plugin cannot produce a display name —
       // this server build ships no `Content/Localization/` and `DuneNpcCharacter::m_Name` is a

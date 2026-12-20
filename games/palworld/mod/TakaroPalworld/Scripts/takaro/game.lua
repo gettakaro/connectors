@@ -46,8 +46,9 @@ M.TEXT_PREFIX = { [4] = "PAL_NAME_", [11] = "ITEM_NAME_", [12] = "ITEM_DESC_", [
 -- Rich-text tags in item descriptions and the text category that names their id.
 M.TAG_CATEGORY = { itemName = 11, mapObjectName = 13, characterName = 4, palName = 4 }
 -- DT_PalMonsterParameter row prefixes of special variants of a Pal species, and what the entity name says about them.
-M.VARIANTS = { { "^BOSS_", "Alpha" }, { "^Boss_", "Alpha" }, { "^GYM_", "Tower Boss" }, { "^RAID_", "Raid Boss" },
-  { "^PREDATOR_", "Predator" }, { "^SUMMON_", "Summoned" } }
+-- Lower case: the spelling of a row differs between starts (see Game:code_of).
+M.VARIANTS = { { "^boss_", "Alpha" }, { "^gym_", "Tower Boss" }, { "^raid_", "Raid Boss" },
+  { "^predator_", "Predator" }, { "^summon_", "Summoned" } }
 M.RARITY = { [1] = "Uncommon", [2] = "Rare", [3] = "Epic", [4] = "Legendary" }
 -- Inventory containers of PalPlayerDataInventoryInfo, in the order the game's inventory screen shows them.
 M.CONTAINERS = { "CommonContainerId", "EssentialContainerId", "WeaponLoadOutContainerId", "PlayerEquipArmorContainerId",
@@ -77,6 +78,14 @@ M.SHUTDOWN_WAIT_S = 5
 -- Online readings are ignored this long after an accepted shutdown; a server that is still up then is read again.
 M.SHUTDOWN_IGNORE_MS = 60000
 M.BANS_FILE = "takaro-bans.json"
+M.CODES_FILE = "takaro-codes.txt"
+M.CODES_SAVE_MS = 10000
+-- Every item code that connector 0.2.2 and older reported in two spellings, depending on the start. Shop listings may
+-- hold either one, and Takaro refuses to sell an item whose code is no longer reported (see Game:old_items).
+M.OLD_ITEM_CODES = { "Bow_Triple", "Bow_triple", "CheeseBurger", "CheeseBurger_2", "Cheeseburger", "Cheeseburger_2",
+  "GunPowder", "GunPowder2", "Gunpowder", "Gunpowder2", "Poppy", "poppy", "Potion", "potion", "SkillCard_StoneShotGun",
+  "SkillCard_StoneShotgun" }
+M.REGISTERED_FILE = "TakaroRegistered.txt" -- written by app.lua once Takaro accepted the registration
 M.BANLIST_FILE = "Pal/Saved/SaveGames/banlist.txt"
 
 local Game = {}
@@ -141,10 +150,11 @@ function M.new(env, log, opts)
   g.presence = nil       -- engine PlayerState signature at the last check
   g.readPresence = nil   -- the signature when the last REST reading was taken
   g.seeded = false
-  g.catalog = nil      -- { state = "building"|"done", items = {...}, byCode = {...} }
+  g.catalog = nil      -- { state = "building"|"done", items = {...}, byCode = { [lower-case code] = item } }
   g.stats = { gameThreadUs = 0, ticks = 0, maxTickUs = 0, chat = 0, deaths = 0, kills = 0 }
   g:init_rest()
   g:load_bans()
+  g:load_codes()
   return g
 end
 
@@ -474,6 +484,88 @@ function Game:send_message(params)
   return { ok = true }
 end
 
+-- ---------------------------------------------------------------- codes
+
+-- FNames ignore case, and a name reads back in the spelling that was loaded first in this process, so the same item
+-- or Pal can be "Cheeseburger" on one start and "CheeseBurger" on the next. Takaro compares codes exactly and would
+-- store both. The first spelling seen on this server is kept in CODES_FILE and sent from then on. Further lines with
+-- the same code in another spelling are old spellings: items are listed under those too, so that shop listings made
+-- with them can still be bought.
+function Game:load_codes()
+  self.codes, self.codesDirty = {}, false
+  self.oldCodes = {}  -- lower-case code -> its old spellings
+  self.respelled = {} -- lower-case codes this start spells differently; only counted for the log
+  local text = self.fs and self.fs.read(self.dir .. "/" .. M.CODES_FILE)
+  -- Registered before but no codes file yet: an upgrade from 0.2.2 or older.
+  self.upgraded = not text and self.fs ~= nil and self.fs.read(self.dir .. "/" .. M.REGISTERED_FILE) ~= nil
+  -- A last line without its line end was cut off while writing: not a code.
+  for code in tostring(text or ""):gmatch("([^\r\n]+)\r?\n") do
+    local key = code:lower()
+    if not self.codes[key] then self.codes[key] = code else self:add_old_code(code) end
+  end
+end
+
+function Game:add_old_code(code)
+  local key = code:lower()
+  if self.codes[key] == code then return false end
+  local old = self.oldCodes[key] or {}
+  for _, c in ipairs(old) do if c == code then return false end end
+  old[#old + 1] = code
+  self.oldCodes[key] = old
+  return true
+end
+
+-- Catalogue entries for the old spellings of the given items.
+function Game:old_items(items)
+  if self.upgraded then
+    for _, code in ipairs(M.OLD_ITEM_CODES) do
+      if self.catalog.byCode[code:lower()] and self:add_old_code(code) then self.codesDirty = true end
+    end
+  end
+  local out = {}
+  for _, it in ipairs(items) do
+    for _, code in ipairs(self.oldCodes[it.code:lower()] or {}) do
+      local e = util.shallow_copy(it)
+      e.code = code
+      out[#out + 1] = e
+    end
+  end
+  return out
+end
+
+function Game:save_codes()
+  if not self.codesDirty or not self.fs then return end
+  -- The file ends the upgrade: it must not exist before the old spellings are in it.
+  if self.upgraded and not self:items_done() then return end
+  local list = {}
+  for key in pairs(self.codes) do list[#list + 1] = key end
+  table.sort(list)
+  for i, key in ipairs(list) do -- the spelling in use comes first
+    list[i] = table.concat({ self.codes[key], table.unpack(self.oldCodes[key] or {}) }, "\n")
+  end
+  if self.fs.write(self.dir .. "/" .. M.CODES_FILE, table.concat(list, "\n") .. "\n") then
+    self.codesDirty = false
+  elseif self.log and not self.codesWarned then
+    self.codesWarned = true
+    self.log:warn("cannot write %s; item and Pal codes can change letter case on the next start", M.CODES_FILE)
+  end
+end
+
+-- The spelling of an engine name that Takaro gets on every start.
+function Game:code_of(raw)
+  if not raw or raw == "None" then return raw end
+  local key = raw:lower()
+  local code = self.codes[key]
+  if not code then
+    code = raw
+    self.codes[key] = code
+    self.codesDirty = true
+  elseif code ~= raw then
+    self.respelled[key] = true
+  end
+  return code
+end
+
 -- ---------------------------------------------------------------- catalogue
 
 -- The game ships placeholder texts for unused rows ("en Text", "en_text", "-"); those are not names.
@@ -486,7 +578,7 @@ function M.real_text(text)
 end
 
 -- Item codes that are not player items even when the game names them (debug and test copies).
-M.NOT_ITEM_CODE = { "Debug", "Test", "Dummy" }
+M.NOT_ITEM_CODE = { "debug", "test", "dummy" }
 
 function Game:localized(category, id)
   local U, gs = self:static(M.UE.TextUtility), self:game_state()
@@ -508,9 +600,9 @@ end
 
 function Game:catalog_entry(o)
   local okId, id = pcall(function() return str(o.ID) end)
-  if not okId or not id or id == "None" or self.catalog.byCode[id] then return nil end
+  if not okId or not id or id == "None" or self.catalog.byCode[id:lower()] then return nil end
   for _, bad in ipairs(M.NOT_ITEM_CODE) do
-    if id:find(bad, 1, true) then return false end
+    if id:lower():find(bad, 1, true) then return false end
   end
   local okB, base = pcall(function() return str(o.ItemBaseName) end)
   base = okB and base or nil
@@ -529,7 +621,7 @@ function Game:catalog_entry(o)
   end
   name = M.plain_text(name, resolve)
   if not M.real_text(name) then return false end
-  return { code = id, name = name, description = desc and M.plain_text(desc, resolve) or nil,
+  return { code = self:code_of(id), name = name, description = desc and M.plain_text(desc, resolve) or nil,
     rarity = okR and tonumber(rarity) or 0 }
 end
 
@@ -566,7 +658,7 @@ function Game:catalog_step(budgetUs)
     local e = valid(o) and self:catalog_entry(o)
     if e then
       c.items[#c.items + 1] = e
-      c.byCode[e.code] = e
+      c.byCode[e.code:lower()] = e
     elseif e == false then
       c.skipped = c.skipped + 1
     end
@@ -576,9 +668,12 @@ function Game:catalog_step(budgetUs)
     c.itemsDone = true
     M.disambiguate(c.items)
     for _, it in ipairs(c.items) do it.rarity = nil end
+    local old = self:old_items(c.items)
+    for _, it in ipairs(old) do c.items[#c.items + 1] = it end
+    self:save_codes()
     if self.log then
-      self.log:info("item catalogue: %d items, %d entries without a player-facing name left out, %d ms", #c.items,
-        c.skipped, self:now_ms() - c.startedAt)
+      self.log:info("item catalogue: %d items, %d of them old spellings kept for shop listings, %d entries without a "
+        .. "player-facing name left out, %d ms", #c.items, #old, c.skipped, self:now_ms() - c.startedAt)
     end
     c.objects = self:entity_rows() or {}
     c.i = 1
@@ -598,10 +693,17 @@ function Game:catalog_step(budgetUs)
     if self:now_us() - t0 >= budgetUs then return end
   end
   table.sort(c.entities, function(a, b) return a.code < b.code end)
+  c.entityByCode = {}
+  for _, e in ipairs(c.entities) do c.entityByCode[e.code:lower()] = e end
   c.state, c.objects, c.seenEntity = "done", nil, nil
+  self:save_codes()
   if self.log then
     self.log:info("entity catalogue: %d Pals, %d rows without a player-facing name left out; catalogues done in %d ms",
       #c.entities, c.entitySkipped, self:now_ms() - c.startedAt)
+    local n = 0
+    for _ in pairs(self.respelled) do n = n + 1 end
+    self.log:info("codes: %d come back in another letter case on this start; Takaro gets the spelling in %s", n,
+      M.CODES_FILE)
   end
 end
 
@@ -631,12 +733,13 @@ function Game:entity_entry(row)
   if type(row) ~= "string" or row == "" then return nil end
   local base, variant = row, nil
   for _, v in ipairs(M.VARIANTS) do
-    if base:find(v[1]) then base, variant = base:gsub(v[1], ""), v[2] break end
+    local _, last = base:lower():find(v[1])
+    if last then base, variant = base:sub(last + 1), v[2] break end
   end
   local name = self:localized(M.TEXT_PAL_NAME, base) or self:localized(M.TEXT_PAL_NAME, (base:gsub("_%d+$", "")))
   if not name or name == "Unidentified Pal" then return nil end
   if variant then name = name .. " (" .. variant .. ")" end
-  return { code = row, name = name, type = variant and "hostile" or "neutral" }
+  return { code = self:code_of(row), name = name, type = variant and "hostile" or "neutral" }
 end
 
 function Game:catalogs_done()
@@ -725,7 +828,7 @@ function Game:add_item(inv, code, amount)
 end
 
 function Game:item_name(code)
-  local e = self.catalog and self.catalog.byCode[code]
+  local e = self.catalog and self.catalog.byCode[code:lower()]
   return e and e.name or code
 end
 
@@ -750,14 +853,14 @@ end
 function Game:count_item(ps, code)
   local containers = self:containers_of(ps)
   if not containers then return nil end
-  local n = 0
+  local n, want = 0, code:lower()
   for i = 1, #M.CONTAINERS do
     local c = containers[i]
     if c then
       local ok = pcall(function()
         local slots = c.ItemSlotArray
         for sIdx = 1, #slots do
-          if str(slots[sIdx].ItemId.StaticId) == code then n = n + (tonumber(slots[sIdx].StackCount) or 0) end
+          if (str(slots[sIdx].ItemId.StaticId) or ""):lower() == want then n = n + (tonumber(slots[sIdx].StackCount) or 0) end
         end
       end)
       if not ok then return nil end
@@ -782,7 +885,7 @@ function Game:get_player_inventory(params)
         local slots = c.ItemSlotArray
         for s = 1, #slots do
           local slot = slots[s]
-          local code = str(slot.ItemId.StaticId)
+          local code = self:code_of(str(slot.ItemId.StaticId))
           local n = tonumber(slot.StackCount) or 0
           if code and code ~= "None" and n > 0 then
             local e = byCode[code]
@@ -808,7 +911,7 @@ end
 
 function Game:give_item(params)
   if not self:items_done() then return { ok = false, reason = "item catalogue is still being built" } end
-  local e = self.catalog.byCode[params.item]
+  local e = self.catalog.byCode[params.item:lower()] -- a shop listing may hold another spelling
   if not e then
     -- Takaro may send the display name; match it exactly (case-insensitive) as a fallback.
     local want = params.item:lower()
@@ -1153,10 +1256,8 @@ end
 
 function Game:entity_name(code)
   if not code then return nil end
-  for _, e in ipairs((self.catalog and self.catalog.entities) or {}) do
-    if e.code == code then return e.name end
-  end
-  local e = self:entity_entry(code)
+  local byCode = self.catalog and self.catalog.entityByCode
+  local e = byCode and byCode[code:lower()] or self:entity_entry(code)
   return e and e.name or M.humanize(code)
 end
 
@@ -1240,6 +1341,10 @@ function Game:tick(now)
     end
     if not self.catalog then self:catalog_start() end
     if self.catalog and self.catalog.state == "building" then self:catalog_step(M.CATALOG_BUDGET_US) end
+    if not self.nextCodesSave or now >= self.nextCodesSave then
+      self.nextCodesSave = now + M.CODES_SAVE_MS
+      self:save_codes()
+    end
     if not self.nextBanCheck or now >= self.nextBanCheck then
       self.nextBanCheck = now + M.BAN_CHECK_EVERY_MS
       self:expire_bans(os.time())

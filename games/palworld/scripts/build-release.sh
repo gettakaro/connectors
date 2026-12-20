@@ -200,7 +200,8 @@ files["PROVENANCE.txt"] = (
     + "".join(f"  {k} = {v}\r\n" for k, v in required.items())).encode()
 
 for name in files:
-    if name.rsplit("/", 1)[-1] in ("TakaroConfig.txt", "TakaroIdentity.txt", "known-players.json", "takaro-bans.json"):
+    if name.rsplit("/", 1)[-1] in ("TakaroConfig.txt", "TakaroIdentity.txt", "known-players.json", "takaro-bans.json",
+                                   "takaro-codes.txt"):
         sys.exit(f"refusing to package operator state {name}")
 with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for name in sorted(files):

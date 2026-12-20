@@ -101,6 +101,10 @@ size_t noticeBytes = 0, actionBytes = 0, runningActions = 0, reservedActionBytes
        eventBytes = 0, completionBytes = 0;
 std::thread bridgeWorker, actionWorker;
 std::atomic<bool> stopping{false}, running{false};
+std::atomic<bool> exitRequested{false};
+bool exitReported = false; // bridge thread: the online view is closed, later joins and leaves are noise
+uint64_t exitThrough = 0;  // bridge thread: outbox ids below this were admitted before the exit
+uint64_t exitLosses = 0;   // bridge thread: the loss count before the exit; more means one may have been dropped
 #ifdef TAKARO_BRIDGE_TEST
 std::atomic<bool> pauseCompletions{false};
 #endif
@@ -265,6 +269,7 @@ struct Published {
     uint32_t stateVersion = 0;
     size_t outbox = 0, outboxBytes = 0, rawMapped = 0, rawMappedBytes = 0;
     bool identified = false, recoveryPending = false, outboxDurabilityPending = false;
+    bool exitStored = false, exitConfirmed = false;
     std::string error, action, persistenceError, behaviorHealth = "{}", metadataError;
 } published;
 
@@ -278,12 +283,14 @@ void Publish() {
                 requestCount, protocolErrorCount, durable->ErrorCount(), rawLogLosses.load(), state.version,
                 state.pending.size(), durableBytes, rawMappedEvents.size(), rawMappedBytes,
                 identified, banRecoveryPending, !durable->EventOutboxDurable(),
+                exitReported && durable->EventOutboxDurable(),
+                exitReported && state.deliveryLosses == exitLosses && (state.pending.empty() ? state.nextOutboxId : state.pending.front().outboxId) >= exitThrough,
                 lastError, lastRequestAction,
                 durable->LastError(), behavior ? behavior->HealthJson() : "{}", banMetadataError};
     } else {
         next = {currentEpoch, scanSeq, confirmedSeq, deliveryLosses, requestCount,
                 protocolErrorCount, 0, rawLogLosses.load(), 0, outbox.size(), eventBytes,
-                rawMappedEvents.size(), rawMappedBytes, identified, banRecoveryPending, false, lastError,
+                rawMappedEvents.size(), rawMappedBytes, identified, banRecoveryPending, false, false, false, lastError,
                 lastRequestAction, "", "{}", banMetadataError};
     }
     std::lock_guard<std::mutex> g(mu);
@@ -595,6 +602,11 @@ void HandleFrame(const NativeTransport::Notice& n) {
     }
 }
 
+// The engine tears the connections down after the exit was reported; those leaves are already sent.
+bool SuppressAfterExit(const std::string& type) {
+    return exitReported && (type == "player-connected" || type == "player-disconnected");
+}
+
 void PollEvents() {
     // Reading and parsing the ring is bridge-thread work, never game-thread work.
     if (!gateMode && !durable->EventOutboxDurable()) return;
@@ -654,7 +666,7 @@ void PollEvents() {
         for (const Json& e : ring["events"]) {
             uint64_t seq = e.value("seq", uint64_t{0});
             if (seq <= scanSeq) continue;
-            if (behavior->SuppressRingEvent(Str(e, "type"))) {
+            if (behavior->SuppressRingEvent(Str(e, "type")) || SuppressAfterExit(Str(e, "type"))) {
                 if (!admitBatch()) return;
                 NativePersistence::Result skipped;
                 {
@@ -754,6 +766,11 @@ bool PollRawLogs() {
     // another line. Count the retried frame only once when moving it to Store.
     while (!rawMappedEvents.empty()) {
         auto& event = rawMappedEvents.front();
+        if (SuppressAfterExit(event.type)) {
+            rawMappedBytes -= event.frame->size();
+            rawMappedEvents.pop_front();
+            continue;
+        }
         auto [externalBytes, externalCount] = ExternalBudget();
         auto admitted = durable->AdmitSynthetic(event.frame,
             externalBytes - event.frame->size(), externalCount - 1);
@@ -785,6 +802,7 @@ bool PollRawLogs() {
         }
         catch (...) { lastError = "raw log parsing failed"; ++rawLogLosses; return false; }
         for (auto& event : mapped) {
+            if (SuppressAfterExit(event.type)) continue;
             if (!event.valid || !event.frame) { ++rawLogLosses; continue; }
             if (event.frame->size() > 32*1024*1024) { ++rawLogLosses; continue; }
             auto [externalBytes, externalCount] = ExternalBudget();
@@ -835,20 +853,44 @@ void ScheduleTimedBanExpiry() {
     }
 }
 
-void ApplyReconciliation(const std::string& livePlayersJson) {
-    if (gateMode || !behavior || !durable) return;
-    for (auto& event : behavior->ReconcileOnline(livePlayersJson, BootId())) {
+bool ApplyReconciliation(const std::string& livePlayersJson, bool final = false) {
+    if (gateMode || !behavior || !durable) return true;
+    for (auto& event : behavior->ReconcileOnline(livePlayersJson, BootId(), final)) {
         if (!event.valid || !event.frame) { ++rawLogLosses; continue; }
         if (event.frame->size() > 32*1024*1024) { ++rawLogLosses; continue; }
         std::lock_guard<std::mutex> budget(eventBudgetMu);
         auto [externalBytes, externalCount] = ExternalBudget();
         auto admitted = durable->AdmitSynthetic(event.frame, externalBytes, externalCount);
-        if (!admitted) { lastError = admitted.error; return; }
+        if (!admitted) { lastError = admitted.error; return false; }
         RefreshDurableBudget();
         PruneDroppedEvents();
         auto observed = behavior->ObserveAdmitted(event);
         if (!observed) lastError = observed.error;
     }
+    return true;
+}
+
+void ReportExit() {
+    if (!exitRequested || exitReported || gateMode || !durable) return;
+    // Joins and leaves not read yet first, so the online view is complete. Every early return is
+    // retried on the next pass.
+    const uint64_t latest = PluginState::Get().LatestSeq();
+    PollEvents();
+    while (scanSeq < latest) {
+        const uint64_t before = scanSeq;
+        PollEvents();
+        if (scanSeq == before) return;
+    }
+    if (behavior->CustomLogJoin()) {
+        if (!rawMappedEvents.empty()) return;
+        std::lock_guard<std::mutex> g(mu);
+        if (!rawLogLines.empty()) return;
+    }
+    exitLosses = durable->Current().deliveryLosses;
+    if (!ApplyReconciliation("[]", true)) return;
+    exitReported = true;
+    exitThrough = durable->Current().nextOutboxId;
+    PluginLog("native: server stop, players reported as disconnected");
 }
 
 void ScheduleReconciliation() {
@@ -1245,6 +1287,7 @@ void BridgeLoop() {
             if (!hasRaw && rawMappedEvents.empty()) break;
             if (!PollRawLogs()) break;
         }
+        ReportExit();
         if (!gateMode && Clock::now() >= nextBanMetadata) {
             try {
                 auto synced = behavior->SyncBanMetadata();
@@ -1477,6 +1520,8 @@ bool Start() {
       durableBudgetBytes = durableBudgetCount = 0; }
     eventBytes = 0;
     sentEpochByOutboxId.clear(); shutdownResponse.reset(); rawLogLosses = 0;
+    // exitRequested stays: the server may already be stopping when the bridge starts.
+    exitReported = false; exitThrough = exitLosses = 0;
     reconcileInFlight = banVerifyInFlight = banRecoveryPending = false;
     currentEpoch = scanSeq = confirmedSeq = deliveryLosses = requestCount = protocolErrorCount = 0;
     identified = liveEpoch = false; lastError.clear(); banMetadataError.clear(); lastRequestAction.clear();
@@ -1609,6 +1654,7 @@ void Stop() {
     FlushPluginLogs();
     behavior.reset(); durable.reset();
     sentEpochByOutboxId.clear(); shutdownResponse.reset();
+    exitRequested = false;
     reconcileInFlight = banVerifyInFlight = banRecoveryPending = false;
     banMetadataError.clear();
     { std::lock_guard<std::mutex> budget(eventBudgetMu);
@@ -1620,6 +1666,20 @@ void Stop() {
       noticeBytes = actionBytes = runningActions = reservedActionBytes = reservedActions = 0;
       completionBytes = 0; rawLogBytes = 0; actionApplied = true; }
     { std::lock_guard<std::mutex> g(eventLocationMu); eventLocationWindows.clear(); }
+}
+bool DisconnectPlayersForExit(unsigned timeoutMs) {
+    const auto deadline = Clock::now() + std::chrono::milliseconds(timeoutMs);
+    exitRequested = true;
+    if (!running || gateMode) return true;
+    cv.notify_all();
+    for (;;) {
+        {
+            std::lock_guard<std::mutex> g(mu);
+            if (published.exitConfirmed || (published.exitStored && !published.identified)) return true;
+        }
+        if (!running || Clock::now() >= deadline) return false;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
 }
 std::string HealthJson() {
     auto transport = NativeTransport::Snapshot();

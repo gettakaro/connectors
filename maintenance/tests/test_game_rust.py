@@ -111,7 +111,7 @@ HEADS = json.loads((DEPOTS / "head.json").read_text(encoding="utf-8"))
 #: Where the fake upstream serves Carbon from, in both of its roles: the release listing
 #: the scan reads and the asset byte stream the install fetches.
 LISTING_PATH = "/repos/CarbonCommunity/Carbon/releases?per_page=10"
-ASSET_PATH = "/repos/CarbonCommunity/Carbon/releases/assets/885593385"
+ASSET_PATH = "/repos/CarbonCommunity/Carbon/releases/assets/903805229"
 CARBON_LISTING = Path(__file__).parent / "fixtures/providers/github_release/carbon-releases.json"
 
 #: The hook assemblies the target pins over the Carbon archive's own, keyed by input name,
@@ -284,9 +284,9 @@ def test_targets_resolve_env_for_rust(run: Any) -> None:
     assert env["RUST_ARTIFACT"] == "takaro-rust-plugin-carbon-27502668-{version}.cs"
     assert env["RUST_CARBON_ASSET"] == "Carbon.Linux.Release.tar.gz"
     assert env["RUST_CARBON_TAG"] == "production_build"
-    assert env["RUST_CARBON_SHA256"] == "8430ae34d1084d76d6fa6f71bae7d6671db6b8d0a5722e7920eb21aceea2a40a"
+    assert env["RUST_CARBON_SHA256"] == "45956c624a9681afe60fbf956ff0fd0d77baf4b82cb9bc767ba164ef0efade54"
     assert env["RUST_CARBON_DOWNLOAD_URL"] == (
-        "https://api.github.com/repos/CarbonCommunity/Carbon/releases/assets/885593385"
+        "https://api.github.com/repos/CarbonCommunity/Carbon/releases/assets/903805229"
     )
     assert env["RUST_REFERENCES_DIR"].endswith(env["RUST_REFERENCES_KEY"])
     assert env["RUST_CARBON_REFERENCES_DIR"].endswith(payload["fp16"])

@@ -76,6 +76,11 @@ void* InitThread(void*) {
     } catch (...) {
         PluginLog("reflect: init threw");
     }
+    GameThread::SetExitHandler([] {
+        Actions::NoteEngineExit();
+        if (!NativeBridge::DisconnectPlayersForExit(2000))
+            PluginLog("shutdown: Takaro did not confirm the last events in time; the next start resends what is stored");
+    });
     try {
         GameThread::Init();
     } catch (...) {

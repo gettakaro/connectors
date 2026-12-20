@@ -11,6 +11,7 @@
 #include <thread>
 #include <map>
 
+#include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -182,6 +183,7 @@ int main(int argc, char** argv) {
             if (id && id->isStr()) gameBans[id->str] = reason && reason->isStr() ? reason->str : "";
         }
     PluginState::Get().SetCapability("gameThread", "ok");
+    if (getenv("VEIN_TEST_STOP_BEFORE_START")) NativeBridge::DisconnectPlayersForExit(0);
     if (!NativeBridge::Start()) {
         std::cout << "FAILED " << NativeBridge::HealthJson() << std::endl;
         return 3;
@@ -190,6 +192,19 @@ int main(int argc, char** argv) {
     std::string command;
     while (std::getline(std::cin, command)) {
         if (command == "health") std::cout << "HEALTH " << NativeBridge::HealthJson() << std::endl;
+        else if (command == "join" || command == "leave") {
+            // Joins and leaves come from the game hooks only while the player getter works.
+            PluginState::Get().SetCapability("players", "ok");
+            PluginState::Get().EmitEvent(command == "join" ? "player-connected" : "player-disconnected",
+                R"({"player":{"gameId":"76561198000000001","name":"Test player"}})");
+            std::cout << "EMITTED" << std::endl;
+        }
+        else if (command.rfind("server-stop:", 0) == 0) {
+            const auto from = std::chrono::steady_clock::now();
+            const bool ok = NativeBridge::DisconnectPlayersForExit((unsigned)std::stoul(command.substr(12)));
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - from);
+            std::cout << "STOPPED " << (ok ? "true " : "false ") << ms.count() << std::endl;
+        }
         else if (command == "hold") { holdPlayers = true; std::cout << "HELD" << std::endl; }
         else if (command == "lateban") { lateBanNext = true; std::cout << "LATEBAN" << std::endl; }
         else if (command == "holdban") { holdBanNext = true; std::cout << "HOLDBAN" << std::endl; }

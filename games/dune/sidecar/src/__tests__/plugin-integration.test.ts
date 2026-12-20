@@ -111,6 +111,77 @@ describe('plugin -> FLS id join', () => {
   });
 });
 
+describe('events read right after a start', () => {
+  const killed = {
+    seq: 3,
+    type: 'entity-killed',
+    ts: '2026-12-20T12:29:12.128Z',
+    data: { entity: 'Scavenger Thug', player: { ref: 'acct:1', characterName: 'Tester', accountId: 1 }, weaponItemCode: 'HarkAr5' },
+  };
+  function setup(players: PluginPlayer[], roster: () => Promise<DunePlayerRow[]>) {
+    const j = new PluginJoin({ players: async () => ({ players }), roster });
+    const store = new MemoryCursorStore({ seq: 2, bootId: 'b' });
+    const sent: Array<{ type: string; data: unknown }> = [];
+    const poller = new EventPoller({
+      getEvents: async () => {
+        await j.prepareForEvents([killed]);
+        return { bootId: 'b', seq: 3, events: [killed] };
+      },
+      mapEvent: (event) =>
+        mapPluginEvent(event, {
+          resolvePlayer: (source) => {
+            const joined = j.playerForEventCached(source);
+            return joined ? { gameId: joined.flsId, name: joined.characterName ?? joined.flsId } : null;
+          },
+        }),
+      emit: (type, data) => {
+        sent.push({ type, data });
+        return true;
+      },
+      store,
+    });
+    return { j, store, sent, poller };
+  }
+  const roster = async (): Promise<DunePlayerRow[]> => [{ flsId: FLS, accountId: 1, characterName: 'Tester' } as DunePlayerRow];
+
+  it('delivers a kill made while the connector was down', async () => {
+    const { sent, poller, store } = setup([{ ref: 'acct:1', accountId: 1, characterName: 'Tester' }], roster);
+    await poller.pollOnce();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'entity-killed', data: { player: { gameId: FLS }, entity: 'Scavenger Thug' } });
+    expect(store.state.seq).toBe(3);
+  });
+
+  it('still names the killer when that player has left in the meantime', async () => {
+    const { sent, poller } = setup([], roster);
+    await poller.pollOnce();
+    expect(sent[0]).toMatchObject({ data: { player: { gameId: FLS, name: 'Tester' } } });
+  });
+
+  it('keeps the event for the next poll while the player lookup cannot be read', async () => {
+    let up = false;
+    const { sent, poller, store } = setup([], async () => {
+      if (!up) throw new Error('database is starting');
+      return roster();
+    });
+    await expect(poller.pollOnce()).rejects.toThrow(/database is starting/);
+    expect(store.state.seq).toBe(2);
+    up = true;
+    await poller.pollOnce();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('does not name a player, online or gone, whose id and name point at different accounts', async () => {
+    const mixed = { ref: 'acct:1', accountId: 1, characterName: 'Other' };
+    const rows = [{ flsId: FLS, accountId: 1, characterName: 'Tester' }, { flsId: OTHER_FLS, accountId: 2, characterName: 'Other' }];
+    for (const online of [[mixed], []]) {
+      const j = join(online, rows);
+      await j.prepareForEvents([{ data: { player: mixed } }]);
+      expect(j.playerForEventCached(mixed)).toBeNull();
+    }
+  });
+});
+
 // =================================================================================================
 // Event mapping. A plugin payload carries no gameId at all.
 // =================================================================================================

@@ -28,6 +28,13 @@ bool RunJson(std::function<std::string()> fn, std::string& out, uint32_t timeout
 
 bool Alive();          // a tick was seen in the last 5 s
 uint64_t TickCount();
+
+// Runs once on the game thread when the engine starts to exit, before the world and its
+// connections are torn down. Every stop passes there: SIGTERM, /saveandexit, a console quit. The
+// engine waits for the handler, so it must be bounded. Set it before Init().
+void SetExitHandler(std::function<void()> fn);
+// No tick comes after this point: waiting Run calls return false and later ones fail at once.
+bool Exiting();
 std::string StatsJson();
 
 #ifdef TAKARO_GAMETHREAD_TEST
@@ -35,6 +42,7 @@ std::string StatsJson();
 void TestEnable();
 void TestPumpOnce();
 size_t TestQueued();
+void TestEngineExit();
 #endif
 
 }  // namespace GameThread

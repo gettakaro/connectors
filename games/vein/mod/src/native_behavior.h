@@ -81,9 +81,9 @@ public:
     static std::string VerifyBanState(); // action worker; read both game ban lists
     NativePersistence::Result ReconcileBanIntents(const std::string& verificationJson);
     // player-disconnected for a player the online view holds but two reconciliations in a row did
-    // not find live; one miss alone is not a leave.
+    // not find live; one miss alone is not a leave, unless `final` (the server is stopping).
     std::vector<MappedEvent> ReconcileOnline(const std::string& livePlayersJson,
-                                             const std::string& bootId);
+                                             const std::string& bootId, bool final = false);
     std::vector<MappedEvent> OnRawLogLine(const std::string& line);
     bool CustomLogJoin() const;
     bool CustomLogChat() const;
