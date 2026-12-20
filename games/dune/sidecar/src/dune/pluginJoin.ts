@@ -71,6 +71,9 @@ function idOf(value: unknown): string | null {
 export class PluginJoin {
   private byRef = new Map<string, JoinResult>();
   private byFlsId = new Map<string, JoinResult>();
+  /** The whole roster, including players who have left and so are no longer in `/players`. */
+  private rosterByAccount = new Map<string, DunePlayerRow>();
+  private rosterByName = new Map<string, DunePlayerRow[]>();
   private lastRefreshAt = 0;
   private refreshInFlight: Promise<void> | null = null;
   private lastError: string | null = null;
@@ -112,6 +115,8 @@ export class PluginJoin {
       }
       this.byRef = byRef;
       this.byFlsId = byFlsId;
+      this.rosterByAccount = byAccount;
+      this.rosterByName = byName;
       this.counters.refreshes++;
       this.counters.resolved = resolved;
       this.counters.unresolved = unresolved;
@@ -188,6 +193,32 @@ export class PluginJoin {
   flsIdForCached(ref: string): JoinResult | null {
     return this.byRef.get(ref) ?? null;
   }
+  /** The same lookup for an event's player payload; one who has left is matched against the roster by the same rules. */
+  playerForEventCached(source: Record<string, unknown>): JoinResult | null {
+    const ref = str(source.ref);
+    if (!ref) return null;
+    return this.byRef.get(ref) ?? this.match(source as unknown as PluginPlayer, this.rosterByAccount, this.rosterByName);
+  }
+
+  /**
+   * Makes sure the players in these events can be looked up before they are mapped. The lookup is empty right after
+   * a start, which is exactly when the events of the downtime are read. Throws when the lookup cannot be read, so the
+   * poller keeps its cursor and tries the same events again.
+   */
+  async prepareForEvents(events: ReadonlyArray<{ data: unknown }>): Promise<void> {
+    const missing = events.some((event) => {
+      const data = (event.data ?? {}) as Record<string, unknown>;
+      return [data, data.player, data.killer].some((source) => {
+        if (!source || typeof source !== 'object') return false;
+        const record = source as Record<string, unknown>;
+        return str(record.ref) !== null && !this.playerForEventCached(record);
+      });
+    });
+    if (!missing) return;
+    await this.refresh();
+    if (this.lastError) throw new Error(`player lookup is not available: ${this.lastError}`);
+  }
+
   refForCached(flsId: string): JoinResult | null {
     return this.byFlsId.get(flsId) ?? null;
   }
