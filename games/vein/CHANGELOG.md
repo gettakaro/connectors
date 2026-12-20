@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.2](https://github.com/gettakaro/connectors/compare/vein-v0.12.1...vein-v0.12.2) (2026-12-20)
+
+
+### Bug Fixes
+
+* **vein:** report players as disconnected when the server stops ([#1385](https://github.com/gettakaro/connectors/issues/1385)) ([b3e6a44](https://github.com/gettakaro/connectors/commit/b3e6a444a0616df6a36f7a0306357e1f60ad98ee))
+* **vein:** support server build 27535638 (0.026h3) ([#1379](https://github.com/gettakaro/connectors/issues/1379)) ([d7a0dc6](https://github.com/gettakaro/connectors/commit/d7a0dc6bb21ab3dcb100988b89d56b8e3070208d))
+
 ## [0.12.1](https://github.com/gettakaro/connectors/compare/vein-v0.12.0...vein-v0.12.1) (2026-12-18)
 
 
