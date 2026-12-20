@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.13.0...dragonwilds-v0.14.0) (2026-12-20)
+
+
+### Features
+
+* **dragonwilds:** silent native Takaro commands ([#1405](https://github.com/gettakaro/connectors/issues/1405)) ([83a71ee](https://github.com/gettakaro/connectors/commit/83a71ee6d1ec417b11651c93f50ef8dcd748989f))
+
 ## [0.13.0](https://github.com/gettakaro/connectors/compare/dragonwilds-v0.12.0...dragonwilds-v0.13.0) (2026-12-18)
 
 
