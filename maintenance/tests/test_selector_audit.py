@@ -614,6 +614,7 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
         "arma3",
         "bellwright",
         "counter-strike2",
+        "cs16",
         "css",
         "enshrouded",
         "gmod",

@@ -112,6 +112,9 @@ jobs:
       voxelturf_released: ${{ steps.rp.outputs['games/voxelturf--release_created'] }}
       voxelturf_tag: ${{ steps.rp.outputs['games/voxelturf--tag_name'] }}
       voxelturf_version: ${{ steps.rp.outputs['games/voxelturf--version'] }}
+      cs16_released: ${{ steps.rp.outputs['games/cs16--release_created'] }}
+      cs16_tag: ${{ steps.rp.outputs['games/cs16--tag_name'] }}
+      cs16_version: ${{ steps.rp.outputs['games/cs16--version'] }}
     steps:
       # Author Release PRs as takaro-ci-bot[bot] instead of GITHUB_TOKEN. PRs/commits made
       # with GITHUB_TOKEN don't fire downstream events, so the required `conventional-title`
@@ -497,6 +500,17 @@ jobs:
     with:
       version: ${{ needs.release-please.outputs.voxelturf_version }}
       tag: ${{ needs.release-please.outputs.voxelturf_tag }}
+  release-cs16:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.cs16_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/cs16.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.cs16_version }}
+      tag: ${{ needs.release-please.outputs.cs16_tag }}
 
   # takaro.io/connectors serves downloads from a committed snapshot of this repo's
   # releases, so the website only learns about a release when we tell it. This dispatch
@@ -537,6 +551,7 @@ jobs:
       - release-l4d2
       - release-css
       - release-voxelturf
+      - release-cs16
     if: |
       always() && (
         (needs.release-ark.result == 'success' && needs.release-please.outputs.ark_released == 'true') ||
@@ -568,7 +583,8 @@ jobs:
         (needs.release-soulmask.result == 'success' && needs.release-please.outputs.soulmask_released == 'true') ||
         (needs.release-l4d2.result == 'success' && needs.release-please.outputs.l4d2_released == 'true') ||
         (needs.release-css.result == 'success' && needs.release-please.outputs.css_released == 'true') ||
-        (needs.release-voxelturf.result == 'success' && needs.release-please.outputs.voxelturf_released == 'true')
+        (needs.release-voxelturf.result == 'success' && needs.release-please.outputs.voxelturf_released == 'true') ||
+        (needs.release-cs16.result == 'success' && needs.release-please.outputs.cs16_released == 'true')
       )
     runs-on: ubuntu-24.04
     steps:
@@ -616,7 +632,8 @@ jobs:
              || needs.release-please.outputs.soulmask_tag
              || needs.release-please.outputs.l4d2_tag
              || needs.release-please.outputs.css_tag
-             || needs.release-please.outputs.voxelturf_tag }}
+             || needs.release-please.outputs.voxelturf_tag
+             || needs.release-please.outputs.cs16_tag }}
         run: |
           gh api repos/gettakaro/static-sites/dispatches \
             -f event_type=connector-released \

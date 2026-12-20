@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-5433925",
+  "game": "cs16",
+  "platform": "linux",
+  "revision": "5433925",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-20",
+    "evidence": [
+      "games/cs16/capabilities.json (status and game API per action and event)",
+      "games/cs16/core/tests/contract.rs (contract level, every build: a fake Takaro and a fake game drive the real core)"
+    ],
+    "notes": "Half-Life Dedicated Server, Steam build 5433925 on the steam_legacy branch (engine 1.1.2.7), with the Counter-Strike files. The file hashes were recorded from a server installed by Steam from this build. ReHLDS and ReGameDLL_CS replace files of this install and are not part of the pin."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 90,
+      "branch": "steam_legacy",
+      "buildid": 5433925,
+      "os": "linux",
+      "arch": "32",
+      "depots": {
+        "4": {
+          "manifest": "8690279432129063737",
+          "size": 25737094
+        },
+        "1006": {
+          "manifest": "4559160656493359681",
+          "size": 111284048
+        }
+      },
+      "files": {
+        "engine_i486.so": {
+          "sha256": "52e7ed23455eeb49a1561114fcde230b738cf94b40e2d77953555fb32ed07ba8",
+          "size": 2995362
+        },
+        "hlds_linux": {
+          "sha256": "f8a46f49c43ceb4a744bc4a415f4360f7fb93ac112a76616f84dd52c26168e18",
+          "size": 107274
+        },
+        "hlds_run": {
+          "sha256": "f1ffb56c4023309e2dcb146f8a3cf2eaf91e18ce5ed910d09155bed8ba28f6ff",
+          "size": 7778
+        },
+        "cstrike/dlls/cs.so": {
+          "sha256": "77379ac87cc1a2f0b298ca58c0379f704a0062e1cf92eac27c5bd77bce221a12",
+          "size": 9991623
+        },
+        "cstrike/steam.inf": {
+          "sha256": "4d023233bc08b893264beed2800e174e14d94ae94684692d6a0c9c00042046b9",
+          "size": 41
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "rust",
+      "tag": "1.90-bullseye",
+      "digest": "sha256:cfb3f582db21e4b4168bffa96397db118d288f1c55026cf016911e147476184e"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/cs16/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "rust",
+      "tag": "1.90-bullseye",
+      "digest": "sha256:cfb3f582db21e4b4168bffa96397db118d288f1c55026cf016911e147476184e"
+    },
+    "deps": {
+      "rustls": {
+        "coordinate": "crates.io:rustls:0.23.48",
+        "sha256": "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8",
+        "resolvedCoordinate": "https://static.crates.io/crates/rustls/rustls-0.23.48.crate"
+      },
+      "tungstenite": {
+        "coordinate": "crates.io:tungstenite:0.24.0",
+        "sha256": "18e5b8366ee7a95b16d32197d0b2604b43a0be89dc5fac9f8e96ccafbaedda8a",
+        "resolvedCoordinate": "https://static.crates.io/crates/tungstenite/tungstenite-0.24.0.crate"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-cs16-5433925-{version}.zip",
+      "installDir": "cstrike"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "cstrike/liblist.gam",
+    "cstrike/server.cfg",
+    "cstrike/mapcycle.txt",
+    "cstrike/banned.cfg",
+    "cstrike/listip.cfg",
+    "cstrike/addons/",
+    "cstrike/maps/"
+  ],
+  "notes": "One zip serves Linux and Windows servers: it holds takaro_mm_i386.so and takaro_mm.dll, both built in the image of games/cs16/Dockerfile.builder, whose base is the toolchain pinned here. The runtime image is recorded only because the schema requires one: the live server needs replacement engine files next to the Steam depots, so release verification is contract level. The connector keeps its settings and data in cstrike/addons/takaro under other names than the files of a release; cargo checks every crate against Cargo.lock, and the two that carry the Takaro connection are recorded here."
+}

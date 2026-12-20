@@ -191,6 +191,7 @@ CONNECTOR_WORKFLOWS = (
     "arma3",
     "conan-exiles",
     "counter-strike2",
+    "cs16",
     "css",
     "dayz",
     "dragonwilds",
