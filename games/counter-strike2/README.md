@@ -79,7 +79,7 @@ Checked on CS2 build 27459479, 2026-12-20. ✅ works, ⚠️ works with a limit,
 | Kick | ✅ | |
 | Ban and unban | ✅ | By SteamID64; bans survive a restart. |
 | Ban list | ✅ | A banned player this server has never seen is enforced, but not listed. |
-| Give an item | ⚠️ | One at a time; a weapon is lost when the round resets. |
+| Give an item | ⚠️ | One at a time; the weapon it replaces drops on the ground, and a weapon is lost when the round resets. |
 | Shop | ⚠️ | Currency and orders work. A listing with a quantity above one fails delivery, so sell single items. |
 | Shut down the server | ⚠️ | Off by default; turn it on with `AllowShutdown`. |
 | Player joined / left | ✅ | |
