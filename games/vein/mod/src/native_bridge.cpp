@@ -104,6 +104,7 @@ std::atomic<bool> stopping{false}, running{false};
 std::atomic<bool> exitRequested{false};
 bool exitReported = false; // bridge thread: the online view is closed, later joins and leaves are noise
 uint64_t exitThrough = 0;  // bridge thread: outbox ids below this were admitted before the exit
+uint64_t exitLosses = 0;   // bridge thread: the loss count before the exit; more means one may have been dropped
 #ifdef TAKARO_BRIDGE_TEST
 std::atomic<bool> pauseCompletions{false};
 #endif
@@ -283,7 +284,7 @@ void Publish() {
                 state.pending.size(), durableBytes, rawMappedEvents.size(), rawMappedBytes,
                 identified, banRecoveryPending, !durable->EventOutboxDurable(),
                 exitReported && durable->EventOutboxDurable(),
-                exitReported && (state.pending.empty() ? state.nextOutboxId : state.pending.front().outboxId) >= exitThrough,
+                exitReported && state.deliveryLosses == exitLosses && (state.pending.empty() ? state.nextOutboxId : state.pending.front().outboxId) >= exitThrough,
                 lastError, lastRequestAction,
                 durable->LastError(), behavior ? behavior->HealthJson() : "{}", banMetadataError};
     } else {
@@ -765,6 +766,11 @@ bool PollRawLogs() {
     // another line. Count the retried frame only once when moving it to Store.
     while (!rawMappedEvents.empty()) {
         auto& event = rawMappedEvents.front();
+        if (SuppressAfterExit(event.type)) {
+            rawMappedBytes -= event.frame->size();
+            rawMappedEvents.pop_front();
+            continue;
+        }
         auto [externalBytes, externalCount] = ExternalBudget();
         auto admitted = durable->AdmitSynthetic(event.frame,
             externalBytes - event.frame->size(), externalCount - 1);
@@ -866,9 +872,22 @@ bool ApplyReconciliation(const std::string& livePlayersJson, bool final = false)
 
 void ReportExit() {
     if (!exitRequested || exitReported || gateMode || !durable) return;
-    // Joins and leaves still in the ring first, so the online view is complete.
+    // Joins and leaves not read yet first, so the online view is complete. Every early return is
+    // retried on the next pass.
+    const uint64_t latest = PluginState::Get().LatestSeq();
     PollEvents();
-    if (!ApplyReconciliation("[]", true)) return; // retried on the next pass
+    while (scanSeq < latest) {
+        const uint64_t before = scanSeq;
+        PollEvents();
+        if (scanSeq == before) return;
+    }
+    if (behavior->CustomLogJoin()) {
+        if (!rawMappedEvents.empty()) return;
+        std::lock_guard<std::mutex> g(mu);
+        if (!rawLogLines.empty()) return;
+    }
+    exitLosses = durable->Current().deliveryLosses;
+    if (!ApplyReconciliation("[]", true)) return;
     exitReported = true;
     exitThrough = durable->Current().nextOutboxId;
     PluginLog("native: server stop, players reported as disconnected");
@@ -1260,7 +1279,6 @@ void BridgeLoop() {
                 }
             }
         }
-        ReportExit();
         if (Clock::now() >= nextPoll) { PollEvents(); nextPoll = Clock::now() + std::chrono::seconds(1); }
         const auto rawDeadline = Clock::now() + kRawLogPassBudget;
         for (int i = 0; i < 32 && Clock::now() < rawDeadline; ++i) {
@@ -1269,6 +1287,7 @@ void BridgeLoop() {
             if (!hasRaw && rawMappedEvents.empty()) break;
             if (!PollRawLogs()) break;
         }
+        ReportExit();
         if (!gateMode && Clock::now() >= nextBanMetadata) {
             try {
                 auto synced = behavior->SyncBanMetadata();
@@ -1501,7 +1520,8 @@ bool Start() {
       durableBudgetBytes = durableBudgetCount = 0; }
     eventBytes = 0;
     sentEpochByOutboxId.clear(); shutdownResponse.reset(); rawLogLosses = 0;
-    exitRequested = false; exitReported = false; exitThrough = 0;
+    // exitRequested stays: the server may already be stopping when the bridge starts.
+    exitReported = false; exitThrough = exitLosses = 0;
     reconcileInFlight = banVerifyInFlight = banRecoveryPending = false;
     currentEpoch = scanSeq = confirmedSeq = deliveryLosses = requestCount = protocolErrorCount = 0;
     identified = liveEpoch = false; lastError.clear(); banMetadataError.clear(); lastRequestAction.clear();
@@ -1634,6 +1654,7 @@ void Stop() {
     FlushPluginLogs();
     behavior.reset(); durable.reset();
     sentEpochByOutboxId.clear(); shutdownResponse.reset();
+    exitRequested = false;
     reconcileInFlight = banVerifyInFlight = banRecoveryPending = false;
     banMetadataError.clear();
     { std::lock_guard<std::mutex> budget(eventBudgetMu);
@@ -1647,9 +1668,9 @@ void Stop() {
     { std::lock_guard<std::mutex> g(eventLocationMu); eventLocationWindows.clear(); }
 }
 bool DisconnectPlayersForExit(unsigned timeoutMs) {
-    if (!running || gateMode) return true;
     const auto deadline = Clock::now() + std::chrono::milliseconds(timeoutMs);
     exitRequested = true;
+    if (!running || gateMode) return true;
     cv.notify_all();
     for (;;) {
         {

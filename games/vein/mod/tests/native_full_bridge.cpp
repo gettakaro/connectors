@@ -183,6 +183,7 @@ int main(int argc, char** argv) {
             if (id && id->isStr()) gameBans[id->str] = reason && reason->isStr() ? reason->str : "";
         }
     PluginState::Get().SetCapability("gameThread", "ok");
+    if (getenv("VEIN_TEST_STOP_BEFORE_START")) NativeBridge::DisconnectPlayersForExit(0);
     if (!NativeBridge::Start()) {
         std::cout << "FAILED " << NativeBridge::HealthJson() << std::endl;
         return 3;

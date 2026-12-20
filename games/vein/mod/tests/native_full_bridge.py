@@ -5,6 +5,7 @@ Only calls into the unavailable VEIN engine are stubbed in the companion binary.
 import base64
 import hashlib
 import json
+import os
 import re
 import struct
 from datetime import datetime, timedelta, timezone
@@ -32,12 +33,12 @@ wire.send_frame = controlled_send
 
 
 class Run(wire.Run):
-    def __init__(self, cert, key, state):
+    def __init__(self, cert, key, state, env=None):
         self.peer = wire.Peer(cert, key)
         self.proc = subprocess.Popen(
             [str(BINARY), f'wss://localhost:{self.peer.port}/', str(cert), str(state)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, bufsize=1)
+            text=True, bufsize=1, env={**os.environ, **(env or {})})
         self.lines = queue.Queue()
         threading.Thread(target=self.read_lines, daemon=True).start()
         try:
@@ -650,6 +651,38 @@ def server_stop(cert, key, state):
         assert ok and ms < 3000, (ok, ms)
         pending = [json.loads(row['frame'])['payload']['type'] for row in read(state / 'event-outbox.json')['pending']]
         assert pending == ['player-disconnected'], pending
+    finally:
+        run.close()
+
+    # A join behind more unread events than one read returns still gets its disconnect.
+    run = V1Run(cert, key, state)
+    try:
+        ack(leaves_and_joins(8, want=1)[0])
+        run.command('emit-many:600', 'EMITTED')
+        run.command('join', 'EMITTED')
+        send('server-stop:0')
+        stopped()
+        both = leaves_and_joins(15, want=2)
+        assert [p['type'] for p in both] == ['player-connected', 'player-disconnected'], both
+        ack(both[1])
+        eventually(lambda: not read(state / 'event-outbox.json')['pending'])
+        run.command('join', 'EMITTED')
+        assert leaves_and_joins(2.5) == [], 'join reported after the stop'
+    finally:
+        run.close()
+
+    # The engine exits before the bridge has started: a player left online is still closed.
+    run = V1Run(cert, key, state)
+    try:
+        run.command('join', 'EMITTED')
+        ack(leaves_and_joins(8, want=1)[0])
+        eventually(lambda: not read(state / 'event-outbox.json')['pending'])
+    finally:
+        run.crash()
+    run = V1Run(cert, key, state, env={'VEIN_TEST_STOP_BEFORE_START': '1'})
+    try:
+        late = leaves_and_joins(8, want=1)
+        assert [p['type'] for p in late] == ['player-disconnected'], late
     finally:
         run.close()
     print('production bridge server stop reports online players once, bounded, and survives an outage: pass', flush=True)
