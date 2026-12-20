@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Soulmask release zip for one catalog target:
-#   takaro-soulmask-<target>-<version>.zip, unpacked by the operator into Pal/Binaries/Win64.
+#   takaro-soulmask-<target>-<version>.zip, unpacked by the operator into WS/Binaries/Win64.
 #
 #   games/soulmask/scripts/build-release.sh <version> <out-dir> [--target <id>]
 #
