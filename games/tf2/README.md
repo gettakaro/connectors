@@ -58,7 +58,7 @@ online in Takaro.
 
 ## What works, what doesn't
 
-Checked on TF2 server version 11336148 (Steam build 27330483, Windows and Linux servers), 2026-12-14. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on TF2 server version 11345174 (Steam build 27429231, Windows and Linux servers), 2026-12-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
