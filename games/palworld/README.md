@@ -117,7 +117,10 @@ Checked on Palworld v1.1.0.106683 (Steam build 27199143), 2026-12-15. ✅ works,
 
 - Linux hosts: run the Windows server under Wine (see above). The Linux server build cannot load UE4SS.
 - Up to 0.2.2, a server restart could add a second row for the same item or Pal in Takaro (`Cheeseburger` and
-  `CheeseBurger`). New rows no longer appear, and shop listings with either code deliver. The old double rows stay.
+  `CheeseBurger`). A new server now lists each one once. After an upgrade, eight items (Cheeseburger, Gunpowder, Three
+  Shot Bow, ...) stay listed with both codes, so that shop listings with either code can still be bought.
+- If Takaro says a listing holds an item that is no longer available, and only upper and lower case of the code differ,
+  add the code of that listing as a line at the end of `takaro-codes.txt` and restart the server.
 - After a Palworld update, wait for a connector release for the new game build.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

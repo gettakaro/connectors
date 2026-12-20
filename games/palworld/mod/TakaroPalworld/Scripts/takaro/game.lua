@@ -80,6 +80,12 @@ M.SHUTDOWN_IGNORE_MS = 60000
 M.BANS_FILE = "takaro-bans.json"
 M.CODES_FILE = "takaro-codes.txt"
 M.CODES_SAVE_MS = 10000
+-- Every item code that connector 0.2.2 and older reported in two spellings, depending on the start. Shop listings may
+-- hold either one, and Takaro refuses to sell an item whose code is no longer reported (see Game:old_items).
+M.OLD_ITEM_CODES = { "Bow_Triple", "Bow_triple", "CheeseBurger", "CheeseBurger_2", "Cheeseburger", "Cheeseburger_2",
+  "GunPowder", "GunPowder2", "Gunpowder", "Gunpowder2", "Poppy", "poppy", "Potion", "potion", "SkillCard_StoneShotGun",
+  "SkillCard_StoneShotgun" }
+M.REGISTERED_FILE = "TakaroRegistered.txt" -- written by app.lua once Takaro accepted the registration
 M.BANLIST_FILE = "Pal/Saved/SaveGames/banlist.txt"
 
 local Game = {}
@@ -482,23 +488,61 @@ end
 
 -- FNames ignore case, and a name reads back in the spelling that was loaded first in this process, so the same item
 -- or Pal can be "Cheeseburger" on one start and "CheeseBurger" on the next. Takaro compares codes exactly and would
--- store both. The first spelling seen on this server is kept in CODES_FILE and sent from then on.
+-- store both. The first spelling seen on this server is kept in CODES_FILE and sent from then on. Further lines with
+-- the same code in another spelling are old spellings: items are listed under those too, so that shop listings made
+-- with them can still be bought.
 function Game:load_codes()
   self.codes, self.codesDirty = {}, false
+  self.oldCodes = {}  -- lower-case code -> its old spellings
   self.respelled = {} -- lower-case codes this start spells differently; only counted for the log
   local text = self.fs and self.fs.read(self.dir .. "/" .. M.CODES_FILE)
+  -- Registered before but no codes file yet: an upgrade from 0.2.2 or older.
+  self.upgraded = not text and self.fs ~= nil and self.fs.read(self.dir .. "/" .. M.REGISTERED_FILE) ~= nil
   -- A last line without its line end was cut off while writing: not a code.
   for code in tostring(text or ""):gmatch("([^\r\n]+)\r?\n") do
     local key = code:lower()
-    if not self.codes[key] then self.codes[key] = code end
+    if not self.codes[key] then self.codes[key] = code else self:add_old_code(code) end
   end
+end
+
+function Game:add_old_code(code)
+  local key = code:lower()
+  if self.codes[key] == code then return false end
+  local old = self.oldCodes[key] or {}
+  for _, c in ipairs(old) do if c == code then return false end end
+  old[#old + 1] = code
+  self.oldCodes[key] = old
+  return true
+end
+
+-- Catalogue entries for the old spellings of the given items.
+function Game:old_items(items)
+  if self.upgraded then
+    for _, code in ipairs(M.OLD_ITEM_CODES) do
+      if self.catalog.byCode[code:lower()] and self:add_old_code(code) then self.codesDirty = true end
+    end
+  end
+  local out = {}
+  for _, it in ipairs(items) do
+    for _, code in ipairs(self.oldCodes[it.code:lower()] or {}) do
+      local e = util.shallow_copy(it)
+      e.code = code
+      out[#out + 1] = e
+    end
+  end
+  return out
 end
 
 function Game:save_codes()
   if not self.codesDirty or not self.fs then return end
+  -- The file ends the upgrade: it must not exist before the old spellings are in it.
+  if self.upgraded and not self:items_done() then return end
   local list = {}
-  for _, code in pairs(self.codes) do list[#list + 1] = code end
+  for key in pairs(self.codes) do list[#list + 1] = key end
   table.sort(list)
+  for i, key in ipairs(list) do -- the spelling in use comes first
+    list[i] = table.concat({ self.codes[key], table.unpack(self.oldCodes[key] or {}) }, "\n")
+  end
   if self.fs.write(self.dir .. "/" .. M.CODES_FILE, table.concat(list, "\n") .. "\n") then
     self.codesDirty = false
   elseif self.log and not self.codesWarned then
@@ -624,10 +668,12 @@ function Game:catalog_step(budgetUs)
     c.itemsDone = true
     M.disambiguate(c.items)
     for _, it in ipairs(c.items) do it.rarity = nil end
+    local old = self:old_items(c.items)
+    for _, it in ipairs(old) do c.items[#c.items + 1] = it end
     self:save_codes()
     if self.log then
-      self.log:info("item catalogue: %d items, %d entries without a player-facing name left out, %d ms", #c.items,
-        c.skipped, self:now_ms() - c.startedAt)
+      self.log:info("item catalogue: %d items, %d of them old spellings kept for shop listings, %d entries without a "
+        .. "player-facing name left out, %d ms", #c.items, #old, c.skipped, self:now_ms() - c.startedAt)
     end
     c.objects = self:entity_rows() or {}
     c.i = 1

@@ -585,6 +585,75 @@ t.test("the codes file: a cut-off last line is ignored, it is written only when 
   t.eq(warned, 1)
 end)
 
+t.test("an upgrade from 0.2.x lists the items known in two spellings under both, on every later start too", function()
+  local path, reg = MOD .. "/" .. game.CODES_FILE, MOD .. "/" .. game.REGISTERED_FILE
+  local files = { [reg] = "digest\n" }
+  local g1 = boot(BOOT1[1], BOOT1[2], files, {})
+  local function codes(g)
+    local out = {}
+    for i, it in ipairs(g:list_items().value) do out[i] = it.code .. "=" .. it.name end
+    return out
+  end
+  local want = { "Cheeseburger=Cheeseburger", "Gunpowder=Gunpowder", "Gunpowder2=Gunpowder [Gunpowder2]",
+    "CheeseBurger=Cheeseburger", "GunPowder=Gunpowder", "GunPowder2=Gunpowder [Gunpowder2]" }
+  t.deep(codes(g1), want, "only items this game has")
+  t.eq(files[path], "BOSS_IceDeer\nCheeseburger\nCheeseBurger\nCowpal\nGunpowder\nGunPowder\nGunpowder2\nGunPowder2\n")
+  local saved = files[path]
+  t.deep(codes((boot({ BOOT2[1][1], BOOT2[1][2], BOOT2[1][3] }, BOOT2[2], files, {}))), want, "the other spelling loaded first")
+  t.eq(files[path], saved)
+  t.eq(#g1:list_entities().value, 2, "Pals keep one spelling")
+end)
+
+t.test("an upgrade whose first start is cut short still adds the old spellings on the next start", function()
+  local path, reg = MOD .. "/" .. game.CODES_FILE, MOD .. "/" .. game.REGISTERED_FILE
+  local files = { [reg] = "digest\n" }
+  local w = online_world({ files = files, rows = BOOT1[2], items = BOOT1[1] })
+  local g = adapter(w)
+  g:code_of("Cheeseburger")
+  w.clock = w.clock + game.CODES_SAVE_MS
+  g:save_codes()
+  t.eq(files[path], nil, "no codes file before the items are done")
+  t.eq(#boot(BOOT1[1], BOOT1[2], files, {}):list_items().value, 6)
+end)
+
+t.test("an upgraded server does not write its codes file again when nothing is new", function()
+  local files = { [MOD .. "/" .. game.CODES_FILE] = "BOSS_IceDeer\nCheeseburger\nCheeseBurger\nCowpal\nGunpowder\nGunpowder2\n" }
+  local w = online_world({ files = files, rows = BOOT1[2], items = BOOT1[1],
+    texts = { ITEM_NAME_Cheeseburger = "Cheeseburger", ITEM_NAME_Gunpowder = "Gunpowder", ITEM_NAME_Gunpowder2 = "Gunpowder",
+      PAL_NAME_Cowpal = "Mozzarina", PAL_NAME_IceDeer = "Reindrix" } })
+  local writes, write = 0, w.fs.write
+  w.fs.write = function(path, ...) if path:find(game.CODES_FILE, 1, true) then writes = writes + 1 end return write(path, ...) end
+  local g = adapter(w)
+  run(g, w, 8)
+  t.eq(#g:list_items().value, 4)
+  t.eq(writes, 0)
+end)
+
+t.test("the old item codes are the eight pairs older connectors reported", function()
+  local pairs_ = { { "Bow_Triple", "Bow_triple" }, { "CheeseBurger", "Cheeseburger" }, { "CheeseBurger_2", "Cheeseburger_2" },
+    { "GunPowder", "Gunpowder" }, { "GunPowder2", "Gunpowder2" }, { "Poppy", "poppy" }, { "Potion", "potion" },
+    { "SkillCard_StoneShotGun", "SkillCard_StoneShotgun" } }
+  local has = {}
+  for _, code in ipairs(game.OLD_ITEM_CODES) do has[code] = true end
+  for _, p in ipairs(pairs_) do
+    t.ok(has[p[1]] and has[p[2]], p[1])
+    t.eq(p[1]:lower(), p[2]:lower())
+  end
+  t.eq(#game.OLD_ITEM_CODES, 2 * #pairs_)
+end)
+
+t.test("a new server lists every item once; an extra line in the codes file adds that spelling", function()
+  local path = MOD .. "/" .. game.CODES_FILE
+  local files = {}
+  t.eq(#boot(BOOT1[1], BOOT1[2], files, {}):list_items().value, 3)
+  files[MOD .. "/" .. game.REGISTERED_FILE] = "digest\n" -- registered after the first start: still not an upgrade
+  t.eq(#boot(BOOT2[1], BOOT2[2], files, {}):list_items().value, 3)
+  files[path] = files[path] .. "cheeseburger\nCheeseburger\nGone\ngone\n"
+  local r = boot(BOOT1[1], BOOT1[2], files, {}):list_items().value
+  t.eq(#r, 4)
+  t.eq(r[4].code, "cheeseburger")
+end)
+
 t.test("the catalogue is built under the per-tick budget", function()
   local w = online_world()
   local g = adapter(w)
