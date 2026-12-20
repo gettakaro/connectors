@@ -23,7 +23,7 @@
             "branch": "public"
           }
         },
-        "knownBranches": [],
+        "knownBranches": ["dx9-32bit", "regex:^[0-9]+(\\.[0-9]+)+$"],
         "readinessNote": "The connector is a server plugin (Takaro.SpaceEngineers.dll, a VRage.Plugins.IPlugin) loaded by the stock Space Engineers dedicated server from the <Plugins> list in SpaceEngineers-Dedicated.cfg, tested on Linux under Wine with game version 1.211.019 (Steam build 26815074). It compiles against the server's own Sandbox, SpaceEngineers and VRage assemblies, so a new build can change the game types it uses; every new build needs a contract build and a live retest before it is declared."
       }
     }

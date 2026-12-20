@@ -25,7 +25,7 @@
             "branch": "public"
           }
         },
-        "knownBranches": ["valve-ds", "prerelease"],
+        "knownBranches": ["valve-ds", "prerelease", "double-physics-test"],
         "readinessNote": "One Steam build id covers both platforms (shared content depot 232250, Linux depot 232256, Windows depot 232255). The connector is a SourceMod plugin that uses game events and SDK calls by name, not code addresses, so a new TF2 build usually keeps working; a new build can still break MetaMod:Source or SourceMod, and every build needs a live retest before it is declared."
       }
     }

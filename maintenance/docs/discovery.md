@@ -367,7 +367,8 @@ own issue.
 
 To stop asking about a branch nobody runs (an old game version, a test or beta branch), add
 its label to the game record's `watch.knownBranches`: an exact label, or `regex:<pattern>`.
-A known branch is neither watched nor reviewed.
+Either spelling of a label works: as Steam writes it (`valve_ds`) or as the issue title
+shows it (`valve-ds`). A known branch is neither watched nor reviewed.
 
 **Newer Steam heads.** Steam serves one build per branch, so once build N is the head of a
 branch, build N-1 can no longer be downloaded or targeted. Every scan that observes a Steam
