@@ -22,7 +22,7 @@
 #include "config_file.h"
 
 #include "actions.h"
-#include "command_probe.h"
+#include "native_commands.h"
 
 #include "eos.h"
 #include "gamethread.h"
@@ -857,51 +857,41 @@ void EmitDeath(const Ident& id, double x, double y, double z, bool havePos, cons
     PluginLog("events: player-death %s via %s (killer '%s')", id.gameId.c_str(), source, killerEntity.c_str());
 }
 
-// Research probe (#203) only: the reflected parameter table of the chat RPC and the chat structs,
-// captured once from the live process. Never assumes an offset.
-std::atomic<bool> g_probeParamsLogged{false};
-void ProbeLogChatLayout(void* func) {
-    if (g_probeParamsLogged.exchange(true)) return;
+// TAKARO_WIRE_DEBUG only: the receiver list the client sent with a line. The game's server delivers
+// the line to exactly these players.
+void LogChatReceivers(void* func, void* params, const std::string& from) {
+    void* filter = Reflect::FindObjectByPath("/Script/JagexChatBackend", "ChatPlayerFilterData");
+    const int32_t list = filter ? PropOff(filter, "ReceiverIds") : -1;
     std::vector<void*> props;
-    WalkProps(func, props, 16);
-    std::string o = "[";
-    for (size_t i = 0; i < props.size(); i++) {
-        if (i) o += ",";
-        o += "{\"name\":" + JsonStr(FieldName(props[i])) + ",\"type\":" + JsonStr(Reflect::PropertyTypeName(props[i])) +
-             ",\"offset\":" + std::to_string(Reflect::PropertyOffset(props[i])) + "}";
-    }
-    PluginLog("probe: Server_SendChatMessage params %s", (o + "]").c_str());
-    std::vector<Reflect::DebugSnapshot> snaps;
-    for (const char* n : {"ChatMessageData", "ChatPlayerFilterData", "ChatPlayerSenderData"})
-        snaps.push_back(Reflect::DumpStruct(n));
-    std::thread([snaps] {
-        for (auto& r : snaps) if (r) PluginLog("probe: struct %s", r().c_str());
-    }).detach();
+    WalkProps(func, props, 4);  // (ChatMessageData, ChatPlayerFilterData)
+    if (list < 0 || props.size() < 2) return;
+    TArray<char> ids;
+    if (!ReadAt(params, Reflect::PropertyOffset(props[1]) + list, ids)) return;
+    constexpr int kNetIdReplSize = 0x30;
+    std::string to;
+    for (int32_t i = 0; i < ids.Num && i < 64; ++i) to += " " + PuidFromNetIdRepl(ids.Data, i * kNetIdReplSize);
+    PluginLog("chat: line from %s for %d receiver(s):%s", from.c_str(), ids.Num, to.c_str());
 }
 
-// Returns true when the original Server_SendChatMessage must not run (research probe only).
 bool ActorPosition(void* obj, double& x, double& y, double& z);
+// Returns true when the original Server_SendChatMessage must not run: the line is a Takaro command.
 bool HandleChat(void* self, void* func, void* params) {
     if (g_msgBodyOff < 0 || !params) return false;
-    if (CommandProbe::Enabled()) ProbeLogChatLayout(func);
     std::string msg = ReadFStringAt(params, g_msgBodyOff);
     if (msg.empty()) return false;
+    void* st = PlayerStateOf(self);
+    Ident id;
+    if (st) IdentFromPlayerState(st, id);
+    if (g_fnClientChat.Comparison) LogChatReceivers(func, params, id.gameId);
+    if (NativeCommands::TakeLine(msg, id.gameId, [id] { return PlayerJson(id); })) return true;
     if (state::ConsumeInjectedMessage(msg)) {
         PluginLog("events: ignoring our own injected chat message");
         return false;
     }
-    void* st = PlayerStateOf(self);
-    Ident id;
-    if (st) IdentFromPlayerState(st, id);
     void* pawn = nullptr;
     if (st) ReadAt(st, PropOffOf(st, "PawnPrivate"), pawn);
     double x = 0, y = 0, z = 0;
     const bool havePosition = pawn && ActorPosition(pawn, x, y, z);
-    if (CommandProbe::Enabled()) {
-        PluginLog("probe: Server_SendChatMessage fired, sender %s (from the component owner): %s",
-                  id.gameId.c_str(), msg.c_str());
-        if (CommandProbe::OnServerChat(msg, id.gameId)) return true;  // private: no chat-message either
-    }
     PluginState::Get().EmitEventDeferred("chat-message", [msg, id, x, y, z, havePosition] {
         std::string o = "{\"msg\":" + JsonStr(msg) + ",\"channel\":\"global\"";
         if (id.valid()) o += ",\"player\":" + PlayerJson(id);
@@ -914,13 +904,13 @@ bool HandleChat(void* self, void* func, void* params) {
     return false;
 }
 
-// Research probe (#203) only: every server-side Client_ReceiveChatMessage dispatch, i.e. the chat
-// fan-out to each connected client.
-void ProbeClientReceive(void* self, void* params) {
+// TAKARO_WIRE_DEBUG only: every server-side Client_ReceiveChatMessage dispatch, which is the chat
+// fan-out to each connected client. It shows who a line or a private message really went to.
+void LogChatDelivery(void* self, void* params) {
     if (g_msgBodyOff < 0 || !params) return;
     Ident id;
     if (void* st = PlayerStateOf(self)) IdentFromPlayerState(st, id);
-    PluginLog("probe: Client_ReceiveChatMessage -> %s: %s", id.gameId.c_str(), ReadFStringAt(params, g_msgBodyOff).c_str());
+    PluginLog("chat: delivered to %s: %s", id.gameId.c_str(), ReadFStringAt(params, g_msgBodyOff).c_str());
 }
 
 // World position of an actor, or of the actor that owns a component (game thread only).
@@ -1403,7 +1393,7 @@ void DetourProcessEvent(void* self, void* func, void* params) {
     if (!orig) orig = g_processEvent;
 
     // Read what we need *before* the call: RPC parameter buffers do not survive it.
-    int what = 0;  // 1 chat, 2 death, 3 ai-killed, 4 BP_OnDeath, 5 OnDeathEvent, 6 probe chat fan-out
+    int what = 0;  // 1 chat, 2 death, 3 ai-killed, 4 BP_OnDeath, 5 OnDeathEvent, 6 chat delivery (debug)
     bool skipOriginal = false;
     bool cacheHit = false;
     try {
@@ -1442,7 +1432,7 @@ void DetourProcessEvent(void* self, void* func, void* params) {
         else if (what == 3) { g_kill.fired++; HandleAiKilled(self, func, params); }
         else if (what == 4) { g_kill.fired++; HandleActorDeath(self, "BP_OnDeath"); }
         else if (what == 5) { g_kill.fired++; HandleActorDeath(OwnerOf(self), "OnDeathEvent"); }
-        else if (what == 6) ProbeClientReceive(self, params);
+        else if (what == 6) LogChatDelivery(self, params);
         if (tHandler0) Perf::RecordHandler(Perf::NowNs() - tHandler0);
     } catch (...) {
         PluginLog("events: ProcessEvent handler threw (what=%d)", what);
@@ -1766,7 +1756,7 @@ void GameThreadInit() {
     g_eosVptr = ztv ? (void*)(uintptr_t)(ztv + 2 * sizeof(void*)) : nullptr;
 
     g_fnChat = Reflect::MakeName("Server_SendChatMessage");
-    if (CommandProbe::Enabled()) g_fnClientChat = Reflect::MakeName("Client_ReceiveChatMessage");
+    if (ConfigValue("TAKARO_WIRE_DEBUG") == "1") g_fnClientChat = Reflect::MakeName("Client_ReceiveChatMessage");
     g_fnDeath = Reflect::MakeName("Client_SendDeathEventTelemetry");
     g_fnAiKilled = Reflect::MakeName("OnAIKilled");
     g_fnPlayerEvent = Reflect::MakeName("Client_ReceivePlayerEvent");
@@ -1818,7 +1808,6 @@ void GameThreadInit() {
 // ---------------------------------------------------------------------------------------------
 
 void Events::Init() {
-    CommandProbe::Init();  // research #203; inert unless TAKARO_COMMAND_PROBE=1
     auto& st = PluginState::Get();
     for (const char* cap : {"logEvents", "joinLeaveEvents", "connectEvents", "chatEvents", "deathEvents", "killEvents"})
         st.SetCapability(cap, "degraded", "starting");

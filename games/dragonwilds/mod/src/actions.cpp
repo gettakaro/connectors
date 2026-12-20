@@ -71,6 +71,7 @@ using FnGetChatComponent = void* (*)(const void* pc);
 using FnSkillLevel = int (*)(const void* skills, const void* skillData);
 using FnXpForLevel = int (*)(const void* skills, int level);
 using FnConstructSender = void (*)(const void* pc, void* senderDataOut);
+using FnSendChat = void (*)(void* chatComponent, const void* messageData, const void* playerFilterData);
 using FnMalloc = void* (*)(size_t, uint32_t);
 
 // ---------------------------------------------------------------------------------------------
@@ -987,6 +988,12 @@ void* ChatComponentOf(void* pc) {
 
 // FChatMessageData is 136 bytes: SenderData (FChatPlayerSenderData) @0, MessageBody (FString) @120.
 // The offsets are read from reflection at call time, never assumed.
+//
+// The line goes through the game's own Server_SendChatMessage with this player as the only entry of
+// FChatPlayerFilterData::ReceiverIds: the game delivers it to exactly the listed players. The
+// implementation is called directly, because the RPC's validation silently drops a line of more than
+// 256 characters. If the filter cannot be reflected, the last step of that same path (the client RPC
+// on this player's own chat component) is used.
 bool SendChatTo(const PlayerInfo& p, const std::string& text, const std::string& senderName, std::string& err) {
     void* comp = ChatComponentOf(p.controller);
     if (!comp) {
@@ -1032,7 +1039,32 @@ bool SendChatTo(const PlayerInfo& p, const std::string& text, const std::string&
     memcpy(params.data() + bodyOff, &bodyStr, sizeof bodyStr);
     state::MarkInjectedMessage(body);
     state::MarkInjectedMessage(text);
-    processEvent(comp, fn, params.data());
+    auto send = Fn<FnSendChat>("UPlayerChatComponent::Server_SendChatMessage_Implementation");
+    auto offsetIn = [](const char* type, const char* name) {
+        void* owner = Reflect::FindObjectByPath("/Script/JagexChatBackend", type);
+        void* prop = owner ? Reflect::FindProperty(owner, name) : nullptr;
+        return prop ? Reflect::PropertyOffset(prop) : -1;
+    };
+    const int32_t filterSenderOff = offsetIn("ChatPlayerFilterData", "SenderId");
+    const int32_t receiversOff = offsetIn("ChatPlayerFilterData", "ReceiverIds");
+    const int32_t netIdOff = offsetIn("ChatPlayerSenderData", "PrimaryNetId");
+    constexpr int32_t kNetIdSize = 0x30;  // FUniqueNetIdRepl
+    std::vector<char> filter(128, 0);
+    TArray<char> receivers{};
+    if (send && haveSender && filterSenderOff >= 0 && receiversOff >= 0 && netIdOff >= 0 &&
+        std::max(filterSenderOff + kNetIdSize, receiversOff + (int32_t)sizeof receivers) <= (int32_t)filter.size()) {
+        // The sender data's primary net id is the player state's own id, the one the game filters on.
+        char* netId = params.data() + senderOff + netIdOff;
+        receivers.Data = netId;
+        receivers.Num = receivers.Max = 1;
+        memcpy(filter.data() + filterSenderOff, netId, kNetIdSize);
+        memcpy(filter.data() + receiversOff, &receivers, sizeof receivers);
+        send(comp, params.data(), filter.data());
+    } else {
+        static std::atomic<bool> logged{false};
+        if (!logged.exchange(true)) PluginLog("actions: chat receiver list unavailable, using the client RPC");
+        processEvent(comp, fn, params.data());
+    }
     if (!haveSender) PluginLog("actions: chat sent without sender data (ConstructPlayerChatSenderData missing)");
     return true;
 }
@@ -1149,16 +1181,6 @@ void* ShutdownThread(void*) {
 }
 
 }  // namespace
-
-// Research probe (#203) only: one private line to one online player. Game thread.
-bool Actions::ProbeWhisper(const std::string& gameId, const std::string& text, std::string& err) {
-    PlayerInfo p;
-    if (!FindPlayerById(gameId, p)) {
-        err = "player not online";
-        return false;
-    }
-    return SendChatTo(p, text, "", err);
-}
 
 // ================================================================================================
 // lifecycle

@@ -103,6 +103,9 @@ private:
 // because game.profile declares one.
 std::string CapabilityManifestJson(const std::string& gameVersion = {});
 
+// The IGamePlayer Takaro accepts, from a plugin player object. Throws without an identifier.
+std::string PlayerDto(const std::string& rawPlayerJson);
+
 // Protocol version 1 error code for an action failure message.
 std::string ErrorCode(const std::string& message);
 } // namespace NativeBehavior

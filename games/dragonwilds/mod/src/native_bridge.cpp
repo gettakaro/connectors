@@ -3,6 +3,7 @@
 #include "game_profile.h"
 #include "native_map.h"
 #include "native_behavior.h"
+#include "native_commands.h"
 #include "native_persistence.h"
 
 #include "actions.h"
@@ -414,6 +415,100 @@ std::string IdentifyErrorSummary(const Json& e, int& httpStatus) {
     return RedactSecrets(out);
 }
 
+// ---- native commands (bridge thread) ----
+NativeCommands::Pending commandsPending;
+std::chrono::milliseconds commandDeadline{8000};
+
+// A private line to one player through the normal sendMessage action. It needs no connection, so a
+// player also gets an answer while Takaro is unreachable.
+void ReplyPrivately(const std::string& gameId, const std::string& text) {
+    Request r;
+    r.action = "sendMessage";
+    r.args = Json{{"message", text}, {"opts", {{"recipient", {{"gameId", gameId}}}}}}.dump();
+    r.epoch = currentEpoch; r.bytes = r.args.size() + r.action.size(); r.full = true; r.preparedReady = true;
+    r.prepared = behavior->PrepareAction("", r.action, r.args, currentEpoch);
+    std::lock_guard<std::mutex> g(mu);
+    if (actions.size() + runningActions + reservedActions >= 128 ||
+        actionBytes + reservedActionBytes + r.bytes > 4*1024*1024) {
+        ++overloads;
+        PluginLog("commands: private answer to %s dropped, action queue full", gameId.c_str());
+        return;
+    }
+    actionBytes += r.bytes;
+    actions.push_back(std::move(r));
+    actionCv.notify_one();
+}
+
+// Logs carry the command name only: the arguments of `link` are a live code.
+void FailCommand(NativeCommands::Failure failure, const std::string& gameId, const std::string& trigger) {
+    NativeCommands::CountFailure(failure);
+    const std::string text = NativeCommands::FailureText(failure, trigger);
+    PluginLog("commands: answered %s privately: %s", gameId.c_str(), text.c_str());
+    ReplyPrivately(gameId, text);
+}
+
+void DropCommandsInFlight() {
+    for (const auto& entry : commandsPending.TakeAll())
+        FailCommand(NativeCommands::Failure::ConnectionLost, entry.gameId, entry.trigger);
+}
+
+void SendCommand(const NativeCommands::Line& line) {
+    using NativeCommands::Failure;
+    const std::string& trigger = line.match.command->trigger;
+    if (!identified || !liveEpoch || protocolVersion != 1) return FailCommand(Failure::Unavailable, line.gameId, trigger);
+    // Waited too long in a stalled bridge: not sent, so it cannot run after the player was told it did not.
+    const uint64_t deadline = line.takenMs + static_cast<uint64_t>(commandDeadline.count());
+    if (NowMs() >= deadline) return FailCommand(Failure::Refused, line.gameId, trigger);
+    if (!commandsPending.HasRoom(line.gameId)) return FailCommand(Failure::Busy, line.gameId, trigger);
+    const auto args = NativeCommands::Arguments(line.match.arguments, *line.match.command);
+    if (!NativeCommands::ArgumentsFit(args)) return FailCommand(Failure::TooLong, line.gameId, trigger);
+    const std::string id = ConfigFile::NewIdentity();
+    // The typed alias goes out as typed: Takaro resolves it. rawInput is left out, Takaro never reads it.
+    Json payload = {{"invocationId", id}, {"player", Json::parse(NativeBehavior::PlayerDto(line.player()))},
+                    {"trigger", line.match.trigger}, {"args", args}, {"revision", line.revision}};
+    Json frame = {{"type", "commandInvocation"}, {"requestId", id}, {"payload", std::move(payload)}};
+    if (!NativeTransport::Queue(NativeTransport::Kind::Control, frame.dump(-1, ' ', false, Json::error_handler_t::replace),
+                                0, currentEpoch))
+        return FailCommand(Failure::Unavailable, line.gameId, trigger);
+    commandsPending.Add({id, line.gameId, trigger, currentEpoch, deadline});
+    PluginLog("commands: '%s' from %s sent to Takaro as %s", trigger.c_str(), line.gameId.c_str(), id.c_str());
+    if (wireDebug) {
+        if (trigger == "link") frame["payload"]["args"] = "[redacted]";
+        WireLog("SEND", frame.dump(-1, ' ', false, Json::error_handler_t::replace));
+    }
+}
+
+void PumpCommands() {
+    if (gateMode || !behavior) return;
+    for (const auto& line : NativeCommands::Drain()) {
+        try { SendCommand(line); }
+        catch (const std::exception& ex) {
+            lastError = std::string("native command: ") + ex.what();
+            PluginLog("commands: %s", lastError.c_str());
+            FailCommand(NativeCommands::Failure::Refused, line.gameId, line.match.command->trigger);
+        }
+    }
+    for (const auto& entry : commandsPending.TakeExpired(NowMs()))
+        FailCommand(NativeCommands::Failure::Timeout, entry.gameId, entry.trigger);
+}
+
+// Takaro's answer to a commandInvocation: `accepted` and `duplicate` need no message, because Takaro
+// sends every result to the player itself. False when the frame is not about a command.
+bool SettleCommand(const std::string& type, const std::string& requestId, const std::string& detail) {
+    NativeCommands::Pending::Entry entry;
+    if (!commandsPending.Settle(requestId, entry)) {
+        if (type != "commandInvocationResponse") return false;
+        NativeCommands::CountLate();
+        PluginLog("commands: late answer for %s dropped", requestId.substr(0, 64).c_str());
+        return true;
+    }
+    if (type == "error") {
+        PluginLog("commands: Takaro refused '%s': %s", entry.trigger.c_str(), detail.c_str());
+        FailCommand(NativeCommands::Failure::Refused, entry.gameId, entry.trigger);
+    }
+    return true;
+}
+
 void ConsoleProblemBanner(const std::string& key, const std::vector<std::string>& lines) {
     if (key == consoleProblem) return;
     consoleProblem = key;
@@ -505,6 +600,7 @@ void ApplyUserConfig(const std::string& text) {
     // Only the answer to an identify sent with these settings counts: the old socket is dropped
     // below, and nothing it still delivers is handled.
     liveEpoch = false; identified = false;
+    DropCommandsInFlight();  // the catalog stays, so known commands never fall back to public chat
     consoleLive = false; consoleProblem.clear();
     if (!Connectable()) BannerNotConnectable();
     else ConsoleLine("%s changed; connecting to %s as \"%s\"", configPath.c_str(), active.url.c_str(),
@@ -559,6 +655,7 @@ void HandleFrame(const NativeTransport::Notice& n) {
         protocolVersion = p.contains("protocolVersion") && p["protocolVersion"] == 1 ? 1 : 0;
         PluginLog("native: identified with Takaro (epoch %llu, protocol version %d)", (unsigned long long)n.epoch,
                   protocolVersion.load());
+        if (protocolVersion != 1) NativeCommands::SetCatalog(nullptr);  // Takaro cannot take commands: all is chat
         if (!consoleLive) {
             consoleLive = true; consoleProblem.clear();
             ConsoleLine("connected to Takaro as \"%s\"; the server now shows as reachable in the dashboard",
@@ -580,8 +677,11 @@ void HandleFrame(const NativeTransport::Notice& n) {
         if (detail.empty()) detail = "unspecified protocol error";
         detail = RedactSecrets(detail);
         if (detail.size() > 512) detail.resize(512);
+        if (SettleCommand(type, Str(f, "requestId"), detail)) return;
         lastError = "Takaro protocol error: " + detail;
         if (!identified) BannerRefused(detail, 0);
+    } else if (type == "commandInvocationResponse") {
+        SettleCommand(type, Str(f, "requestId"), {});
     } else if (type == "eventAck" && protocolVersion == 1) {
         const Json p = Record(f.value("payload", Json::object()));
         const Json upTo = p.value("upTo", Json());
@@ -639,6 +739,18 @@ void HandleFrame(const NativeTransport::Notice& n) {
             args = Json::parse(nested, nullptr, false);
         }
         args = Record(args);
+        if (action == "syncCommandCatalog" && NativeCommands::Enabled()) {
+            std::string error;
+            auto catalog = NativeCommands::ParseCatalog(args.dump(), error);
+            if (!catalog) { SendError(id, n.epoch, error); return; }
+            PluginLog("commands: catalog %s with %zu command(s)", catalog->revision.substr(0, 64).c_str(), catalog->commands);
+            NativeCommands::SetCatalog(std::move(catalog));
+            const std::string ack = Json{{"type", "response"}, {"requestId", id}, {"payload", nullptr}}.dump();
+            WireLog("SEND", ack);
+            if (!NativeTransport::Queue(NativeTransport::Kind::Response, ack, 0, n.epoch))
+                SendError(id, n.epoch, "native response queue overloaded");
+            return;
+        }
         std::string serialized = args.dump();
         size_t bytes = serialized.size() + id.size() + action.size();
         std::lock_guard<std::mutex> g(mu);
@@ -1176,6 +1288,7 @@ void BridgeLoop() {
                 PluginLog("native: connection to Takaro closed (epoch %llu, %s)", (unsigned long long)n.epoch,
                           identified ? "was identified" : "before identify");
                 identified = false; liveEpoch = false; protocolVersion = 0; earlyRequests.clear();
+                if (!gateMode) DropCommandsInFlight();
                 if (gateMode) for (auto& e : outbox) e.sentEpoch = 0;
                 else sentEpochByOutboxId.clear();
             } else if (n.type == NativeTransport::NoticeType::Frame && n.epoch == currentEpoch && liveEpoch) {
@@ -1424,6 +1537,7 @@ void BridgeLoop() {
             NativeTransport::RequestClose(currentEpoch, 1013, "event ack timeout");
         }
         EnforceRequestDeadline();
+        PumpCommands();
         PrepareNextAction();
         FlushEvents();
         PumpShutdown();
@@ -1625,6 +1739,15 @@ bool Start() {
         unsigned long ms = deadline && *deadline ? std::strtoul(deadline, &end, 10) : 8500;
         requestDeadline = std::chrono::milliseconds(end && *end == '\0' && ms >= 1000 && ms <= 9500 ? ms : 8500);
     }
+    {
+        const char* prefixes = ConfigFile::Get("TAKARO_COMMAND_PREFIXES");
+        NativeCommands::Configure(gateMode ? std::vector<std::string>{}
+                                           : NativeCommands::ParsePrefixes(prefixes ? prefixes : ""));
+        commandsPending.TakeAll();
+#ifdef TAKARO_BRIDGE_TEST
+        if (const char* ms = getenv("TAKARO_TEST_COMMAND_DEADLINE_MS")) commandDeadline = std::chrono::milliseconds(atoi(ms));
+#endif
+    }
     positionReadInFlight = false;
     reconcileInFlight = banVerifyInFlight = banRecoveryPending = false;
     currentEpoch = scanSeq = confirmedSeq = deliveryLosses = requestCount = protocolErrorCount = 0;
@@ -1774,6 +1897,7 @@ std::string HealthJson() {
                {"protocolErrorCount", published.protocolErrors},
                {"protocolVersion", protocolVersion.load()},
                {"deadlineAnswers", deadlineAnswers.load()},
+               {"commands", Json::parse(NativeCommands::HealthJson(), nullptr, false)},
                {"stateVersion", published.stateVersion},
                {"persistenceLastError", published.persistenceError},
                {"behavior", Json::parse(published.behaviorHealth, nullptr, false)},

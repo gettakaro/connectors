@@ -5,10 +5,9 @@ out of the server chat RPC (`UPlayerChatComponent::Server_SendChatMessage`), res
 from the live chat component, answer privately, and stop the original line from reaching any
 other player, Takaro's `chat-message` stream or Discord? Does `/` reach the server at all?
 
-Probe date: 2026-10-22. The probe ships in this branch but is **off unless
-`TAKARO_COMMAND_PROBE=1`** is set together with a nonce and one player id (see
-[How the probe works](#how-the-probe-works)). Without those keys no probe code path runs and the
-chat hook behaves exactly as on `main`.
+Probe date: 2026-10-22. The probe has been replaced by the connector's own silent commands, see
+"Silent native commands" in `games/dragonwilds/mod/docs/API.md`. This page records what the probe
+showed.
 
 ## Rescope against current main
 
@@ -70,13 +69,28 @@ assumed.
 | `FChatPlayerSenderData` | 120 | `PrimaryNetId` @0, `SecondaryNetId` @48, `CharacterGuid` @96, `PlayerId` IntProperty @112, `Color` @116 |
 
 `FChatPlayerFilterData.ReceiverIds` means the client already sends an explicit receiver list with
-each line: the game has a native targeted-chat shape. Its runtime contents for global chat were not
-dumped in this round.
+every line. Measured on 2026-12-20 on server build 27442398, with the line sent through the game's
+own `Server_SendChatMessage` and one player online:
+
+| Receiver list | Sender data | Result |
+| --- | --- | --- |
+| as typed by the client (global line) | the player's own | the list held the one online player; delivered |
+| that player only | the player's own | delivered |
+| empty | the player's own | delivered to nobody, not even the sender |
+| that player only | empty or an unknown id | the server delivers it, the client shows nothing |
+
+So the game honours the list: it sends a line to exactly the players named in it. The connector uses
+this for private replies and for `sendMessage`. It calls `Server_SendChatMessage_Implementation`, not
+the RPC: the RPC's validation drops a line of more than 256 characters without an error, and Takaro
+sends longer ones.
+
+The sender data does not help with the name. The client builds the label itself: without the net ids
+it drops the line, and without the character id it shows "Unknown Character". A message from Takaro
+therefore still shows under the receiving player's own name, with `[<chat name>]` in front of the text.
 
 ## How the probe works
 
-Files: `games/dragonwilds/mod/src/command_probe{.h,.cpp,_logic.cpp}`, small hooks in `events.cpp`
-and `actions.cpp`, unit test `mod/tests/command_probe_test.cpp`.
+Connector 0.5.0 to 0.13.0 contained it as `mod/src/command_probe*`, off by default.
 
 - Keys (env or `takaro.cfg`): `TAKARO_COMMAND_PROBE=1`, `TAKARO_COMMAND_PROBE_NONCE` (8–32
   `[a-z0-9]`), `TAKARO_COMMAND_PROBE_PLAYER` (32-hex PUID), `TAKARO_COMMAND_PROBE_STUB=up|down`,
@@ -178,14 +192,10 @@ Go for a native, silent command path in the connector, gated on the parent contr
 ## Follow-up issues
 
 1. **#787 dragonwilds: silent native Takaro commands behind the catalog contract**
-   Implement the recommendation above once #195 defines catalog and invocation.
-   Prefix + live-catalog ownership, owner-resolved sender, skip RPC, private bounded answer.
-   Unknown and colliding input stays chat; unavailable answers privately.
+   Done: see "Silent native commands" in `games/dragonwilds/mod/docs/API.md`.
 2. **#788 dragonwilds: prove remote silence with a second client**
    Repeat E2–E6 with a second unmodified client on a distinct EOS identity.
    Record the second screen and server fan-out for each line.
    Needs a second game account.
 3. **#789 dragonwilds: native targeted chat via `FChatPlayerFilterData.ReceiverIds`**
-   Dump the runtime receiver list for global and private lines.
-   If the game honours it, use it for private replies and `sendMessage` whispers.
-   Would also fix the "renders under the receiver's name" caveat if the sender id is honoured.
+   Done: the game honours the list, see "Reflected layout". The sender id does not change the label.

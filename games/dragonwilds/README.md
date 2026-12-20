@@ -58,6 +58,7 @@ Leave `TAKARO_IDENTITY_TOKEN` empty; the connector fills it in. Keep it once set
 |---|---|
 | `TAKARO_SERVER_NAME` | Server name in Takaro. |
 | `TAKARO_SENDER_NAME` | Sender name on messages from Takaro, used when none is set for the server in Takaro (restart to change). |
+| `TAKARO_COMMAND_PREFIXES` | Prefixes for Takaro commands nobody else sees, separated by spaces. Default `/`; `none` turns them off (restart to change). |
 
 The same keys can be set as environment variables instead.
 
@@ -88,6 +89,7 @@ Checked on server build 27442398, 2026-12-17. ✅ works, ⚠️ works with a lim
 | Locations | ⚠️ | Lodestones only. |
 | World map | ⚠️ | After a map upload in Takaro. Not checked yet. |
 | Send a message | ✅ | Shown as `[<chat name>] text`. |
+| Silent commands | ✅ | A player types `/` and a Takaro command, for example `/ping`. The line does not appear in chat and only that player gets the answer. Commands with the normal Takaro prefix still work through chat. |
 | Console commands | ✅ | The connector's own command set. |
 | Kick | ✅ | |
 | Ban and unban | ✅ | Timed and permanent. |
