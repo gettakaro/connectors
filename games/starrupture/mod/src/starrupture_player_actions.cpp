@@ -1,4 +1,5 @@
 #include "starrupture_player_actions.h"
+#include "starrupture_chat_sender.h"
 
 #include <algorithm>
 #include <cctype>
@@ -52,15 +53,11 @@ SDK::ACrPlayerControllerBase* FindController(const std::string& gameId)
     return static_cast<SDK::ACrPlayerControllerBase*>(controller);
 }
 
-TakaroOperationResult MulticastChat(const TakaroOperationRequest& request, const std::string& rendered)
+// Lines go out from a named sender, so the client draws "name: message" in a chat colour.
+TakaroOperationResult MulticastChat(const TakaroOperationRequest& request, const std::string& senderName,
+    const std::string& body)
 {
-    const auto wideMessage = UtfN::Utf8StringToUtf16String<std::wstring>(rendered);
-    const SDK::FString gameMessage(wideMessage.c_str());
-    auto* world = SDK::UWorld::GetWorld();
-    auto* baseGameState = world ? SDK::UGameplayStatics::GetGameState(world) : nullptr;
-    if (!baseGameState || !baseGameState->IsA(SDK::ACrGameStateBase::StaticClass()))
-        return Failure(request, "StarRupture game state is unavailable");
-    static_cast<SDK::ACrGameStateBase*>(baseGameState)->MulticastClientChatCommit(nullptr, gameMessage);
+    if (!SendTakaroChat(senderName, body)) return Failure(request, "StarRupture game state is unavailable");
     return TakaroOperationSuccess{request.type, std::monostate{}};
 }
 
@@ -141,7 +138,6 @@ TakaroMessageValidation ValidateTakaroMessage(
         result.error = "message recipient or sender name is invalid";
         return result;
     }
-    result.rendered = "[" + result.senderName + "] ";
     if (result.recipientGameId)
     {
         // Visible-to-all fallback: the game has no per-player chat RPC, so the
@@ -149,9 +145,9 @@ TakaroMessageValidation ValidateTakaroMessage(
         std::string displayName = Trim(recipientDisplayName);
         if (displayName.empty() || displayName == *result.recipientGameId) displayName = "player";
         if (displayName.size() > 64) displayName.resize(64);
-        result.rendered += "[to " + displayName + "] ";
+        result.body = "[to " + displayName + "] ";
     }
-    result.rendered += result.message;
+    result.body += result.message;
     result.ok = true;
     return result;
 }
@@ -191,7 +187,7 @@ TakaroOperationResult ExecuteTakaroPlayerAction(const TakaroOperationRequest& re
         }
         const auto validated = ValidateTakaroMessage(*message, recipientGameId, senderName, recipientDisplayName);
         if (!validated.ok) return Failure(request, validated.error);
-        return MulticastChat(request, validated.rendered);
+        return MulticastChat(request, validated.senderName, validated.body);
     }
     const auto player = ExtractJsonObject(request.argsJson, "player");
     const auto gameId = player ? ExtractJsonString(*player, "gameId") : std::nullopt;

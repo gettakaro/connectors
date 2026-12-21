@@ -42,22 +42,23 @@ int main()
         Expect(!ValidateTakaroKick("stable-id", std::string(513, 'x')).ok, "unbounded kick reason accepted");
 
         const auto message = ValidateTakaroMessage("Server restart soon", std::nullopt, "Takaro");
-        Expect(message.ok && message.rendered == "[Takaro] Server restart soon", "server message normalization failed");
+        Expect(message.ok && message.body == "Server restart soon" && message.senderName == "Takaro", "server message normalization failed");
         const auto direct = ValidateTakaroMessage("Hello", std::optional<std::string>{"stable-id"}, "Coach", "Limon");
         Expect(direct.ok && direct.recipientGameId == std::optional<std::string>{"stable-id"},
             "direct message recipient changed");
-        Expect(direct.rendered == "[Coach] [to Limon] Hello",
+        Expect(direct.body == "[to Limon] Hello", "body must not repeat the sender name");
+        Expect(direct.senderName == "Coach",
             "direct message must name the recipient in the multicast text");
         const auto unnamed = ValidateTakaroMessage("Hello", std::optional<std::string>{"stable-id"}, "Takaro", "  ");
-        Expect(unnamed.ok && unnamed.rendered == "[Takaro] [to player] Hello",
+        Expect(unnamed.ok && unnamed.body == "[to player] Hello",
             "direct message without a display name must not leak the gameId");
         const auto leaked = ValidateTakaroMessage("Hello", std::optional<std::string>{"stable-id"}, "Takaro", "stable-id");
-        Expect(leaked.ok && leaked.rendered == "[Takaro] [to player] Hello",
+        Expect(leaked.ok && leaked.body == "[to player] Hello",
             "direct message must never render the gameId as the name");
         Expect(!ValidateTakaroMessage("Hello", std::optional<std::string>{"   "}, "Takaro", "Limon").ok,
             "blank direct message recipient accepted");
         const auto global = ValidateTakaroMessage("Hello", std::nullopt, "Coach", "Limon");
-        Expect(global.ok && global.rendered == "[Coach] Hello",
+        Expect(global.ok && global.body == "Hello" && global.senderName == "Coach",
             "global message must ignore a stray display name");
         Expect(!ValidateTakaroMessage("", std::nullopt, "Takaro").ok, "empty message accepted");
         Expect(!ValidateTakaroMessage(std::string(2001, 'x'), std::nullopt, "Takaro").ok,

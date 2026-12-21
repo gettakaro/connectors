@@ -35,6 +35,7 @@ bool ShouldCaptureTakaroAcceptedChat(bool hasPlayerState, const std::string& mes
 #include "plugin_helpers.h"
 #include "plugin_state.h"
 #include "starrupture_sdk_bridge.h"
+#include "starrupture_chat_sender.h"
 
 namespace
 {
@@ -55,7 +56,7 @@ void TakaroAcceptedChatProcessEvent(void* rawObject, void* rawFunction, void* ra
         const auto* chat =
             static_cast<const SDK::Params::CrGameStateBase_MulticastClientChatCommit*>(parameters);
         message = chat->ChatText.ToString();
-        if (ShouldCaptureTakaroAcceptedChat(chat->Player != nullptr, message))
+        if (ShouldCaptureTakaroAcceptedChat(chat->Player != nullptr, message) && !IsTakaroChatSender(chat->Player))
             player = TakaroPlayerFromState(chat->Player);
     }
     if (player && g_chatDedupe.ShouldForward(player->gameId, message))

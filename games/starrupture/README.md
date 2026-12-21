@@ -78,7 +78,7 @@ Checked on StarRupture 0.3.5 (Steam build 25642172), 2026-11-06. ✅ works, ⚠�
 | Entity list | ⚠️ | Enemy types loaded in the world. The game has no display names for them, so names come from the internal ones (Melee Tier 1). |
 | Locations | ✅ | Points of interest in the world. |
 | World map | ❌ | The server has no map images. |
-| Send a message | ⚠️ | The game has no private chat, so a message to one player is shown to everyone with `[to Name]`. Lines also show a small `<Player_4>:</>` prefix. |
+| Send a message | ⚠️ | The game has no private chat, so a message to one player is shown to everyone with `[to Name]`. Lines show the sender name, `Takaro` unless overridden. |
 | Console commands | ❌ | The server has no console Takaro can use. |
 | Kick | ✅ | |
 | Ban and unban | ✅ | Also for players who are offline. Bans are kept in `TakaroStarRupture.bans` and enforced by the plugin. |
