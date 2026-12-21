@@ -86,7 +86,14 @@ def test_the_target_claims_contract_and_keeps_operator_state() -> None:
 
     assert document["verification"]["required"] == "contract"
     assert [component["role"] for component in document["components"]] == ["mod"]
-    for state in ("TakaroConfig.txt", "TakaroIdentity.txt", "known-players.json", "takaro-bans.json"):
+    for state in (
+        "TakaroConfig.txt",
+        "TakaroIdentity.txt",
+        "TakaroRegistered.txt",
+        "known-players.json",
+        "takaro-bans.json",
+        "takaro-codes.txt",
+    ):
         assert f"{WIN64}/{MOD}/{state}" in document["preserve"]
     text = WORKFLOW.read_text(encoding="utf-8")
     assert "runtime: false" in text
