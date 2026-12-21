@@ -104,7 +104,7 @@ local function world(opts)
     { "Head001_3", "Head001", 2 }, { "BlueprintTest", nil, 0 }, { "PalSphere_Debug", nil, 0 }, { "Corn", nil, 0 },
     { "Gasoline", nil, 0 }, { "GunPowder", nil, 0 }, { "GunPowder2", nil, 0 },
     { "FlameThrower", nil, 0 }, { "FlameThrower_2", "FlameThrower", 1 }, { "BossReward", nil, 0 },
-    { "IconOnly", nil, 0 },
+    { "IconOnly", nil, 0 }, { "FishingRod_Good", nil, 0 },
   }) do
     items[#items + 1] = obj({ ID = fname(it[1]), ItemBaseName = fname(it[2] or "None"), Rarity = it[3] })
   end
@@ -115,6 +115,7 @@ local function world(opts)
     -- Names ignore case in Unreal: the missing text of FlameThrower_2 comes back in another spelling.
     ITEM_NAME_FlameThrower = "Flamethrower", ITEM_NAME_FlameThrower_2 = "ITEM_NAME_Flamethrower_2",
     ITEM_NAME_BossReward = "<characterName id=|PinkCat|/>'s Plume", ITEM_NAME_IconOnly = "<img src=Rare/>",
+    ITEM_NAME_FishingRod_Good = "Fishing Rod_Good",
     PAL_NAME_SheepBall = "Lamball", PAL_NAME_Horus = "Faleris", PAL_NAME_PinkCat = "Cattiva",
     PAL_NAME_PinkKangaroo = "en_text", PAL_NAME_BeardedDragon = "en_text",
     MAPOBJECT_NAME_Crusher = "Crusher Machine", ITEM_DESC_PalSphere = "Made from <itemName id=|Wood|/> at a <thing id=|Some_Thing|/>",
@@ -508,6 +509,7 @@ t.test("item catalogue: human names, descriptions without tags, test items out, 
   t.eq(by.FlameThrower_2.name, "Flamethrower (Uncommon)", "a text key in another spelling is not a name")
   t.eq(by.IconOnly, nil, "nothing left after the markup is not a name")
   t.eq(by.BossReward.name, "Cattiva's Plume", "tags in a name are named like those in a description")
+  t.eq(by.FishingRod_Good.name, "Fishing Rod Good", "the game's own text can hold underscores; the code keeps them")
   for _, it in ipairs(r.value) do
     t.ok(it.name ~= it.code or it.code == "Wood", "human name for " .. it.code)
     t.eq(it.name:find("%[") ~= nil and it.code ~= "GunPowder2", false, "no code suffix on " .. it.code)
