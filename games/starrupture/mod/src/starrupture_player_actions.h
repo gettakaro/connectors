@@ -28,7 +28,8 @@ struct TakaroMessageValidation
     std::string message;
     std::optional<std::string> recipientGameId;
     std::string senderName;
-    std::string rendered;
+    // The line without the sender name: the game shows the sender itself.
+    std::string body;
     std::string error;
 };
 

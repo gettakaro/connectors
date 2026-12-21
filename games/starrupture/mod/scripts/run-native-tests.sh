@@ -117,3 +117,10 @@ mkdir -p "$build_root"
   "$plugin_root/tests/trampoline_window_guard_test.cpp" \
   -o "$build_root/trampoline_window_guard_test"
 "$build_root/trampoline_window_guard_test"
+
+"${CXX:-g++}" -std=c++20 -Wall -Wextra -Werror \
+  -I"$plugin_root/src" \
+  "$plugin_root/src/starrupture_chat_sender.cpp" \
+  "$plugin_root/tests/starrupture_chat_sender_test.cpp" \
+  -o "$build_root/starrupture_chat_sender_test"
+"$build_root/starrupture_chat_sender_test"

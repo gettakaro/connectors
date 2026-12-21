@@ -10,6 +10,7 @@
 #include "starrupture_combat_events.h"
 #include "starrupture_moderation.h"
 #include "starrupture_sdk_bridge.h"
+#include "starrupture_chat_sender.h"
 #include "trampoline_window_guard.h"
 
 static IPluginSelf* g_self = nullptr;
@@ -99,6 +100,7 @@ bool ReconcileWorld()
         RecordTakaroPlayerDeathObservation(death);
     TakaroState().ReplacePlayers(players);
     EnforceTakaroBans();
+    TickTakaroChat();
     TakaroState().SetReady(true);
     return true;
 }
@@ -166,6 +168,7 @@ void OnBeforeWorldEndPlay(SDK::UWorld*, const char* worldName)
     g_playerLifecycle.BeginReconciliation();
     ResetTakaroAdmin();
     ResetTakaroCombatEvents();
+    ResetTakaroChatSender();
     g_playerDeathStates.Reset();
     g_loggedDeadStates.clear();
     TakaroState().ClearWorldState();
