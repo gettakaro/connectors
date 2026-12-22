@@ -346,6 +346,29 @@ t.test("join: announced once the character spawned (REST playerId set), one conn
   t.eq(ev.list[2][1], "player_disconnected")
 end)
 
+t.test('join: REST playerId "None" means still loading: read again soon, no connect before the real id', function()
+  local list = { players = {} }
+  local w = world({ players = ONLINE, rest = { ["GET /v1/api/players"] = function() return { 200, list } end } })
+  local g = adapter(w)
+  local ev = events_sink()
+  w.present()
+  g:start_events(ev)
+  run(g, w, 2)
+  list = rest_players({ { name = "Limon", uid = "None", userId = "steam_" .. STEAM } })
+  w.present("00000000000000000000000000000000")
+  w.clock = w.clock + 3000
+  run(g, w, 2)
+  t.eq(#ev.list, 0, "not announced while loading")
+  t.eq(g:any_pending(), true, "still pending, so REST is read again after 3 s and not after a minute")
+  list = rest_players({ { name = "Limon", uid = UID, userId = "steam_" .. STEAM } })
+  w.present(UID)
+  w.clock = w.clock + 3000
+  run(g, w, 2)
+  t.eq(#ev.list, 1)
+  t.eq(ev.list[1][1], "player_connected")
+  t.eq(g.byUid[UID], STEAM, "the character's id leads to the player")
+end)
+
 t.test("a player still loading after 30 s is announced anyway", function()
   local w = world({ rest = { ["GET /v1/api/players"] = { 200, { players = {} } } } })
   local g = adapter(w)
@@ -971,6 +994,131 @@ t.test("death hook: player-death with position; attacker only when another playe
   t.eq(ev.list[#ev.list][2].attacker.gameId, STEAM2)
   w.hooks[game.UE.DeathHook](hookctx(victim), hookctx({ LastAttacker = obj({ GetController = function() return nil end }) }))
   t.eq(ev.list[#ev.list][2].attacker, nil, "a Pal or NPC is no attacker")
+end)
+
+t.test("death hook: a player who dies before the REST list knows them is reported once, with the place of death", function()
+  local w = online_world()
+  local g = adapter(w)
+  local ev = events_sink()
+  g:start_events(ev)
+  run(g, w, 3)
+  w.add_player(UID2, { name = "Bob", pos = { 5, 6, 7 } })
+  w.restAnswers["GET /v1/api/players"] = { 200, rest_players({ { name = "Limon", uid = UID, userId = "steam_" .. STEAM },
+    { name = "Bob", uid = UID2, userId = "steam_" .. STEAM2 } }) }
+  local n = #ev.list
+  w.hooks[game.UE.DeathHook](hookctx(w.pawns[UID2]), hookctx({ LastAttacker = obj({ GetController = function() return nil end }) }))
+  run(g, w, 3)
+  local deaths = {}
+  for i = n + 1, #ev.list do if ev.list[i][1] == "player_death" then deaths[#deaths + 1] = ev.list[i][2] end end
+  t.eq(#deaths, 1)
+  t.eq(deaths[1].player.gameId, STEAM2)
+  t.deep(deaths[1].position, { x = 5, y = 6, z = 7 })
+end)
+
+t.test("death hook: a character that lost its controller is still named by its own PlayerState", function()
+  local w = online_world()
+  local g = adapter(w)
+  local ev = events_sink()
+  g:start_events(ev)
+  run(g, w, 3)
+  local pawn = obj({ GetController = function() return nil end, PlayerState = w.states[1] })
+  local n = #w.http
+  w.hooks[game.UE.DeathHook](hookctx(pawn), hookctx({}))
+  t.eq(#w.http, n, "a known player needs no new reading")
+  t.eq(ev.list[#ev.list][1], "player_death")
+  t.eq(ev.list[#ev.list][2].player.gameId, STEAM)
+end)
+
+local function deaths_of(ev)
+  local out = {}
+  for _, e in ipairs(ev.list) do if e[1] == "player_death" then out[#out + 1] = e[2] end end
+  return out
+end
+
+t.test("death hook: the death waits while REST still answers None or fails, then goes out once with its attacker", function()
+  local w = online_world()
+  local g = adapter(w)
+  local ev = events_sink()
+  g:start_events(ev)
+  run(g, w, 3)
+  w.add_player(UID2, { name = "Bob", pos = { 5, 6, 7 } })
+  local limon = { name = "Limon", uid = UID, userId = "steam_" .. STEAM }
+  w.restAnswers["GET /v1/api/players"] = { 200, rest_players({ limon, { name = "Bob", uid = "None", userId = "steam_" .. STEAM2 } }) }
+  w.hooks[game.UE.DeathHook](hookctx(w.pawns[UID2]), hookctx({ LastAttacker = w.pawns[UID] }))
+  run(g, w, 3)
+  t.eq(#deaths_of(ev), 0, "the player is not known yet")
+  w.restAnswers["GET /v1/api/players"] = { 500, {} }
+  w.clock = w.clock + 3000; run(g, w, 2)
+  t.eq(#deaths_of(ev), 0, "a failed reading loses nothing")
+  w.restAnswers["GET /v1/api/players"] = { 200, rest_players({ limon, { name = "Bob", uid = UID2, userId = "steam_" .. STEAM2 } }) }
+  w.clock = w.clock + 3000; run(g, w, 2)
+  w.clock = w.clock + 3000; run(g, w, 2)
+  local d = deaths_of(ev)
+  t.eq(#d, 1)
+  t.eq(d[1].player.gameId, STEAM2)
+  t.eq(d[1].attacker.gameId, STEAM)
+  t.deep(d[1].position, { x = 5, y = 6, z = 7 })
+end)
+
+t.test("death hook: a death whose player never appears is given up after a minute, not kept for ever", function()
+  local w = online_world()
+  local g = adapter(w)
+  local ev = events_sink()
+  g:start_events(ev)
+  run(g, w, 3)
+  w.add_player(UID2, { name = "Bob", pos = { 5, 6, 7 } })
+  w.hooks[game.UE.DeathHook](hookctx(w.pawns[UID2]), hookctx({}))
+  w.restAnswers["GET /v1/api/players"] = { 500, {} } -- also while REST is down
+  for _ = 1, 25 do w.clock = w.clock + 3000; run(g, w, 1) end
+  t.eq(#deaths_of(ev), 0)
+  t.eq(#g.pendingDeaths, 0)
+  t.eq(g:any_pending(), false, "back to the slow poll")
+end)
+
+t.test("death hook: the attacker survives leaving first, and an unknown attacker is waited for, but not long", function()
+  local w = online_world()
+  local g = adapter(w)
+  local ev = events_sink()
+  g:start_events(ev)
+  run(g, w, 3)
+  local limon = { name = "Limon", uid = UID, userId = "steam_" .. STEAM }
+  local bob = { name = "Bob", uid = UID2, userId = "steam_" .. STEAM2 }
+  local function rest(l) w.restAnswers["GET /v1/api/players"] = { 200, rest_players(l) } end
+  local function later() w.clock = w.clock + 3000; run(g, w, 2) end
+  w.add_player(UID2, { name = "Bob", pos = { 5, 6, 7 } })
+  -- Limon kills Bob, who is still loading, and leaves before Bob is known.
+  rest({ { name = "Bob", uid = "None", userId = "steam_" .. STEAM2 } })
+  w.hooks[game.UE.DeathHook](hookctx(w.pawns[UID2]), hookctx({ LastAttacker = w.pawns[UID] }))
+  run(g, w, 2)
+  rest({ bob }); later()
+  t.eq(#deaths_of(ev), 1)
+  t.eq(deaths_of(ev)[1].attacker.gameId, STEAM)
+  -- Limon, unknown again, kills Bob: the death waits for the reading that names Limon.
+  w.hooks[game.UE.DeathHook](hookctx(w.pawns[UID2]), hookctx({ LastAttacker = w.pawns[UID] }))
+  t.eq(#deaths_of(ev), 1)
+  rest({ bob, limon }); later()
+  t.eq(#deaths_of(ev), 2)
+  t.eq(deaths_of(ev)[2].attacker.gameId, STEAM)
+  -- An attacker who never appears does not hold the death back for long, also when the victim leaves meanwhile.
+  rest({ bob }); g:poll_players(); later()
+  w.hooks[game.UE.DeathHook](hookctx(w.pawns[UID2]), hookctx({ LastAttacker = w.pawns[UID] }))
+  rest({}); later(); later(); later(); later()
+  t.eq(#deaths_of(ev), 3)
+  t.eq(deaths_of(ev)[3].player.gameId, STEAM2)
+  t.eq(deaths_of(ev)[3].attacker, nil)
+end)
+
+t.test("a player still loading when the mod starts is read again after 3 s", function()
+  local w = world({ players = ONLINE, rest = { ["GET /v1/api/players"] =
+    { 200, rest_players({ { name = "Limon", uid = "None", userId = "steam_" .. STEAM } }) } } })
+  local g = adapter(w)
+  g:start_events(events_sink())
+  run(g, w, 2)
+  t.eq(g:any_pending(), true)
+  w.restAnswers["GET /v1/api/players"] = { 200, rest_players({ { name = "Limon", uid = UID, userId = "steam_" .. STEAM } }) }
+  w.clock = w.clock + 3000; run(g, w, 2)
+  t.eq(g.byUid[UID], STEAM)
+  t.eq(g:any_pending(), false)
 end)
 
 t.test("giveItem reads the inventory back: nothing added is a failure, a partial add says how many", function()

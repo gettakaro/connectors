@@ -69,6 +69,9 @@ M.BARE_HANDS = "Fists"         -- entity-killed weapon of a kill without a weapo
 M.LEVEL_SETTLE_MS = 10000
 M.FRESH_MS = 2000              -- a reading this young is always fresh
 M.STABLE_FRESH_MS = 30000      -- a reading is fresh this long while the engine's player set has not changed
+M.LOADING_POLL_MS = 120000     -- a player without a character id is read at the fast rate for at most this long
+M.DEATH_WAIT_MS = 60000        -- how long a death waits for its player to appear in the REST list
+M.ATTACKER_WAIT_MS = 8000      -- how long it waits for its attacker, once the player is known
 M.ANNOUNCE_GRACE_MS = 30000    -- a joining player is announced once spawned, or after this long
 M.INVENTORY_SETTLE_MS = 60000 -- an empty inventory this soon after the spawn is "not loaded yet"
 M.CATALOG_BUDGET_US = 3000     -- game-thread time per 100 ms tick for building the item catalogue
@@ -145,6 +148,7 @@ function M.new(env, log, opts)
   g.root = rest.server_root(g.dir)
   g.online = {}        -- gameId -> { player, userId, uid, level, announced, firstSeen }
   g.byUid = {}         -- PlayerUId hex -> gameId
+  g.pendingDeaths = {} -- deaths of players the REST list does not name yet: { uid, position, attackerUid, at }
   g.lastPos = {}       -- gameId -> { x, y, z }
   g.restReadAt = nil
   g.restWaiters = {}
@@ -300,7 +304,8 @@ local function rest_player(raw)
     ping = util.opt_number(raw.ping) })
   if not p then return nil end
   local uid = util.opt_string(raw.playerId)
-  if uid and uid:match("^0+$") then uid = nil end -- joined, not spawned yet
+  -- Joined, not spawned yet: the id is all zeros or the text "None", for about 5 seconds.
+  if uid and (uid:match("^0+$") or not uid:match("^%x+$")) then uid = nil end
   return {
     player = p, userId = userId, uid = uid and uid:upper() or nil, level = util.opt_number(raw.level),
     x = util.opt_number(raw.location_x), y = util.opt_number(raw.location_y),
@@ -325,6 +330,7 @@ function Game:poll_players(cb)
       for _, w in ipairs(waiters) do pcall(w, true) end
     else
       self.restError = tostring(value)
+      self:report_deaths()
       for _, w in ipairs(waiters) do pcall(w, false, self.restError) end
     end
   end)
@@ -362,6 +368,7 @@ function Game:apply_players(list)
       end
     end
   end
+  self:report_deaths() -- before the leaves: a player may die and leave between two readings
   for id, rec in pairs(self.online) do
     if not seen[id] then
       self.online[id] = nil
@@ -414,9 +421,12 @@ function Game:reading_fresh()
   return age <= M.STABLE_FRESH_MS and self.presence ~= nil and self.presence == self.readPresence
 end
 
+-- Is a player still loading, or a death still waiting for its player?
 function Game:any_pending()
+  if #self.pendingDeaths > 0 then return true end
+  local now = self:now_ms()
   for _, rec in pairs(self.online) do
-    if not rec.announced then return true end
+    if not rec.announced or (not rec.uid and now - rec.firstSeen < M.LOADING_POLL_MS) then return true end
   end
   return false
 end
@@ -1259,24 +1269,73 @@ function Game:player_of_actor(actor)
   return nil
 end
 
+-- The PlayerUId of a player character: from its controller, or from its own PlayerState when the controller is gone.
+function Game:uid_of_actor(actor)
+  if not valid(actor) then return nil end
+  local _, ps = self:player_of_actor(actor)
+  if not ps then
+    local ok, own = pcall(function() return actor.PlayerState end)
+    if ok and valid(own) then ps = own end
+  end
+  local uid = ps and M.guid_hex(ps.PlayerUId) or nil
+  return uid and not uid:match("^0+$") and uid or nil
+end
+
+function Game:player_of_uid(uid)
+  local rec = self.online[uid and self.byUid[uid] or ""]
+  return rec and rec.player or nil
+end
+
+-- The REST list may not name the player yet (just joined), so a death waits in pendingDeaths, with the place it
+-- happened at and its attacker, until a reading does. Giving up is logged.
 function Game:on_death(ctx, info)
   local ok, err = pcall(function()
     local victim = ctx:get()
-    local p = self:player_of_actor(victim)
-    if not p then return end
+    local uid = self:uid_of_actor(victim)
+    if not uid then
+      if self.log then self.log:warn("death hook: a character without a player state died; not reported") end
+      return
+    end
     local d = info:get()
-    local attacker
     local okA, a = pcall(function() return d.LastAttacker end)
-    if okA and valid(a) then
-      local ap = self:player_of_actor(a)
-      if ap and ap.gameId ~= p.gameId then attacker = ap end
-    end
-    self.stats.deaths = self.stats.deaths + 1
-    if self.events then
-      self.events:player_death({ player = p, attacker = attacker, position = self:actor_location(victim) })
-    end
+    local attackerUid = okA and self:uid_of_actor(a) or nil
+    if attackerUid == uid then attackerUid = nil end
+    local death = { uid = uid, position = self:actor_location(victim), attackerUid = attackerUid,
+      attacker = self:player_of_uid(attackerUid), at = self:now_ms() }
+    if self:report_death(death) then return end
+    self.pendingDeaths[#self.pendingDeaths + 1] = death
+    self.nextPoll = math.min(self.nextPoll, death.at + M.PENDING_POLL_MS)
+    self:poll_players()
   end)
   if not ok and self.log then self.log:error("death hook: %s", tostring(err)) end
+end
+
+-- Sends the death if its player is known. An attacker who is not known yet is waited for a short while only.
+function Game:report_death(death)
+  death.attacker = death.attacker or self:player_of_uid(death.attackerUid)
+  death.player = death.player or self:player_of_uid(death.uid)
+  if not death.player then return false end
+  if death.attackerUid and not death.attacker and self:now_ms() - death.at < M.ATTACKER_WAIT_MS then return false end
+  self.stats.deaths = self.stats.deaths + 1
+  if self.events then
+    self.events:player_death({ player = death.player, position = death.position, attacker = death.attacker })
+  end
+  return true
+end
+
+-- After every REST reading, also a failed one.
+function Game:report_deaths()
+  local waiting = self.pendingDeaths
+  self.pendingDeaths = {}
+  for _, death in ipairs(waiting) do
+    if not self:report_death(death) then
+      if self:now_ms() - death.at < M.DEATH_WAIT_MS then
+        self.pendingDeaths[#self.pendingDeaths + 1] = death
+      elseif self.log then
+        self.log:warn("death hook: player %s never appeared in the player list; death not reported", death.uid)
+      end
+    end
+  end
 end
 
 -- The species code of a Pal or NPC character (its DT_PalMonsterParameter row, e.g. "PinkCat", "BOSS_PinkCat").
