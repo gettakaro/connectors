@@ -847,7 +847,10 @@ end
 
 -- giveItem puts each unit into a free backpack item slot with the game's own SpawnItemTypeInSlot, so the item
 -- has the right type (resources share one pickup actor), the player sees it at once and getPlayerInventory reads it
--- back. All or nothing: a give that does not fit the free slots gives nothing.
+-- back. Units that do not fit are made the same way in the last free slot and released from it with the game's own
+-- ReleaseItem, so they drop next to the player as if the player had dropped them (a shop order never fails on a
+-- nearly full backpack). A backpack with no free item slot gives nothing.
+M.MAX_GROUND_ITEMS = 100
 function Game:give_item(params)
   local c = self:find(params.gameId)
   if not c then return { ok = false, reason = "player is offline" } end
@@ -859,19 +862,48 @@ function Game:give_item(params)
   if not e then return { ok = false, reason = why } end
   local free, err, sc = self:free_backpack_slots(pawn)
   if not free then return { ok = false, reason = err } end
-  if n > #free then
-    return { ok = false, reason = string.format("the backpack has %d free item slot%s for %d x %s; nothing was given",
-      #free, #free == 1 and "" or "s", n, e.name) }
+  if #free == 0 then
+    return { ok = false, reason = string.format("the backpack has no free item slot for %d x %s; nothing was given",
+      n, e.name) }
   end
-  for i = 1, n do
-    local ref = free[i]
+  local intoPack = n <= #free and n or #free - 1
+  local toGround = n - intoPack
+  if toGround > M.MAX_GROUND_ITEMS then
+    return { ok = false, reason = string.format(
+      "%d x %s needs %d drops next to the player, more than %d at once; nothing was given",
+      n, e.name, toGround, M.MAX_GROUND_ITEMS) }
+  end
+  local function spawn(ref)
     local okS, placed = pcall(function() return sc:SpawnItemTypeInSlot(ref, e.itemType, true) end)
     local okI, item = pcall(function() return sc:GetSlotItem(ref, 0) end)
-    if not (okS and placed ~= false and okI and valid(item)) then
+    if okS and placed ~= false and okI and valid(item) then return item end
+    return nil
+  end
+  for i = 1, intoPack do
+    if not spawn(free[i]) then
       return { ok = false, reason = string.format("the backpack did not take %s after %d of %d", e.name, i - 1, n) }
     end
   end
-  local msg = string.format("gave %d x %s (%s) to %s in the backpack", n, e.name, e.code, c.id)
+  local drop = free[#free]
+  for k = 1, toGround do
+    local done = intoPack + k - 1
+    local item = spawn(drop)
+    if not item then
+      return { ok = false, reason = string.format("the backpack did not take %s after %d of %d", e.name, done, n) }
+    end
+    local okR = pcall(function() sc:ReleaseItem(drop, item, false, false, 0.0, true) end)
+    local okE, still = pcall(function() return sc:GetSlotItem(drop, 0) end)
+    if not okR or not okE or valid(still) then
+      return { ok = false, reason = string.format("could not drop %s next to the player after %d of %d", e.name, done, n) }
+    end
+  end
+  local msg
+  if toGround == 0 then
+    msg = string.format("gave %d x %s (%s) to %s in the backpack", n, e.name, e.code, c.id)
+  else
+    msg = string.format("gave %d x %s (%s) to %s: %d in the backpack, %d dropped next to the player (backpack full)",
+      n, e.name, e.code, c.id, intoPack, toGround)
+  end
   self.log:info("giveItem: %s", msg)
   return { ok = true, value = msg }
 end

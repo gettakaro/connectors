@@ -102,6 +102,13 @@ local function world()
         items[ref.SlotName] = obj({ ItemComponent = obj({ ItemType = cls }) })
         return true
       end,
+      ReleaseItem = function(_, ref, item, newOwner, fromTool, force, physics)
+        if opts.releaseRefuses then return end
+        if items[ref.SlotName] == item then
+          items[ref.SlotName] = nil
+          rec("SlotRelease", guid, ref.SlotName, item.ItemComponent.ItemType, physics)
+        end
+      end,
     })
     local backpack = obj({ GetComponentByClass = function(_, cls) return cls == W.slotsClass and sc or nil end })
     for i = 1, opts.filled or 0 do items["Item Slot " .. i] = obj({}) end
@@ -618,10 +625,18 @@ t.test("giveItem fills free backpack item slots with the item type, by code or d
   t.eq(s[1][4], true, "a full unit")
   t.eq(#W.spawned, 0, "nothing dropped into the world")
   t.eq(g:give_item({ gameId = G1, item = "resin", amount = 1 }).ok, true, "display name, any case")
-  local full = g:give_item({ gameId = G1, item = "Resin", amount = 3 })
+  local over = g:give_item({ gameId = G1, item = "Resin", amount = 4 })
+  t.eq(over.ok, true, "units that do not fit drop next to the player")
+  t.eq(over.value, "gave 4 x Resin (Resin) to " .. G1 .. ": 1 in the backpack, 3 dropped next to the player (backpack full)")
+  local rel = calls(W, "SlotRelease")
+  t.eq(#rel, 3)
+  for _, r in ipairs(rel) do t.eq(r[2], "Item Slot 8", "dropped from the last free slot") t.eq(r[3], resin) end
+  t.eq(#calls(W, "SlotSpawn"), 8)
+  t.eq(g:give_item({ gameId = G1, item = "Resin", amount = 1 }).ok, true, "the drop slot is free again")
+  local full = g:give_item({ gameId = G1, item = "Resin", amount = 1 })
   t.eq(full.ok, false)
-  t.eq(full.reason, "the backpack has 2 free item slots for 3 x Resin; nothing was given")
-  t.eq(#calls(W, "SlotSpawn"), 4, "all or nothing")
+  t.eq(full.reason, "the backpack has no free item slot for 1 x Resin; nothing was given")
+  t.eq(#calls(W, "SlotSpawn"), 9, "nothing when no slot is free")
   t.eq(g:give_item({ gameId = G1, item = "Nope", amount = 1 }).ok, false)
   t.eq(g:give_item({ gameId = G2, item = "Resin", amount = 1 }).ok, false, "offline")
   local W2 = world()
@@ -632,6 +647,26 @@ t.test("giveItem fills free backpack item slots with the item type, by code or d
   local refused = g2:give_item({ gameId = G1, item = "Resin", amount = 1 })
   t.eq(refused.ok, false, "a slot that does not take the item is a failure, never success")
   t.eq(refused.reason, "the backpack did not take Resin after 0 of 1")
+end)
+
+t.test("giveItem: a drop the game does not release fails with the count given so far; too many drops give nothing", function()
+  local W = world()
+  W.add_player(G1, "Alice", { filled = 6, releaseRefuses = true })
+  W.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
+  local g = new(W)
+  g:tick(0)
+  local r = g:give_item({ gameId = G1, item = "Resin", amount = 3 })
+  t.eq(r.ok, false)
+  t.eq(r.reason, "could not drop Resin next to the player after 1 of 3")
+  local W2 = world()
+  W2.add_player(G1, "Bob")
+  W2.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
+  local g2 = new(W2)
+  g2:tick(0)
+  local big = g2:give_item({ gameId = G1, item = "Resin", amount = 108 })
+  t.eq(big.ok, false)
+  t.eq(big.reason, "108 x Resin needs 101 drops next to the player, more than 100 at once; nothing was given")
+  t.eq(#calls(W2, "SlotSpawn"), 0)
 end)
 
 t.test("getPlayerInventory counts the items attached under the backpack, nested contents included", function()

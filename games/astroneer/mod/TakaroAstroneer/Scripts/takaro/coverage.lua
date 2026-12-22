@@ -35,8 +35,9 @@ M.actions = {
   getPlayerProgression = rec("unsupported", "null",
     "Astroneer has no character levels or skills.", NO_LIVE),
   giveItem = rec("live-supported", "{ success, errorMessage? }",
-    "Puts each unit into a free backpack item slot with the game's own slot spawn (one unit per slot); a give "
-      .. "that does not fit the free slots gives nothing."),
+    "Puts each unit into a free backpack item slot with the game's own slot spawn (one unit per slot); units that "
+      .. "do not fit drop next to the player through the game's own slot release (up to 100); a full backpack gives "
+      .. "nothing."),
   listItems = rec("live-supported", "IItemDTO[] { code, name, description? } (bare array)",
     "Every ItemType class with a display name and a pickup actor, built on the game thread under a time budget."),
   listEntities = rec("schema-fallback", "[] (bare array)",
