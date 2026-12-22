@@ -1,0 +1,175 @@
+{
+  "game": "scpsl",
+  "connector": "takaro-scpsl",
+  "statusVocabulary": [
+    "live-supported",
+    "unsupported"
+  ],
+  "note": "Generated from mod/src/Core/Coverage.cs; liveVerified is set only by a committed live run.",
+  "actions": {
+    "testReachability": {
+      "status": "live-supported",
+      "responseShape": "{connectable,reason}",
+      "reason": "in-process: the server is up and accepting players",
+      "liveVerified": false
+    },
+    "getPlayers": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer[]",
+      "reason": "authenticated players; gameId = SteamID64 (Discord and Northwood accounts keep their full id)",
+      "liveVerified": false
+    },
+    "getPlayer": {
+      "status": "live-supported",
+      "responseShape": "IGamePlayer",
+      "reason": "online player, or players.json / the requested id when offline",
+      "liveVerified": false
+    },
+    "getPlayerLocation": {
+      "status": "live-supported",
+      "responseShape": "{x,y,z}|null",
+      "reason": "player position inside the facility; last known when offline",
+      "liveVerified": false
+    },
+    "getPlayerInventory": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "the 8 item slots plus reserve ammo; empty for spectators",
+      "liveVerified": false
+    },
+    "getPlayerProgression": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "the game keeps no levels or skills between rounds",
+      "liveVerified": false
+    },
+    "giveItem": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "only for a spawned player; dropped at the player when the 8 slots are full; items last until the round ends",
+      "liveVerified": false
+    },
+    "listItems": {
+      "status": "live-supported",
+      "responseShape": "IItemDTO[]",
+      "reason": "every item type with its in-game English name",
+      "liveVerified": false
+    },
+    "listEntities": {
+      "status": "live-supported",
+      "responseShape": "IEntityDTO[]",
+      "reason": "the playable roles (the game has no other creatures)",
+      "liveVerified": false
+    },
+    "listLocations": {
+      "status": "live-supported",
+      "responseShape": "ILocationDTO[]",
+      "reason": "the rooms of the current round; the facility is generated anew every round",
+      "liveVerified": false
+    },
+    "executeConsoleCommand": {
+      "status": "live-supported",
+      "responseShape": "{success,rawResult,errorMessage}",
+      "reason": "server console command, allowlisted",
+      "liveVerified": false
+    },
+    "sendMessage": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "on-screen hint and console line, to everyone or one player",
+      "liveVerified": false
+    },
+    "teleportPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "only for a spawned player",
+      "liveVerified": false
+    },
+    "kickPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game kick",
+      "liveVerified": false
+    },
+    "banPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "the game ban list (UserIdBans.txt) with reason and expiry, plus kick",
+      "liveVerified": false
+    },
+    "unbanPlayer": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "removes the game ban, works offline",
+      "liveVerified": false
+    },
+    "listBans": {
+      "status": "live-supported",
+      "responseShape": "IBanDTO[]",
+      "reason": "the game user id ban list, expired rows left out",
+      "liveVerified": false
+    },
+    "shutdown": {
+      "status": "live-supported",
+      "responseShape": "null",
+      "reason": "server shutdown after the reply, gated by ENABLE_DESTRUCTIVE_COMMANDS",
+      "liveVerified": false
+    },
+    "getMapInfo": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "the facility is generated anew every round, there is no fixed map",
+      "liveVerified": false
+    },
+    "getMapTile": {
+      "status": "unsupported",
+      "responseShape": "-",
+      "reason": "the facility is generated anew every round, there is no fixed map",
+      "liveVerified": false
+    },
+    "getGameIcon": {
+      "status": "live-supported",
+      "responseShape": "{revision,data}",
+      "reason": "protocol v1: the shipped icon, declared in game.profile",
+      "liveVerified": false
+    }
+  },
+  "events": {
+    "player-connected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerConnected",
+      "reason": "LabAPI Joined",
+      "liveVerified": false
+    },
+    "player-disconnected": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDisconnected",
+      "reason": "LabAPI Left (also on kick and ban)",
+      "liveVerified": false
+    },
+    "chat-message": {
+      "status": "live-supported",
+      "responseShape": "EventChatMessage",
+      "reason": "the game has no text chat: players type .chat text or ./command in the game console",
+      "liveVerified": false
+    },
+    "player-death": {
+      "status": "live-supported",
+      "responseShape": "EventPlayerDeath",
+      "reason": "LabAPI Death, attacker when another player did it",
+      "liveVerified": false
+    },
+    "entity-killed": {
+      "status": "live-supported",
+      "responseShape": "EventEntityKilled",
+      "reason": "a player kills a bot (dummy); kills of players are player-death",
+      "liveVerified": false
+    },
+    "log": {
+      "status": "live-supported",
+      "responseShape": "EventLogLine",
+      "reason": "server console, budgeted per minute",
+      "liveVerified": false
+    }
+  }
+}

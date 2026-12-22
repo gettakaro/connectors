@@ -104,3 +104,7 @@ games/voxelturf/relay/target/
 games/cs16/bin/
 games/cs16/_data/
 games/cs16/core/target/
+
+# SCP: Secret Laboratory: local build output and the fetched reference assemblies
+games/scpsl/bin/
+games/scpsl/_data/

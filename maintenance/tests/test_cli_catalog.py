@@ -374,6 +374,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "linux-42.23.0": "no repinner for platform 'linux'",
         "linux-25600558": "no repinner for platform 'linux'",
         "linux-26977943": "no repinner for platform 'linux'",
+        "linux-26443947": "no repinner for platform 'linux'",
         "neoforge-1.21.11": "no repinner for platform 'neoforge'",
         "paper-1.21.11": "no repinner for platform 'paper'",
         "proton-1267041": "no repinner for platform 'proton'",

@@ -203,6 +203,7 @@ CONNECTOR_WORKFLOWS = (
     "minecraft",
     "palworld",
     "rust",
+    "scpsl",
     "scum",
     "space-engineers",
     "starrupture",

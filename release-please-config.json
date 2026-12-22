@@ -399,6 +399,17 @@
       "release-type": "simple",
       "component": "cs16",
       "changelog-path": "CHANGELOG.md"
+    },
+    "games/scpsl": {
+      "release-type": "simple",
+      "component": "scpsl",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        {
+          "type": "generic",
+          "path": "mod/src/Plugin.cs"
+        }
+      ]
     }
   }
 }
