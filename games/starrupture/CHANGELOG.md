@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/gettakaro/connectors/compare/starrupture-v0.1.1...starrupture-v0.1.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **starrupture:** show connector chat lines as clean text ([#1415](https://github.com/gettakaro/connectors/issues/1415)) ([4634792](https://github.com/gettakaro/connectors/commit/4634792839d309a98316b737d3a5e468f0affdac))
+
 ## [0.1.1](https://github.com/gettakaro/connectors/compare/starrupture-v0.1.0...starrupture-v0.1.1) (2026-12-16)
 
 
