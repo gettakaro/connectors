@@ -80,7 +80,7 @@ The Linux build of PalServer cannot load UE4SS. On a Linux host, run the Windows
 
 ## What works, what doesn't
 
-Checked on Palworld v1.1.0.106683 (Steam build 27199143), 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Palworld v1.1.1.106792 (Steam build 27406539), 2026-12-21. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

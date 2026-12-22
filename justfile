@@ -84,7 +84,7 @@ build-release-dayz version out-dir='dist' target='linux-27258642':
     ./games/dayz/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Palworld connector release zip for one catalog target into <out-dir>
-build-release-palworld version out-dir='dist' target='windows-27199143':
+build-release-palworld version out-dir='dist' target='windows-27406539':
     ./games/palworld/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Unturned connector release zip for one catalog target into <out-dir>
