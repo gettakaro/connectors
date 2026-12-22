@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/gettakaro/connectors/compare/dune-v0.11.1...dune-v0.12.0) (2026-12-22)
+
+
+### Features
+
+* **dune:** support Steam build 27483470 ([#1420](https://github.com/gettakaro/connectors/issues/1420)) ([ae76ca4](https://github.com/gettakaro/connectors/commit/ae76ca49281b6fef4ef137675d95c748205f71ce))
+
 ## [0.11.1](https://github.com/gettakaro/connectors/compare/dune-v0.11.0...dune-v0.11.1) (2026-12-20)
 
 
