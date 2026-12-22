@@ -704,7 +704,10 @@ function Game:expire_bans(nowEpoch)
     local exp = b.expiresAt and M.iso_to_epoch(b.expiresAt)
     if exp and exp <= nowEpoch then
       self.log:info("timed ban of %s expired (%s); lifting it", id, b.expiresAt)
-      self:unban_player({ gameId = id })
+      local function lifted(r)
+        if r and not r.ok then self.log:warn("lifting the timed ban of %s failed: %s", id, tostring(r.reason)) end
+      end
+      lifted(self:unban_player({ gameId = id }, lifted))
     end
   end
 end
