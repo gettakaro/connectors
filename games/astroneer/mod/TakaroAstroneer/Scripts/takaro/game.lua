@@ -42,6 +42,8 @@ M.KICK_DELAY_MS = 2000        -- the reason is shown on the player's screen firs
 M.ROSTER_MS = 5000            -- console DSListPlayers refresh
 M.ROSTER_FAST_MS = 1000       -- while a connected player has no guid yet, or a category change waits for proof
 M.ROSTER_TIMEOUT_MS = 3000
+M.CONSOLE_CMD_TIMEOUT_MS = 1000 -- console commands answer with a text line (or nothing); the effect is read back
+M.LEAVE_MS = 6000              -- a kick answers once the player is gone, or fails after this
 M.CONFIRM_MS = 7000            -- a ban/unban answers within Takaro's 10 s request timeout
 M.TELEPORT_MS = 4000           -- a teleport waits this long for the player to arrive
 M.TELEPORT_NEAR = 300          -- uu: arrived (the character may fall a little after landing)
@@ -68,8 +70,8 @@ Game.__index = Game
 function M.new(env, log, opts)
   opts = opts or {}
   local g = setmetatable({ env = env or {}, log = log, cache = {}, online = {}, alive = {}, lastPos = {},
-    names = {}, bans = {}, catalogs = {}, delayedKicks = {}, kickQueue = {}, lastPoll = 0, lastBanCheck = 0,
-    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {}, steamIds = {}, teleports = {},
+    names = {}, bans = {}, catalogs = {}, delayedKicks = {}, lastPoll = 0, lastBanCheck = 0,
+    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {}, steamIds = {}, teleports = {}, consoleJobs = {}, leaving = {},
     perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0 } }, Game)
   g.modDir = opts.mod_dir or "."
   g.fs = opts.fs or M.default_fs()
@@ -134,15 +136,50 @@ end
 -- Identity -------------------------------------------------------------------------------------------------------
 
 -- The console roster: the server's own DSListPlayers answer, refreshed off the game thread.
-function Game:roster_request(nowMs)
-  if self.rosterQuery or not self.env.console_start then return end
+-- The server console's port and password (AstroServerSettings), or nil when the console is off.
+function Game:console_settings()
+  if not self.env.console_start then return nil end
   local s = self:settings()
-  if not s then return end
+  if not s then return nil end
   local okP, port = pcall(function() return s.ConsolePort end)
   local okW, pw = pcall(function() return str(s.ConsolePassword) end)
-  if not okP or type(port) ~= "number" or port <= 0 then return end
-  local id = self.env.console_start("", math.tointeger(port) or 0, okW and pw or "", "DSListPlayers",
-    M.ROSTER_TIMEOUT_MS)
+  if not okP or type(port) ~= "number" or port <= 0 then return nil end
+  return math.tointeger(port) or 0, okW and pw or ""
+end
+
+-- Commands for the server console, one at a time (the console client runs one query at a time and the roster
+-- shares it). The guid commands (DSKickPlayerGuid, DSSetPlayerCategoryGuid) take a UInt64 that reflection calls
+-- do not carry, so they go through the console, as an admin tool would send them.
+function Game:console_cmd(command, cb)
+  self.consoleJobs[#self.consoleJobs + 1] = { command = command, cb = cb or function() end }
+end
+
+function Game:console_pump()
+  if self.consoleJob then
+    local ok, text = self.env.console_take(self.consoleJob.id)
+    if ok == nil then return end
+    local job = self.consoleJob
+    self.consoleJob = nil
+    job.cb(ok, text)
+  end
+  if self.rosterQuery or #self.consoleJobs == 0 then return end
+  local job = table.remove(self.consoleJobs, 1)
+  local port, pw = self:console_settings()
+  if not port then return job.cb(false, "the server console is off (ConsolePort in AstroServerSettings.ini)") end
+  local id = self.env.console_start("", port, pw, job.command, M.CONSOLE_CMD_TIMEOUT_MS)
+  if not id or id == 0 then
+    table.insert(self.consoleJobs, 1, job)  -- busy: next tick
+    return
+  end
+  job.id = id
+  self.consoleJob = job
+end
+
+function Game:roster_request(nowMs)
+  if self.rosterQuery or self.consoleJob or #self.consoleJobs > 0 then return end
+  local port, pw = self:console_settings()
+  if not port then return end
+  local id = self.env.console_start("", port, pw, "DSListPlayers", M.ROSTER_TIMEOUT_MS)
   if id and id ~= 0 then
     self.rosterQuery = id
     self.lastRoster = nowMs
@@ -473,12 +510,27 @@ function Game:schedule_kick(id, reason, prefix, done)
   return nil
 end
 
-function Game:kick_now(id)
-  local ex = self:executor()
-  if not ex then return false, "AstroServerCommExecutor not found" end
-  local ok, err = pcall(function() ex:DSKickPlayerGuid(math.tointeger(tonumber(id)) or id) end)
-  if ok then return true end
-  return false, tostring(err)
+function Game:kick_now(id, done)
+  if not self:console_settings() then
+    return done({ ok = false, reason = "kick failed: the server console is off (ConsolePort in AstroServerSettings.ini)" })
+  end
+  self:console_cmd("DSKickPlayerGuid " .. tostring(id))
+  self.leaving[#self.leaving + 1] = { id = tostring(id), deadline = self:now_ms() + M.LEAVE_MS, done = done }
+end
+
+-- A kick answers once the player has left the server, never on the command alone.
+function Game:run_leaving(nowMs)
+  local keep = {}
+  for _, w in ipairs(self.leaving) do
+    if not self:find(w.id) then
+      w.done({ ok = true })
+    elseif nowMs >= w.deadline then
+      w.done({ ok = false, reason = "kick failed: the player is still connected" })
+    else
+      keep[#keep + 1] = w
+    end
+  end
+  self.leaving = keep
 end
 
 function Game:process_delayed_kicks(nowMs)
@@ -487,14 +539,12 @@ function Game:process_delayed_kicks(nowMs)
     if nowMs < k.due then
       keep[#keep + 1] = k
     else
-      local res
+      local done = k.done or function() end
       if self:find(k.id) then
-        local ok, why = self:kick_now(k.id)
-        res = ok and { ok = true } or { ok = false, reason = "kick failed: " .. tostring(why) }
+        self:kick_now(k.id, done)
       else
-        res = { ok = true, value = "player left before the kick" }
+        done({ ok = true, value = "player left before the kick" })
       end
-      if k.done then k.done(res) end
     end
   end
   self.delayedKicks = keep
@@ -521,12 +571,15 @@ function Game:save_bans()
 end
 
 function Game:set_category(id, category)
-  local ex = self:executor()
-  if not ex then return false, "AstroServerCommExecutor not found" end
   local guid = math.tointeger(tonumber(id))
   if not guid then return false, "not an Astroneer player guid: " .. tostring(id) end
-  local ok, err = pcall(function() ex:DSSetPlayerCategoryGuid(guid, category) end)
-  if not ok then return false, tostring(err) end
+  if not self:console_settings() then return false, "the server console is off (ConsolePort in AstroServerSettings.ini)" end
+  -- the roster confirms the change (wait_category); the console's own answer is only logged
+  self:console_cmd(string.format("DSSetPlayerCategoryGuid %s %s", tostring(id), category), function(ok, text)
+    if not ok and text ~= "console answer is not JSON" and text ~= "console sent no answer" then
+      self.log:warn("set category %s %s: %s", tostring(id), category, tostring(text))
+    end
+  end)
   return true
 end
 
@@ -923,7 +976,10 @@ function Game:poll(nowMs)
     if not self.online[c.id] then
       self.online[c.id] = p
       if self:is_banned(c.id) then
-        self.kickQueue[#self.kickQueue + 1] = { id = c.id, tries = 0 }
+        local id = c.id
+        self:kick_now(id, function(r)
+          if not r.ok then self.log:warn("banned player %s connected and the kick failed: %s", id, tostring(r.reason)) end
+        end)
       else
         self.events:player_connected(p)
       end
@@ -960,10 +1016,12 @@ end
 function Game:tick(nowMs)
   local t0 = self:now_us()
   self:roster_poll(nowMs)
+  if self.consoleJob or #self.consoleJobs > 0 then self:console_pump() end
   local every = (self.unidentified or #self.waiters > 0) and M.ROSTER_FAST_MS or M.ROSTER_MS
   if self:world_loaded() and nowMs - self.lastRoster >= every then self:roster_request(nowMs) end
   if #self.waiters > 0 then self:run_waiters(nowMs) end
   if #self.teleports > 0 then self:run_teleports(nowMs) end
+  if #self.leaving > 0 then self:run_leaving(nowMs) end
   if not self.catalogKicked and self:world_loaded() then
     self.catalogKicked = true
     pcall(self.catalog_start, self)
@@ -975,16 +1033,6 @@ function Game:tick(nowMs)
     self.lastPoll = nowMs
     local ok, err = pcall(self.poll, self, nowMs)
     if not ok then self.log:warn("poll: %s", tostring(err)) end
-    if #self.kickQueue > 0 then
-      local keep = {}
-      for _, k in ipairs(self.kickQueue) do
-        if not self:kick_now(k.id) and k.tries < 30 then
-          k.tries = k.tries + 1
-          keep[#keep + 1] = k
-        end
-      end
-      self.kickQueue = keep
-    end
   end
   if nowMs - self.lastBanCheck >= M.BAN_CHECK_EVERY_MS then
     self.lastBanCheck = nowMs

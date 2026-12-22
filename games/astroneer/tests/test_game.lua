@@ -44,12 +44,9 @@ local function world()
     for _, r in ipairs(W.registry) do if r.guid == guid then return r end end
   end
   W.executor = obj({
-    DSKickPlayerGuid = function(_, guid) rec("Kick", tostring(guid)) W.remove_pc(tostring(guid)) end,
-    DSSetPlayerCategoryGuid = function(_, guid, cat)
-      rec("SetCategory", tostring(guid), cat)
-      local r = entry(tostring(guid))
-      if r and not W.ignoreCategory then r.category = game.CATEGORY[cat] end
-    end,
+    -- the reflected guid commands do nothing on the server (their UInt64 does not cross UE4SS); the console's do
+    DSKickPlayerGuid = function(_, guid) rec("ReflectedGuidCall", "kick") end,
+    DSSetPlayerCategoryGuid = function(_, guid, cat) rec("ReflectedGuidCall", "category") end,
     DSSaveGame = function(_, name) rec("DSSave", name) end,
     DSServerShutdown = function() rec("Shutdown") end,
     DSSetDenyUnlisted = function(_, v) rec("DenyUnlisted", v) W.settings.DenyUnlistedPlayers = v == "true" end,
@@ -168,12 +165,26 @@ local function world()
       W.consoleQueries[#W.consoleQueries + 1] = { host = host, port = port, pw = pw, cmd = cmd, timeoutMs = timeoutMs }
       W.consoleId = (W.consoleId or 0) + 1
       W.consolePending = W.consoleId
+      W.consoleCmd = cmd
       return W.consoleId
     end,
     console_take = function(id)
       if id ~= W.consolePending then return nil end
       W.consolePending = nil
       if W.consoleDown then return false, "console refused the connection" end
+      local kick = W.consoleCmd:match("^DSKickPlayerGuid (%d+)$")
+      if kick then
+        rec("Kick", kick)
+        if not W.ignoreKick then W.remove_pc(kick) end
+        return false, "console answer is not JSON"  -- the server answers with a text line
+      end
+      local guid, cat = W.consoleCmd:match("^DSSetPlayerCategoryGuid (%d+) (%a+)$")
+      if guid then
+        rec("SetCategory", guid, cat)
+        local r = entry(guid)
+        if r and not W.ignoreCategory then r.category = game.CATEGORY[cat] end
+        return false, "console sent no answer"
+      end
       local list = {}
       for _, r in ipairs(W.registry) do
         list[#list + 1] = { playerGuid = r.guid, playerCategory = game.CATEGORY_NAME[r.category], playerName = r.name,
@@ -308,14 +319,26 @@ t.test("kick: the reason is shown first, DSKickPlayerGuid follows 2 s later, the
   local answer
   t.eq(g:kick_player({ gameId = G1, reason = "afk" }, function(r) answer = r end), nil, "answer comes later")
   t.deep(calls(W, "Notify")[1], { G1, "You are kicked: afk" })
-  W.now = 1000
-  g:process_delayed_kicks(W.now)
+  settle(g, W, 1000)
   t.eq(#calls(W, "Kick"), 0)
-  W.now = 2100
-  g:process_delayed_kicks(W.now)
-  t.deep(calls(W, "Kick"), { { G1 } })
-  t.deep(answer, { ok = true })
+  settle(g, W, 1500)
+  t.deep(calls(W, "Kick"), { { G1 } }, "through the server console")
+  t.eq(#calls(W, "ReflectedGuidCall"), 0)
+  t.deep(answer, { ok = true }, "after the player has left")
   t.eq(g:kick_player({ gameId = G1 }).ok, false, "offline")
+end)
+
+t.test("kick: a player who stays connected is a failure, never success", function()
+  local W = world()
+  W.add_player(G1, "Alice")
+  W.ignoreKick = true
+  local g = new(W)
+  local answer
+  g:kick_player({ gameId = G1, reason = "afk" }, function(r) answer = r end)
+  settle(g, W, 4000)
+  t.eq(answer, nil, "still waiting for the player to leave")
+  settle(g, W, 5000)
+  t.deep(answer, { ok = false, reason = "kick failed: the player is still connected" })
 end)
 
 t.test("ban: Blacklisted in the server registry, confirmed by the console, then kicked; unban works offline", function()
@@ -326,6 +349,7 @@ t.test("ban: Blacklisted in the server registry, confirmed by the console, then 
   local answer
   t.eq(g:ban_player({ gameId = G1, reason = "grief", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) answer = r end),
     nil, "the answer waits for the console to confirm the category")
+  settle(g, W, 200)
   t.deep(calls(W, "SetCategory")[1], { G1, "Blacklisted" })
   t.eq(answer, nil)
   settle(g, W, 3000)
@@ -336,6 +360,7 @@ t.test("ban: Blacklisted in the server registry, confirmed by the console, then 
   t.ok(W.files["/mod/takaro-bans.json"]:find("grief", 1, true), "reason kept on disk")
   local unban
   t.eq(g:unban_player({ gameId = G1 }, function(r) unban = r end), nil)
+  settle(g, W, 200)
   t.deep(calls(W, "SetCategory")[2], { G1, "Unlisted" })
   settle(g, W, 1500)
   t.deep(unban, { ok = true })
@@ -432,6 +457,7 @@ t.test("a timed ban is lifted by the connector when expiresAt passes", function(
   g:expire_bans(game.iso_to_epoch("2025-12-31T23:59:00Z"))
   t.eq(W.registry[1].category, game.CATEGORY.Blacklisted)
   g:expire_bans(game.iso_to_epoch("2026-01-01T00:00:01Z"))
+  settle(g, W, 300)
   t.eq(W.registry[1].category, game.CATEGORY.Unlisted)
 end)
 
@@ -457,6 +483,7 @@ t.test("events: connect/disconnect from the controller poll, a banned join is ki
   W.now = 4000
   g:tick(W.now)
   t.eq(#E.list, 2, "banned player not announced")
+  settle(g, W, 300)
   t.deep(calls(W, "Kick"), { { G2 } })
 end)
 
@@ -586,6 +613,7 @@ t.test("executeConsoleCommand: real output from the server's command executor; u
   t.eq(#calls(W, "DSSave"), 0, "DSSaveGame writes nothing on 1.45.1.0; the game mode's save does")
   t.deep(calls(W, "Save")[1], { "" })
   t.eq(g:execute_command({ command = "setcategory " .. G1 .. " Whitelisted" }).ok, true)
+  settle(g, W, 300)
   t.eq(W.registry[1].category, game.CATEGORY.Whitelisted)
   t.eq(g:execute_command({ command = "setcategory x" }).ok, false)
   t.eq(g:execute_command({ command = "denyunlisted true" }).value, "DenyUnlistedPlayers = true")

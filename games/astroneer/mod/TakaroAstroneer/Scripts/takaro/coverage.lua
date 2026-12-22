@@ -53,9 +53,9 @@ M.actions = {
     "The client owns its movement: the controller's ClientSetLocation moves it, and the answer waits until the "
       .. "server's copy of the character has arrived (4 s), else a failure."),
   kickPlayer = rec("live-supported", "{ success, errorMessage? }",
-    "The reason is shown on the player's screen, then AstroServerCommExecutor:DSKickPlayerGuid."),
+    "The reason is shown on the player's screen, then the server console's DSKickPlayerGuid; answers once the player has left."),
   banPlayer = rec("live-supported", "{ success, errorMessage? }",
-    "Sets the player's category to Blacklisted in the server's own registry (the game refuses the player at join), "
+    "Sets the player's category to Blacklisted in the server's own registry (server console, confirmed by its player list) (the game refuses the player at join), "
       .. "then kicks; reason and expiresAt are kept in takaro-bans.json, a timed ban is lifted when it expires."),
   unbanPlayer = rec("live-supported", "{ success, errorMessage? }",
     "Sets the category back to Unlisted; works offline."),
