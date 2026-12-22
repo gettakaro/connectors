@@ -19,10 +19,10 @@ from takaro_maint.exit_codes import ConflictError, UsageError
 from takaro_maint.games import adapter_for
 
 GAME = "vrising"
-TARGET = "windows-25169871"
+TARGET = "windows-27503232"
 APP = 1829350
 DEPOT = "1829351"
-MANIFEST = "250813270647323596"
+MANIFEST = "3415963866624692968"
 VERSION = "0.1.0-dev.abc1234"
 ARTIFACT = f"takaro-vrising-{TARGET}-{VERSION}.zip"
 MOD = "TakaroVRising"
@@ -60,7 +60,7 @@ def test_catalog_validate_accepts_the_vrising_target(run: Any) -> None:
 def test_the_steam_pin_is_exact_and_anonymous() -> None:
     server = record()["inputs"]["server"]
 
-    assert (server["app"], server["branch"], server["buildid"], server["os"]) == (APP, "public", 25169871, "windows")
+    assert (server["app"], server["branch"], server["buildid"], server["os"]) == (APP, "public", 27503232, "windows")
     assert server["depots"][DEPOT]["manifest"] == MANIFEST
     assert server["credentials"] is None
     assert server["files"]["VRisingServer.exe"]["sha256"]
@@ -97,7 +97,7 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
 
     assert payload["artifactFileNames"]["plugin"] == f"takaro-vrising-{TARGET}-{{version}}.zip"
     env = adapter_for(GAME).env(payload, "VRISING")
-    assert env["VRISING_STEAM_BUILDID"] == "25169871"
+    assert env["VRISING_STEAM_BUILDID"] == "27503232"
     assert env["VRISING_ARTIFACT_PLUGIN"] == f"takaro-vrising-{TARGET}-{{version}}.zip"
     assert env["VRISING_TOOLCHAIN"].startswith("mcr.microsoft.com/dotnet/sdk:8.0.425-bookworm-slim@sha256:")
     assert env["VRISING_DEP_BEPINEX_PACK_URL"].startswith("https://thunderstore.io/package/download/BepInEx/")
@@ -108,8 +108,8 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
     ("line", "parsed"),
     [
         (
-            "VRisingServer: v1.1.15.0-r101082-b2 (202609071358)",
-            {"gameVersion": "1.1.15.0", "loader": "bepinex", "loaderVersion": None},
+            "VRisingServer: v1.1.16.0-r104769-b10 (202612181032)",
+            {"gameVersion": "1.1.16.0", "loader": "bepinex", "loaderVersion": None},
         ),
         ("[Server] Startup Completed", None),
     ],
