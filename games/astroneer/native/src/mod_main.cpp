@@ -2,6 +2,7 @@
 // to the Lua mod of the same name (Mods/TakaroAstroneer/Scripts) as global functions. No game symbols here.
 #include "bridge.h"
 #include "console.h"
+#include "netid.h"
 #include "log.h"
 #include "ue4ss_abi.hpp"
 #include "version.h"
@@ -267,6 +268,18 @@ int LuaConsoleTake(const Lua& L) {
     }
 }
 
+// takaro_unique_net_id(address) -> text of the FUniqueNetIdRepl at address (PlayerState + UniqueId offset), or nil
+int LuaUniqueNetId(const Lua& L) {
+    try {
+        Args a{L};
+        std::string t = native::ReadUniqueNetIdText((uint64_t)a.Int(0));
+        if (t.empty()) L.set_nil(); else L.set_string(t);
+    } catch (...) {
+        L.set_nil();
+    }
+    return 1;
+}
+
 std::mutex g_regMu;
 std::set<const void*> g_registered;
 
@@ -287,6 +300,7 @@ void RegisterLuaFunctions(Lua& lua) {
         {"takaro_now_ms", &LuaNowMs},      {"takaro_mod_dir", &LuaModDir},
         {"takaro_list_dir", &LuaListDir},  {"takaro_now_us", &LuaNowUs},
         {"takaro_console_start", &LuaConsoleStart}, {"takaro_console_take", &LuaConsoleTake},
+        {"takaro_unique_net_id", &LuaUniqueNetId},
     };
     for (const Fn& f : fns) lua.register_function(f.name, f.fn);
     PluginLog("native: registered %zu Lua functions (TakaroAstroneer native %s)", sizeof fns / sizeof fns[0],

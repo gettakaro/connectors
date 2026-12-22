@@ -68,7 +68,7 @@ function M.new(env, log, opts)
   opts = opts or {}
   local g = setmetatable({ env = env or {}, log = log, cache = {}, online = {}, alive = {}, lastPos = {},
     names = {}, bans = {}, catalogs = {}, delayedKicks = {}, kickQueue = {}, lastPoll = 0, lastBanCheck = 0,
-    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {},
+    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {}, steamIds = {},
     perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0 } }, Game)
   g.modDir = opts.mod_dir or "."
   g.fs = opts.fs or M.default_fs()
@@ -231,6 +231,45 @@ function Game:registry()
   return out, byName
 end
 
+-- APlayerState::UniqueId's offset, from reflection (nil when the engine does not expose it).
+function Game:unique_id_offset()
+  if self.uidOffset ~= nil then return self.uidOffset or nil end
+  self.uidOffset = false
+  local cls = self.env.StaticFindObject and self.env.StaticFindObject("/Script/Engine.PlayerState")
+  if cls then
+    pcall(function()
+      cls:ForEachProperty(function(prop)
+        if prop:GetFName():ToString() == "UniqueId" then self.uidOffset = prop:GetOffset_Internal() end
+      end)
+    end)
+  end
+  return self.uidOffset or nil
+end
+
+-- A Steam player's SteamID64: the engine's net id of the connection (what Takaro matches players on). Read once
+-- per player; anything that is not a SteamID64 is not sent.
+function Game:steam_id_of(id, ps)
+  local cached = self.steamIds[id]
+  if cached ~= nil then return cached or nil end
+  if not self.env.unique_net_id then return nil end
+  local off = self:unique_id_offset()
+  if not off then return nil end
+  local okA, addr = pcall(function() return ps:GetAddress() end)
+  if not okA or type(addr) ~= "number" then return nil end
+  local text = self.env.unique_net_id(addr + off)
+  if type(text) == "string" and #text == 17 and text:match("^7656119%d+$") then
+    self.steamIds[id] = text
+    return text
+  end
+  self.steamTries = self.steamTries or {}
+  self.steamTries[id] = (self.steamTries[id] or 0) + 1
+  if self.steamTries[id] >= 10 then
+    self.steamIds[id] = false
+    self.log:warn("player %s: the net id is not a SteamID64; no steamId sent", id)
+  end
+  return nil
+end
+
 -- One online player: { pc, id, name, platform, steamId?, xboxId? } or nil while the connection has no identity yet.
 function Game:identity_of(pc, byName)
   local okS, ps = pcall(function() return pc.PlayerState end)
@@ -244,7 +283,9 @@ function Game:identity_of(pc, byName)
     self.unidentified = true  -- connected, but the roster does not list the name yet
     return nil
   end
-  return { pc = pc, id = id, name = name, platform = okP and M.PLATFORMS[platform] or nil }
+  local plat = okP and M.PLATFORMS[platform] or nil
+  local steamId = plat == "steam" and self:steam_id_of(id, ps) or nil
+  return { pc = pc, id = id, name = name, platform = plat, steamId = steamId }
 end
 
 -- Online players with an identity.

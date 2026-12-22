@@ -22,7 +22,7 @@ local function tarray(list)
 end
 
 local function world()
-  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {}, consoleQueries = {} }
+  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {}, consoleQueries = {}, netIds = {} }
   local function rec(name, ...) W.calls[#W.calls + 1] = { name = name, args = { ... } } end
   W.rec = rec
   W.settings = obj({ DenyUnlistedPlayers = false })
@@ -71,6 +71,7 @@ local function world()
   function W.add_player(guid, name, opts)
     opts = opts or {}
     W.registry[#W.registry + 1] = { guid = guid, name = name, category = opts.category or 1 }
+    local addr = 0x10000 * (#W.pcs + 1)
     local pawn = obj({ Dying = false, at = { X = 10, Y = 20, Z = 30 } })
     pawn.K2_GetActorLocation = function() return pawn.at end
     pawn.K2_GetActorRotation = function() return { Pitch = 0, Yaw = 0, Roll = 0 } end
@@ -79,11 +80,13 @@ local function world()
     pawn.GetActorUpVector = function() return { X = 0, Y = 0, Z = 1 } end
     local pc = obj({
       guid = guid,
-      PlayerState = obj({ Ping = 10, Platform = opts.platform or 1, GetPlayerName = function() return txt(name) end }),
+      PlayerState = obj({ Ping = 10, Platform = opts.platform or 1, GetPlayerName = function() return txt(name) end,
+        GetAddress = function() return addr end }),
       Pawn = pawn,
       GetPlayerNetworkAddress = function() return txt(opts.addr or "10.0.0.5:51234") end,
       ClientEnqueueNotification = function(_, data) rec("Notify", guid, data.TagText.text) end,
     })
+    W.netIds[addr + 0x2D8] = opts.netId
     W.pcs[#W.pcs + 1] = pc
     return pc, pawn
   end
@@ -118,6 +121,12 @@ local function world()
     StaticFindObject = function(path)
       if path == "/Script/Astro.Default__AstroServerSettings" then return W.settings end
       if path == "/Script/Astro.ItemType" then return W.itemBase end
+      if path == "/Script/Engine.PlayerState" then
+        return obj({ ForEachProperty = function(_, fn)
+          fn(obj({ GetFName = function() return txt("PlayerNamePrivate") end, GetOffset_Internal = function() return 0x388 end }))
+          fn(obj({ GetFName = function() return txt("UniqueId") end, GetOffset_Internal = function() return 0x2D8 end }))
+        end })
+      end
       if path == "/Script/Engine.Default__GameplayStatics" then return W.gps end
       if path == "/Script/Engine.Default__KismetTextLibrary" then return W.ktl end
       if path == "/Script/Engine.Default__KismetSystemLibrary" then return W.ksl end
@@ -129,6 +138,7 @@ local function world()
     end,
     now_ms = function() return W.now end,
     -- the server console: DSListPlayers answers from W.registry one call after the start (off-thread in the DLL)
+    unique_net_id = function(addr) W.netReads = (W.netReads or 0) + 1 return W.netIds[addr] end,
     console_start = function(host, port, pw, cmd, timeoutMs)
       if W.consoleBusy then return 0 end
       W.consoleQueries[#W.consoleQueries + 1] = { host = host, port = port, pw = pw, cmd = cmd, timeoutMs = timeoutMs }
@@ -311,6 +321,26 @@ t.test("a ban the server does not confirm answers a failure, never success", fun
   settle(g, W, 8000)
   t.eq(answer.ok, false)
   t.ok(answer.reason:find("did not confirm", 1, true), answer.reason)
+end)
+
+t.test("a Steam player's SteamID64 comes from the engine net id; other ids and platforms send none", function()
+  local W = world()
+  W.add_player(G1, "Alice", { netId = "76561190000000001" })
+  W.add_player(G2, "Bob", { platform = 2, netId = "76561190000000002" })
+  local g, logs = new(W)
+  local list = g:list_players().value
+  t.eq(list[1].steamId, "76561190000000001")
+  t.eq(list[2].steamId, nil, "only Steam players carry a steamId")
+  g:list_players()
+  t.eq(W.netReads, 1, "read once per player")
+  local W2 = world()
+  W2.add_player(G1, "Carol", { netId = "E3915716199862B6" })
+  local g2, logs2 = new(W2)
+  for _ = 1, 12 do t.eq(g2:list_players().value[1].steamId, nil) end
+  t.eq(W2.netReads, 10, "a non-Steam id is retried, then given up")
+  local warned = 0
+  for _, l in ipairs(logs2) do if tostring(l):find("not a SteamID64", 1, true) then warned = warned + 1 end end
+  t.eq(warned, 1)
 end)
 
 t.test("current builds: the console roster identifies players while PlayerProperties stays empty", function()
