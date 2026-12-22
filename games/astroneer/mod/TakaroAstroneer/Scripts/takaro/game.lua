@@ -42,7 +42,9 @@ M.KICK_DELAY_MS = 2000        -- the reason is shown on the player's screen firs
 M.ROSTER_MS = 5000            -- console DSListPlayers refresh
 M.ROSTER_FAST_MS = 1000       -- while a connected player has no guid yet, or a category change waits for proof
 M.ROSTER_TIMEOUT_MS = 3000
-M.CONFIRM_MS = 7000           -- a ban/unban answers within Takaro's 10 s request timeout
+M.CONFIRM_MS = 7000            -- a ban/unban answers within Takaro's 10 s request timeout
+M.TELEPORT_MS = 4000           -- a teleport waits this long for the player to arrive
+M.TELEPORT_NEAR = 300          -- uu: arrived (the character may fall a little after landing)
 M.GIVE_SPREAD = 60            -- cm between spawned items, so a stack does not explode out of one spot
 
 local function str(v)
@@ -68,7 +70,7 @@ function M.new(env, log, opts)
   opts = opts or {}
   local g = setmetatable({ env = env or {}, log = log, cache = {}, online = {}, alive = {}, lastPos = {},
     names = {}, bans = {}, catalogs = {}, delayedKicks = {}, kickQueue = {}, lastPoll = 0, lastBanCheck = 0,
-    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {}, steamIds = {},
+    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {}, steamIds = {}, teleports = {},
     perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0 } }, Game)
   g.modDir = opts.mod_dir or "."
   g.fs = opts.fs or M.default_fs()
@@ -386,19 +388,48 @@ function Game:get_player_location(params)
   return { ok = false, reason = c and "player has no character" or "player is offline" }
 end
 
-function Game:teleport_player(params)
+local function dist(a, b)
+  local dx, dy, dz = a.X - b.X, a.Y - b.Y, a.Z - b.Z
+  return math.sqrt(dx * dx + dy * dy + dz * dz)
+end
+
+-- Astroneer's client owns its character's movement: a server-side move is corrected back by the next client
+-- update. The controller's ClientSetLocation RPC moves the client, and the answer waits until the server's
+-- copy of the pawn has arrived (read-back), or fails at the deadline.
+function Game:teleport_player(params, done)
   local c = self:find(params.gameId)
   if not c then return { ok = false, reason = "player is offline" } end
   local pawn = self:pawn(c.pc)
   if not pawn then return { ok = false, reason = "player has no character" } end
   local target = { X = params.x, Y = params.y, Z = params.z }
-  local ok, moved = pcall(function() return pawn:K2_TeleportTo(target, pawn:K2_GetActorRotation()) end)
-  if ok and moved ~= false then
-    local v = pawn:K2_GetActorLocation()
-    self.lastPos[c.id] = { x = v.X, y = v.Y, z = v.Z }
-    return { ok = true, value = string.format("teleported to %.0f %.0f %.0f", v.X, v.Y, v.Z) }
+  local okS, from = pcall(function() return pawn:K2_GetActorLocation() end)
+  if not okS then return { ok = false, reason = "player has no position" } end
+  local ok, err = pcall(function() c.pc:ClientSetLocation(target, pawn:K2_GetActorRotation()) end)
+  if not ok then return { ok = false, reason = "teleport failed: " .. tostring(err) } end
+  local nowMs = self:now_ms()
+  self.teleports[#self.teleports + 1] = { id = c.id, target = target, span = dist(from, target),
+    deadline = nowMs + M.TELEPORT_MS, done = done or function() end }
+  return nil
+end
+
+function Game:run_teleports(nowMs)
+  local keep = {}
+  for _, w in ipairs(self.teleports) do
+    local c = self:find(w.id)
+    local pawn = c and self:pawn(c.pc)
+    local okL, v = pcall(function() return pawn:K2_GetActorLocation() end)
+    if not c or not pawn then
+      w.done({ ok = false, reason = "player left during the teleport" })
+    elseif okL and v and (dist(v, w.target) <= M.TELEPORT_NEAR or dist(v, w.target) <= w.span / 2) then
+      self.lastPos[c.id] = { x = v.X, y = v.Y, z = v.Z }
+      w.done({ ok = true, value = string.format("teleported to %.0f %.0f %.0f", v.X, v.Y, v.Z) })
+    elseif nowMs >= w.deadline then
+      w.done({ ok = false, reason = "teleport failed: the player did not arrive" })
+    else
+      keep[#keep + 1] = w
+    end
   end
-  return { ok = false, reason = "teleport failed: " .. tostring(ok and "blocked" or moved) }
+  self.teleports = keep
 end
 
 -- Messages: a notification on the player's screen (Astroneer has no chat).
@@ -911,6 +942,7 @@ function Game:tick(nowMs)
   local every = (self.unidentified or #self.waiters > 0) and M.ROSTER_FAST_MS or M.ROSTER_MS
   if self:world_loaded() and nowMs - self.lastRoster >= every then self:roster_request(nowMs) end
   if #self.waiters > 0 then self:run_waiters(nowMs) end
+  if #self.teleports > 0 then self:run_teleports(nowMs) end
   if not self.catalogKicked and self:world_loaded() then
     self.catalogKicked = true
     pcall(self.catalog_start, self)

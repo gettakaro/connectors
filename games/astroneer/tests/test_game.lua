@@ -22,7 +22,7 @@ local function tarray(list)
 end
 
 local function world()
-  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {}, consoleQueries = {}, netIds = {} }
+  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {}, consoleQueries = {}, netIds = {}, pending = {} }
   local function rec(name, ...) W.calls[#W.calls + 1] = { name = name, args = { ... } } end
   W.rec = rec
   W.settings = obj({ DenyUnlistedPlayers = false })
@@ -85,6 +85,9 @@ local function world()
       Pawn = pawn,
       GetPlayerNetworkAddress = function() return txt(opts.addr or "10.0.0.5:51234") end,
       ClientEnqueueNotification = function(_, data) rec("Notify", guid, data.TagText.text) end,
+      -- the client moves itself; the server copy follows one replication later (the next tick)
+      ClientSetLocation = function(_, loc) rec("ClientSetLocation", guid, loc.X, loc.Y, loc.Z)
+        if not opts.stuck then W.pending[#W.pending + 1] = function() pawn.at = loc end end end,
     })
     W.netIds[addr + 0x2D8] = opts.netId
     W.pcs[#W.pcs + 1] = pc
@@ -230,18 +233,38 @@ t.test("getPlayer: offline answers a failure, online the same record", function(
   t.eq(g:get_player({ gameId = G2 }).ok, false)
 end)
 
-t.test("location and teleport go through the pawn; offline answers the last position", function()
+t.test("teleport: the client is moved, and the answer waits for the server's read-back", function()
   local W = world()
   local _, pawn = W.add_player(G1, "Alice")
   local g = new(W)
   t.deep(g:get_player_location({ gameId = G1 }).value, { x = 10, y = 20, z = 30 })
-  local r = g:teleport_player({ gameId = G1, x = 100, y = 200, z = 300 })
-  t.eq(r.ok, true)
-  t.deep(calls(W, "Teleport")[1], { G1, 100, 200, 300 })
+  local got
+  t.eq(g:teleport_player({ gameId = G1, x = 100, y = 200, z = 300 }, function(r) got = r end), nil, "answers later")
+  t.deep(calls(W, "ClientSetLocation")[1], { G1, 100, 200, 300 })
+  t.eq(got, nil, "not before the server sees the move")
+  for _, f in ipairs(W.pending) do f() end
+  W.pending = {}
+  g:tick(100)
+  t.eq(got.ok, true)
   t.deep(pawn.at, { X = 100, Y = 200, Z = 300 })
   W.remove_pc(G1)
   t.deep(g:get_player_location({ gameId = G1 }).value, { x = 100, y = 200, z = 300 })
   t.eq(g:teleport_player({ gameId = G1, x = 1, y = 2, z = 3 }).ok, false)
+end)
+
+t.test("teleport: a player who never arrives is a failure at the deadline, never success", function()
+  local W = world()
+  W.add_player(G1, "Alice", { stuck = true })
+  local g = new(W)
+  local got
+  g:teleport_player({ gameId = G1, x = 5000, y = 0, z = 0 }, function(r) got = r end)
+  W.now = (W.now or 0) + 1000
+  g:tick(W.now)
+  t.eq(got, nil)
+  W.now = W.now + 5000
+  g:tick(W.now)
+  t.eq(got.ok, false)
+  t.eq(got.reason, "teleport failed: the player did not arrive")
 end)
 
 t.test("sendMessage: a notification to everyone or to the recipient only, with the sender prefix", function()
