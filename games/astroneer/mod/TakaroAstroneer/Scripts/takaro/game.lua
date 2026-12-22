@@ -350,7 +350,17 @@ function Game:identity_of(pc, byName)
     return nil
   end
   local plat = okP and M.PLATFORMS[platform] or nil
-  local steamId = plat == "steam" and self:steam_id_of(id, ps) or nil
+  self.platformSeen = self.platformSeen or {}
+  local raw = okP and tostring(platform) or "?"
+  if self.platformSeen[id] ~= raw then
+    self.platformSeen[id] = raw
+    self.log:info("player %s: platform %s", id, raw)
+  end
+  -- The replicated platform is not always set (it reads 0 on some joins), so only a known other platform skips the
+  -- Steam net id; steam_id_of sends nothing that is not a SteamID64.
+  local otherPlatform = plat ~= nil and plat ~= "steam"
+  local steamId = not otherPlatform and self:steam_id_of(id, ps) or nil
+  if steamId and plat == nil then plat = "steam" end
   return { pc = pc, id = id, name = name, platform = plat, steamId = steamId }
 end
 

@@ -439,6 +439,15 @@ t.test("a ban the server does not confirm answers a failure, never success", fun
   t.ok(answer.reason:find("did not confirm", 1, true), answer.reason)
 end)
 
+t.test("a Steam player whose platform reads 0 still sends the SteamID64 from the net id", function()
+  local W = world()
+  W.add_player(G1, "Alice", { platform = 0, netId = "76561190000000001" })
+  local g = new(W)
+  local p = g:list_players().value[1]
+  t.eq(p.steamId, "76561190000000001")
+  t.eq(p.platform, "steam")
+end)
+
 t.test("a Steam player's SteamID64 comes from the engine net id; other ids and platforms send none", function()
   local W = world()
   W.add_player(G1, "Alice", { netId = "76561190000000001" })
