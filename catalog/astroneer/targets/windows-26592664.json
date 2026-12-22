@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
-  "id": "windows-25599296",
+  "id": "windows-26592664",
   "game": "astroneer",
   "platform": "windows",
-  "revision": "25599296",
+  "revision": "26592664",
   "default": true,
   "support": {
     "status": "candidate",
-    "since": "2026-12-10",
+    "since": "2026-12-22",
     "evidence": [
       "games/astroneer/README.md (What works, what doesn't)",
       "games/astroneer/capabilities.json (one live-verification note per action and event, generated from Scripts/takaro/coverage.lua)"
     ],
-    "notes": "Steam pin of the public branch observed 2026-12-10: build 25599296 (game 1.45.1.0)."
+    "notes": "Steam pin of the public branch observed 2026-12-22: build 26592664 (game 1.45.1.0)."
   },
   "inputs": {
     "server": {
@@ -21,7 +21,7 @@
       "hashOrigin": "self-recorded",
       "app": 728470,
       "branch": "public",
-      "buildid": 25599296,
+      "buildid": 26592664,
       "os": "windows",
       "arch": "64",
       "depots": {
@@ -30,17 +30,17 @@
           "size": 67863136
         },
         "728471": {
-          "manifest": "3066479106783366992",
-          "size": 2597920217
+          "manifest": "7449191566742934384",
+          "size": 2625370882
         }
       },
       "files": {
         "Astro/Binaries/Win64/AstroServer-Win64-Shipping.exe": {
-          "sha256": "ca68566598e5bedb9caeea4a9a9a35a8f0102e3b41297a0395b279612b6cc979",
-          "size": 106553856
+          "sha256": "586381657deadf4f587f8ec57e6fdaece03feb1fde8e0a05df9ec2b04db9aa03",
+          "size": 106904576
         },
         "AstroServer.exe": {
-          "sha256": "0159848370c4a669ca8b4e014ea1c3dcda207b389e28bd65820a4260684982fc",
+          "sha256": "2d2f972b5a680ff42f6aa108b65481dc41a8974f1fba2647b7eced5901367e14",
           "size": 414208
         }
       },
@@ -85,7 +85,7 @@
   "components": [
     {
       "role": "mod",
-      "artifact": "takaro-astroneer-windows-25599296-{version}.zip",
+      "artifact": "takaro-astroneer-windows-26592664-{version}.zip",
       "installDir": "Astro/Binaries/Win64"
     }
   ],

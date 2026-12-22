@@ -35,13 +35,15 @@ LUA_PATH="mod/TakaroAstroneer/Scripts/?.lua;;" lua5.4 scripts/gen-capabilities.l
 
 | Takaro | Astroneer |
 | --- | --- |
-| player identity | `AstroServerSettings.PlayerProperties`: the server's own player registry. `PlayerGuid` (a decimal 64-bit number that stays the same across renames, reconnects and restarts) is the `gameId`; `platformId` is `astroneer:<guid>`. The registry entry is matched to the connection by the player name from `AstroPlayerState`. |
-| kick, ban, unban | `AstroServerCommExecutor` (the server's in-process admin command executor): `DSKickPlayerGuid`, `DSSetPlayerCategoryGuid` (`Blacklisted` to ban, `Unlisted` to lift). The game refuses a `Blacklisted` player at join by itself. Reason and expiry live in `takaro-bans.json`. |
+| player identity | The server's own player registry, read through its admin console (`DSListPlayers`, port `ConsolePort`, off the game thread). `PlayerGuid` (a decimal 64-bit number that stays the same across renames, reconnects and restarts) is the `gameId`; `platformId` is `astroneer:<guid>`. A Steam player also carries `steamId`: the engine net id of the player state (`UniqueId`), read by main.dll. |
+| kick | The reason as an on-screen notification, then `DSKickPlayerGuid` over the console; answers once the player has left. |
+| ban, unban | `DSSetPlayerCategoryForPlayerName "<name>" Blacklisted` (`Unlisted` to lift) over the console, confirmed by the next `DSListPlayers`. The game refuses a `Blacklisted` player at join by itself. Reason and expiry live in `takaro-bans.json`; a timed ban is lifted by the connector. The server owner cannot be banned. |
 | sendMessage | `AstroPlayerController:ClientEnqueueNotification`: Astroneer has no text chat, so messages are on-screen notifications. |
-| items | every `ItemType` class with a display name and a `PickupActor`; giveItem spawns the pickup actor in front of the player. |
-| location, teleport | the pawn's `K2_GetActorLocation` / `K2_TeleportTo`. |
+| items | every `ItemType` class with a display name and a `PickupActor`; giveItem spawns each unit into a free backpack slot (`SpawnItemTypeInSlot`), and units that do not fit are released next to the player (`ReleaseItem`). |
+| location, teleport | the pawn's `K2_GetActorLocation`; teleport through the controller's `ClientSetLocation` (the client owns its movement), confirmed by the server's read-back. |
 | events | a 1 s poll of the player controllers (connect, disconnect) and of the character's `Dying` flag (death). |
-| console | connector commands on the executor: `listplayers`, `save`, `setcategory`, `denyunlisted`, `help`. |
+| console | connector commands: `listplayers`, `save`, `setcategory`, `denyunlisted`, `help`. |
+| shutdown | the game mode's save, then Ctrl+C to the server's own console (the engine's normal exit); a server still running 90 s later is ended. The game's `DSServerShutdown` does not stop the dedicated server. |
 
 ## Reconnect
 
@@ -59,7 +61,7 @@ The native transport (`native/src/transport_winhttp.cpp`, delay policy in `Recon
 ## Release build
 
 ```
-maintenance/bin/takaro-maint build --game astroneer --target windows-25599296 --version 0.1.0-dev --out dist --toolchain container
+maintenance/bin/takaro-maint build --game astroneer --target windows-26592664 --version 0.1.0-dev --out dist --toolchain container
 ```
 
 `build-release.sh` runs the Lua tests and compiles `main.dll` with clang-cl and lld-link in the pinned

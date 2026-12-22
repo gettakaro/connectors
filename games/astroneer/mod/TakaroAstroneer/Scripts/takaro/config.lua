@@ -35,7 +35,7 @@ SERVER_NAME=Astroneer server
 SERVER_CHAT_NAME=
 # Allow Takaro to shut the server down (shutdown action). true/false.
 ENABLE_DESTRUCTIVE_COMMANDS=false
-# Comma-separated console commands Takaro may run (first word, without '#'), e.g. announce,listplayers
+# Comma-separated console commands Takaro may run (first word), e.g. listplayers,save. Type help for the list.
 COMMAND_ALLOWLIST=
 # Log every Takaro frame to takaro.log (tokens are redacted). true/false.
 LOG_FRAMES=false

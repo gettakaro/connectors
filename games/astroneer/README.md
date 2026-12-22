@@ -1,98 +1,96 @@
-# Takaro SCUM Connector
+# Takaro Astroneer Connector
 
-A UE4SS mod that runs inside the **Windows** SCUM dedicated server. Players do not install
-anything.
+A UE4SS mod that runs inside the **Windows** Astroneer dedicated server and connects it to Takaro.
+Players do not install anything.
 
 ## Install
 
-You need: a SCUM dedicated server on **Windows** (SCUM has no Linux server build; running it under
-Wine is not tested) with file access to `SCUM\Binaries\Win64` (the
-folder with `SCUMServer.exe`), and a Takaro game server of type **Generic** with its registration
-token.
+You need: an Astroneer Dedicated Server on **Windows** (Steam app 728470) with file access to
+`Astro\Binaries\Win64` (the folder with `AstroServer-Win64-Shipping.exe`), and a Takaro game server of
+type **Generic** with its registration token.
 
 ### 1. Download
 
-From https://takaro.io/connectors/scum, download `takaro-scum-windows-<build>-<version>.zip`, where
-`<build>` is your server's Steam build. It includes the UE4SS mod loader, already set up.
+From https://takaro.io/connectors/astroneer, download `takaro-astroneer-windows-<build>-<version>.zip`,
+where `<build>` is your server's Steam build. It includes the UE4SS mod loader, already set up.
 
 ### 2. Install
 
-Stop the server. If you already use UE4SS, rename your `ue4ss` folder and `dwmapi.dll` first. Unzip
-into `SCUM\Binaries\Win64`:
+Stop the server. If you already use UE4SS, rename your `ue4ss` folder and `dwmapi.dll` first. Unzip into
+`Astro\Binaries\Win64`:
 
 ```text
-SCUM\Binaries\Win64\dwmapi.dll
-SCUM\Binaries\Win64\ue4ss\Mods\TakaroSCUM\
+Astro\Binaries\Win64\dwmapi.dll
+Astro\Binaries\Win64\ue4ss\Mods\TakaroAstroneer\
 ```
 
-Do not change the `[Hooks]` values in `ue4ss\UE4SS-settings.ini`; the defaults crash the server
-when a player joins.
+Do not change the `[Hooks]` values in `ue4ss\UE4SS-settings.ini`.
+
+Keep the server console on: `ConsolePort` in `Astro\Saved\Config\WindowsServer\AstroServerSettings.ini`
+must be set (it is by default). The connector uses it for the player list, kicks and bans.
 
 ### 3. Configure
 
-Copy `ue4ss\Mods\TakaroSCUM\TakaroConfig.txt.example` to `TakaroConfig.txt`, set your token and
-start the server:
+Copy `ue4ss\Mods\TakaroAstroneer\TakaroConfig.txt.example` to `TakaroConfig.txt`, set your token and start
+the server:
 
 ```ini
 REGISTRATION_TOKEN=your-registration-token-here
-SERVER_NAME=My SCUM server
+SERVER_NAME=My Astroneer server
 ```
 
 | Optional setting | What it does |
 |---|---|
-| `COMMAND_ALLOWLIST` | Console commands Takaro may run, without `#`, e.g. `announce,listplayers`. Empty = none. |
+| `COMMAND_ALLOWLIST` | Console commands Takaro may run, e.g. `listplayers,save`. Empty = none. `help` lists them. |
 | `ENABLE_DESTRUCTIVE_COMMANDS` | `true` lets Takaro shut the server down. |
-| `SERVER_CHAT_NAME` | Sender name on messages from Takaro, used when none is set for the server in Takaro. |
-
-Console commands other than `announce` and `listplayers` need an admin from `AdminUsers.ini`
-online. For a map background, export the client texture `SCUM/Content/ConZ_Files/UI/HUD/IslandMap`
-(for example with FModel), turn it 180°, and upload it in Takaro for **The Island** with the bounds
-left empty.
+| `SERVER_CHAT_NAME` | Sender name in front of messages from Takaro, used when none is set for the server in Takaro. |
 
 ### 4. Check that it works
 
-One to two minutes after start, `ue4ss\Mods\TakaroSCUM\takaro.log` shows
-`identified with Takaro as game server …` and the server shows as online in Takaro. If not,
-`takaro.log` and `ue4ss\UE4SS.log` say why.
+One to two minutes after start, `ue4ss\Mods\TakaroAstroneer\takaro.log` shows
+`identified with Takaro as game server …` and the server shows as online in Takaro. If not, `takaro.log`
+and `ue4ss\UE4SS.log` say why.
 
-**Upgrading:** stop the server and unzip the new release over `SCUM\Binaries\Win64`. Keep
-`TakaroConfig.txt` and `TakaroIdentity.txt`.
+**Upgrading:** stop the server and unzip the new release over `Astro\Binaries\Win64`. Keep
+`TakaroConfig.txt`, `TakaroIdentity.txt`, `known-players.json` and `takaro-bans.json`.
 
 ## What works, what doesn't
 
-Checked on SCUM 1.3.6.3.180352 (Steam build 26864403), 2026-11-23. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Astroneer 1.45.1.0 (Steam build 26592664), 2026-12-22. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
 | Connection | ✅ | Reconnects; events from an outage are sent afterwards. |
-| Player list | ✅ | SteamID64, IP and ping. |
+| Player list | ✅ | Astroneer player id, and the SteamID64 for Steam players. |
 | Player location | ✅ | |
 | Teleport | ✅ | |
-| Player inventory | ✅ | Rounds in a weapon are not listed. |
-| Player levels and skills | ⚠️ | Skills as `skill.<name>` (level 0 to 4) and attributes as `attribute.<name>`, with experience. No overall character level. Each character keeps its own levels. |
+| Player inventory | ✅ | Everything in the backpack. |
+| Player levels and skills | ❌ | Astroneer has no levels or skills. |
 | Item list | ✅ | |
-| Entity list | ⚠️ | Zombie and NPC names are built from codes. |
-| Locations | ❌ | SCUM has no named places. |
-| World map | ✅ | After the one-time map upload. |
-| Send a message | ✅ | To everyone or one player. |
-| Console commands | ⚠️ | Only allowed commands; most need an admin online. |
-| Kick | ✅ | |
-| Ban and unban | ✅ | Timed and permanent, also offline. |
+| Entity list | ❌ | Astroneer has no creatures to kill. |
+| Locations | ❌ | Astroneer has no named places. |
+| World map | ❌ | Astroneer's worlds are planets; there is no flat map. |
+| Send a message | ⚠️ | Shown as an on-screen notification (Astroneer has no text chat), to everyone or one player. |
+| Console commands | ⚠️ | Only the connector's own commands: `listplayers`, `save`, `setcategory`, `denyunlisted`, `help`. |
+| Kick | ✅ | The reason is shown before the kick. |
+| Ban and unban | ⚠️ | Timed and permanent, also offline. The server owner cannot be banned. |
 | Ban list | ✅ | |
-| Give an item | ⚠️ | Up to 50 per give; a larger give is refused. Drops at the player's feet when SCUM refuses the pickup. |
-| Shop | ✅ | |
-| Shut down the server | ✅ | Needs `ENABLE_DESTRUCTIVE_COMMANDS=true`. |
+| Give an item | ⚠️ | One unit per backpack slot; what does not fit is dropped next to the player (up to 100). A full backpack gives nothing. |
+| Shop | ✅ | Orders made in Takaro are delivered; there is no `@shop` in game (no chat). |
+| Currency | ✅ | Set in Takaro; there is no `@balance` in game (no chat). |
+| Shut down the server | ✅ | Needs `ENABLE_DESTRUCTIVE_COMMANDS=true`. Saves the world first. |
 | Player joined / left | ✅ | |
-| Chat messages | ✅ | Global, local and squad. |
-| Player death | ⚠️ | A player killer's name is not checked. |
-| Entity killed | ✅ | |
-| Server log lines | ⚠️ | Admin log lines; Takaro does not keep them. |
-| Discord chat bridge | ✅ | Use `chatBridgeNoEcho`. |
-| Modules | ⚠️ | `@tp` is not checked. |
-| BattlEye | ✅ | Works with BattlEye on. |
+| Chat messages | ❌ | Astroneer has no text chat. |
+| Player death | ✅ | With the position. |
+| Entity killed | ❌ | Astroneer has no creatures to kill. |
+| Server log lines | ❌ | |
+| Discord | ⚠️ | Join, leave and death notices, module and cron posts, and Discord messages shown in game. No in-game chat to send to Discord. Use `chatBridgeNoEcho`. |
+| Modules | ⚠️ | Hooks (join, leave, death) and cronjobs work. Chat commands (`@tp`, `@shop`, `@claim`) cannot be typed: no chat. |
 
 ## Known issues
 
-- After a SCUM update, wait for a connector release for the new game build.
+- After an Astroneer update, wait for a connector release for the new game build.
+- The game's own `DSServerShutdown` does not stop the server; Takaro's shutdown stops it through the
+  server's console instead.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

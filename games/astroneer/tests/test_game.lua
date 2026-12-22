@@ -705,9 +705,12 @@ t.test("executeConsoleCommand: real output from the server's command executor; u
   t.eq(g:execute_command({ command = "save" }).value, "save requested; the server writes the save file in a few seconds")
   t.eq(#calls(W, "DSSave"), 0, "DSSaveGame writes nothing on 1.45.1.0; the game mode's save does")
   t.deep(calls(W, "Save")[1], { "" })
-  t.eq(g:execute_command({ command = "setcategory " .. G1 .. " Whitelisted" }).ok, true)
-  settle(g, W, 300)
+  local answer
+  t.eq(g:execute_command({ command = "setcategory " .. G1 .. " Whitelisted" }, function(r) answer = r end), nil,
+    "answers once the server's player list confirms it")
+  settle(g, W, 3000)
   t.eq(W.registry[1].category, game.CATEGORY.Whitelisted)
+  t.deep(answer, { ok = true, value = G1 .. " is now Whitelisted" })
   t.eq(g:execute_command({ command = "setcategory x" }).ok, false)
   t.eq(g:execute_command({ command = "denyunlisted true" }).value, "DenyUnlistedPlayers = true")
   local r = g:execute_command({ command = "rm -rf" })

@@ -983,7 +983,7 @@ M.COMMANDS = {
   help = "help",
 }
 
-function Game:execute_command(params)
+function Game:execute_command(params, done)
   local cmd = util.trim(params.command)
   local verb = (cmd:match("^(%S+)") or ""):lower()
   local rest = util.trim(cmd:sub(#verb + 1))
@@ -1020,7 +1020,12 @@ function Game:execute_command(params)
     if not guid or not M.CATEGORY[cat] then return { ok = false, reason = "usage: " .. M.COMMANDS.setcategory } end
     local ok, why = self:set_category(guid, cat)
     if not ok then return { ok = false, reason = why } end
-    return { ok = true, value = guid .. " is now " .. cat }
+    local finish = done or function() end
+    self:wait_category(guid, cat, function(res)
+      if res.ok then return finish({ ok = true, value = guid .. " is now " .. cat }) end
+      finish({ ok = false, reason = "setcategory failed: " .. tostring(res.reason) })
+    end, self:now_ms())
+    return nil
   elseif verb == "denyunlisted" then
     local v = rest:lower()
     if v ~= "true" and v ~= "false" then return { ok = false, reason = "usage: " .. M.COMMANDS.denyunlisted } end
