@@ -112,7 +112,7 @@ jobs:
       tag: ${{ needs.params.outputs.tag }}
       publish: ${{ needs.params.outputs.publish }}
       pr_number: ${{ github.event.pull_request.number }}
-      # The Astroneer dedicated server is Windows-only (a 2.6 GB Steam depot) and no runtime image
+      # Steam ships the Astroneer dedicated server for Windows (a 2.6 GB depot) and no runtime image
       # runs it here, so the release claims contract verification: the Lua tests above, the
       # UE4SS import check and the reproducible clang-cl build of main.dll. Live proof comes
       # from the runbook against a real Windows server.

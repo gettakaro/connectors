@@ -34,6 +34,7 @@ Monorepo for connector plugins that implement the [Takaro Generic Connector Prot
 | Counter-Strike 2 | [`games/counter-strike2/`](games/counter-strike2/) | C# / .NET 10 (CounterStrikeSharp server plugin) | .NET SDK (`dotnet/sdk:10.0`) |
 | Space Engineers | [`games/space-engineers/`](games/space-engineers/) | C# (plugin loaded by the dedicated server's own plugin loader) | Mono `csc` (`mono:6.12.0.182`) |
 | Voxel Turf | [`games/voxelturf/`](games/voxelturf/) | Lua (server mod in `mods/takaro`) + Rust (relay next to the server) | Cargo (`rust:1.90-bullseye`) |
+| Astroneer | [`games/astroneer/`](games/astroneer/) | Lua + C++ (UE4SS mod inside `AstroServer-Win64-Shipping.exe`) | clang-cl cross-compile (`debian:13.7`) |
 | Counter-Strike 1.6 | [`games/cs16/`](games/cs16/) | C++ (Metamod plugin) + Rust (Takaro core, linked into it) | Cargo + g++ / MinGW (`rust:1.90-bullseye`) |
 | SCP: Secret Laboratory | [`games/scpsl/`](games/scpsl/) | C# (LabAPI plugin) | Mono `csc` (`mono:6.12.0.182`) |
 
@@ -119,6 +120,7 @@ just build-release-arma3 0.1.0
 just build-release-starrupture 0.1.0
 just build-release-space-engineers 0.1.0
 just build-release-voxelturf 0.1.0
+just build-release-astroneer 0.1.0
 just build-release-cs16 0.1.0
 just build-release-scpsl 0.1.0
 ```
@@ -148,6 +150,7 @@ just build-release-scpsl 0.1.0
 - [`games/counter-strike2/`](games/counter-strike2/README.md) is a CounterStrikeSharp plugin inside the CS2 dedicated server (tested on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 - [`games/space-engineers/`](games/space-engineers/README.md) is a .NET Framework server plugin (`Takaro.SpaceEngineers.dll`) loaded by the stock Space Engineers dedicated server from the `<Plugins>` list in `SpaceEngineers-Dedicated.cfg` (tested on Windows), holding the Takaro WebSocket itself. No sidecar, no Torch, players install nothing.
 - [`games/voxelturf/`](games/voxelturf/README.md) is a Lua mod in the Voxel Turf dedicated server's `mods/takaro` folder plus a small relay program (`takaro-voxelturf`, tested on Windows) that holds the Takaro WebSocket. The server's Lua has no network access, so the relay talks to the mod over the server's own external UDP interface on the same machine. Players install nothing.
+- [`games/astroneer/`](games/astroneer/README.md) is a UE4SS mod inside the Astroneer dedicated server (tested on Windows): Lua for the game side and a small native library that holds the Takaro WebSocket and reads the server's own admin console. No sidecar, players install nothing.
 - [`games/cs16/`](games/cs16/README.md) is a Metamod plugin inside the Counter-Strike 1.6 dedicated server (tested on Linux with ReHLDS), holding the Takaro WebSocket itself: one 32-bit library with a small C++ game part and a Rust core. No sidecar, no AMX Mod X needed, players install nothing.
 - [`games/scpsl/`](games/scpsl/README.md) is a LabAPI plugin inside the SCP: Secret Laboratory dedicated server (tested on Linux), holding the Takaro WebSocket itself. No sidecar, players install nothing.
 
