@@ -23,6 +23,8 @@ M.IDENTITY_FILE = "TakaroIdentity.txt"
 M.REGISTERED_FILE = game.REGISTERED_FILE
 M.FIRST_CONNECT_WAIT_MS = 15 * 60 * 1000 -- a catalogue that never finishes must not keep a new server off Takaro
 M.KNOWN_FILE = "known-players.json"
+M.UNSENT_FILE = "takaro-unsent.json" -- joins and leaves Takaro has not confirmed yet
+M.SAVE_UNSENT_EVERY_MS = 1000
 M.GAME_VERSION_RETRY_MS = 10000
 -- All of this mod's Lua runs on the game thread, which can stall while the world loads. A connector that identified
 -- before a stall leaves Takaro waiting on every request until they time out, so it connects only once the world is
@@ -147,6 +149,7 @@ function App:start()
     end,
     timeout_payload = function(action, why, rawArgs) return self.router:fallback(action, why, rawArgs) end,
   })
+  self:restore_unsent() -- before the game hooks: these are older than anything the game reports now
   self.events = events.new({ client = self.client, known = self.known, log = self.log,
     now = function() return self:now() end })
   self:read_game_version(self:now())
@@ -220,6 +223,27 @@ function App:registration_digest()
   return sha256.hex(tostring(self.cfg.url) .. "\n" .. tostring(self.identityToken))
 end
 
+function App:restore_unsent()
+  self.savedKept, self.lastUnsentSave = 0, 0
+  local saved = self.fs.read(self.dir .. "/" .. M.UNSENT_FILE)
+  if not saved then return end
+  local ok, list = pcall(json.decode, saved)
+  if not ok or type(list) ~= "table" then return end
+  for _, e in ipairs(list) do
+    if type(e) == "table" and protocol.KEPT_EVENTS[e.type] and type(e.data) == "table" then
+      self.client:send_event(e.type, e.data)
+    end
+  end
+end
+
+function App:save_unsent(now)
+  local changes = self.client.keptChanges
+  if changes == self.savedKept or now - self.lastUnsentSave < M.SAVE_UNSENT_EVERY_MS then return end
+  self.lastUnsentSave = now
+  local ok, text = pcall(json.encode, self.client:kept_events())
+  if ok and self.fs.write(self.dir .. "/" .. M.UNSENT_FILE, text) then self.savedKept = changes end
+end
+
 function App:connect()
   if not self.native.connect(self.cfg.url, self.cfg.caFile) then
     self.log:error("native transport refused the Takaro URL (must be wss://host[:port]/path)")
@@ -239,6 +263,7 @@ function App:tick()
     if not okg then self.log:error("game tick failed: %s", tostring(errg)) end
   end
   self:maybe_connect(now)
+  self:save_unsent(now)
   if self.client.identified and not self.registered then
     self.registered = self.fs.write(self.dir .. "/" .. M.REGISTERED_FILE, self:registration_digest() .. "\n") == true
   end
