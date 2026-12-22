@@ -178,12 +178,28 @@ local function world()
         if not W.ignoreKick then W.remove_pc(kick) end
         return false, "console answer is not JSON"  -- the server answers with a text line
       end
-      local guid, cat = W.consoleCmd:match("^DSSetPlayerCategoryGuid (%d+) (%a+)$")
-      if guid then
-        rec("SetCategory", guid, cat)
-        local r = entry(guid)
-        if r and not W.ignoreCategory then r.category = game.CATEGORY[cat] end
+      if W.consoleCmd:match("^DSSetPlayerCategoryGuid ") then
+        rec("ReflectedGuidCall", "console-guid-category")  -- the server ignores this form
         return false, "console sent no answer"
+      end
+      local name, cat = W.consoleCmd:match('^DSSetPlayerCategoryForPlayerName "(.-)" (%a+)$')
+      if name then
+        local hit
+        for _, r in ipairs(W.registry) do if r.name == name and r.guid ~= "" then hit = r end end
+        if hit and hit.category == game.CATEGORY.Owner then
+          return true, json.encode({ _message = "attempt to change owner category", status = false })
+        end
+        rec("SetCategory", name, cat)
+        if W.ignoreCategory then return true, json.encode({ _message = "ok", status = true }) end
+        if hit then
+          hit.category = game.CATEGORY[cat]
+        else
+          local only
+          for _, r in ipairs(W.registry) do if r.name == name and r.guid == "" then only = r end end
+          if only then only.category = game.CATEGORY[cat]
+          else W.registry[#W.registry + 1] = { guid = "", name = name, category = game.CATEGORY[cat] } end
+        end
+        return true, json.encode({ _message = "added first join: player=" .. name, status = true })
       end
       local list = {}
       for _, r in ipairs(W.registry) do
@@ -350,7 +366,7 @@ t.test("ban: Blacklisted in the server registry, confirmed by the console, then 
   t.eq(g:ban_player({ gameId = G1, reason = "grief", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) answer = r end),
     nil, "the answer waits for the console to confirm the category")
   settle(g, W, 200)
-  t.deep(calls(W, "SetCategory")[1], { G1, "Blacklisted" })
+  t.deep(calls(W, "SetCategory")[1], { "Alice", "Blacklisted" }, "by name: the server's guid form does nothing")
   t.eq(answer, nil)
   settle(g, W, 3000)
   t.deep(calls(W, "Kick"), { { G1 } })
@@ -361,9 +377,40 @@ t.test("ban: Blacklisted in the server registry, confirmed by the console, then 
   local unban
   t.eq(g:unban_player({ gameId = G1 }, function(r) unban = r end), nil)
   settle(g, W, 200)
-  t.deep(calls(W, "SetCategory")[2], { G1, "Unlisted" })
+  t.deep(calls(W, "SetCategory")[2], { "Alice", "Unlisted" })
   settle(g, W, 1500)
   t.deep(unban, { ok = true })
+  t.deep(g:list_bans().value, {})
+end)
+
+t.test("ban: the server owner is refused at once (the game will not change the owner's category)", function()
+  local W = world()
+  W.add_player(G1, "Alice", { category = game.CATEGORY.Owner })
+  local g = new(W)
+  settle(g, W, 200)
+  local r = g:ban_player({ gameId = G1, reason = "x" }, function() error("no late answer") end)
+  t.deep(r, { ok = false, reason = "ban failed: the server owner cannot be banned (OwnerName in AstroServerSettings.ini)" })
+  settle(g, W, 200)
+  t.eq(#calls(W, "SetCategory"), 0)
+end)
+
+t.test("ban of a player the server knows only by guid: by the name Takaro sends, applied at join", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "", category = game.CATEGORY.Pending }
+  local g = new(W)
+  settle(g, W, 200)
+  local answer
+  g:ban_player({ gameId = G2, name = "Bob", reason = "x" }, function(r) answer = r end)
+  settle(g, W, 1500)
+  t.deep(answer, { ok = true })
+  t.deep(calls(W, "SetCategory")[1], { "Bob", "Blacklisted" })
+  t.eq(g:is_banned(G2), true, "the name entry is what the server applies")
+  t.deep(g:list_bans().value, { { player = { gameId = G2, name = "Bob" }, reason = "x" } })
+  local unban
+  g:unban_player({ gameId = G2 }, function(r) unban = r end)
+  settle(g, W, 1500)
+  t.deep(unban, { ok = true })
+  t.eq(g:is_banned(G2), false)
   t.deep(g:list_bans().value, {})
 end)
 
