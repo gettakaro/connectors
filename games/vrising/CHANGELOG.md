@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/gettakaro/connectors/compare/vrising-v0.1.1...vrising-v0.2.0) (2026-12-22)
+
+
+### Features
+
+* **vrising:** support Steam build 27503232 ([#1421](https://github.com/gettakaro/connectors/issues/1421)) ([7146e15](https://github.com/gettakaro/connectors/commit/7146e15bd12852a75e8692a698d01d9773268006))
+
 ## [0.1.1](https://github.com/gettakaro/connectors/compare/vrising-v0.1.0...vrising-v0.1.1) (2026-12-14)
 
 
