@@ -1,6 +1,7 @@
 // UE4SS C++ mod entry for TakaroAstroneer: holds the Takaro WebSocket (Bridge + WinHTTP transport) and exposes it
 // to the Lua mod of the same name (Mods/TakaroAstroneer/Scripts) as global functions. No game symbols here.
 #include "bridge.h"
+#include "console.h"
 #include "log.h"
 #include "ue4ss_abi.hpp"
 #include "version.h"
@@ -231,6 +232,41 @@ int LuaNowUs(const Lua& L) {
     return 1;
 }
 
+// takaro_console_start(host, port, password, command, timeoutMs) -> id (0 while a query still runs)
+//   host "" = the -multihome address when the server was started with one, else 127.0.0.1
+int LuaConsoleStart(const Lua& L) {
+    try {
+        Args a{L};
+        std::string host = a.Str();
+        int port = (int)a.Int(0);
+        std::string password = a.Str();
+        std::string command = a.Str();
+        int timeoutMs = (int)a.Int(3000);
+        L.set_integer((int64_t)native::ConsoleClient::Get().Start(host, port, password, command, timeoutMs));
+    } catch (...) {
+        L.set_integer(0);
+    }
+    return 1;
+}
+
+// takaro_console_take(id) -> nil while it runs; ok, text once it has finished
+int LuaConsoleTake(const Lua& L) {
+    try {
+        Args a{L};
+        native::ConsoleResult r;
+        if (!native::ConsoleClient::Get().Take((uint64_t)a.Int(0), r)) {
+            L.set_nil();
+            return 1;
+        }
+        L.set_bool(r.ok);
+        L.set_string(r.text);
+        return 2;
+    } catch (...) {
+        L.set_nil();
+        return 1;
+    }
+}
+
 std::mutex g_regMu;
 std::set<const void*> g_registered;
 
@@ -250,6 +286,7 @@ void RegisterLuaFunctions(Lua& lua) {
         {"takaro_status", &LuaStatus},     {"takaro_log", &LuaLog},
         {"takaro_now_ms", &LuaNowMs},      {"takaro_mod_dir", &LuaModDir},
         {"takaro_list_dir", &LuaListDir},  {"takaro_now_us", &LuaNowUs},
+        {"takaro_console_start", &LuaConsoleStart}, {"takaro_console_take", &LuaConsoleTake},
     };
     for (const Fn& f : fns) lua.register_function(f.name, f.fn);
     PluginLog("native: registered %zu Lua functions (TakaroAstroneer native %s)", sizeof fns / sizeof fns[0],
@@ -271,6 +308,7 @@ public:
     }
     ~TakaroAstroneerMod() override {
         native::Bridge::Get().Disconnect();
+        native::ConsoleClient::Get().Shutdown();
         PluginLog("native: TakaroAstroneer native unloaded");
     }
 

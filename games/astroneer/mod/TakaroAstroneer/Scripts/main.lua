@@ -27,6 +27,7 @@ local app = App.new({
     ForEachUObject = ForEachUObject,
     LoopAsync = LoopAsync, ExecuteWithDelay = ExecuteWithDelay, FName = FName,
     list_dir = takaro_list_dir, now_us = takaro_now_us, now_ms = takaro_now_ms,
+    console_start = takaro_console_start, console_take = takaro_console_take,
   },
   native = {
     connect = takaro_connect, disconnect = takaro_disconnect, send = takaro_send, poll = takaro_poll,

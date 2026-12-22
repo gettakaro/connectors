@@ -22,13 +22,16 @@ local function tarray(list)
 end
 
 local function world()
-  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {} }
+  local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {}, consoleQueries = {} }
   local function rec(name, ...) W.calls[#W.calls + 1] = { name = name, args = { ... } } end
   W.rec = rec
   W.settings = obj({ DenyUnlistedPlayers = false })
   setmetatable(W.settings, { __index = function(_, k)
+    if k == "ConsolePort" then return 8779 end
+    if k == "ConsolePassword" then return txt("console-secret") end
     if k == "PlayerProperties" then
       local list = {}
+      if W.propsEmpty then return tarray(list) end  -- current builds: empty while the server runs
       for _, r in ipairs(W.registry) do
         list[#list + 1] = { PlayerGuid = txt(r.guid), PlayerFirstJoinName = txt(r.name), PlayerRecentJoinName = txt(r.name),
           PlayerCategory = r.category }
@@ -44,7 +47,7 @@ local function world()
     DSSetPlayerCategoryGuid = function(_, guid, cat)
       rec("SetCategory", tostring(guid), cat)
       local r = entry(tostring(guid))
-      if r then r.category = game.CATEGORY[cat] end
+      if r and not W.ignoreCategory then r.category = game.CATEGORY[cat] end
     end,
     DSSaveGame = function(_, name) rec("DSSave", name) end,
     DSServerShutdown = function() rec("Shutdown") end,
@@ -84,6 +87,10 @@ local function world()
     W.pcs[#W.pcs + 1] = pc
     return pc, pawn
   end
+  function W.has_pc(guid)
+    for _, pc in ipairs(W.pcs) do if pc.guid == guid then return true end end
+    return false
+  end
   function W.remove_pc(guid)
     local keep = {}
     for _, pc in ipairs(W.pcs) do if pc.guid ~= guid then keep[#keep + 1] = pc end end
@@ -121,6 +128,25 @@ local function world()
       for _, c in ipairs(W.classes) do fn(c) end
     end,
     now_ms = function() return W.now end,
+    -- the server console: DSListPlayers answers from W.registry one call after the start (off-thread in the DLL)
+    console_start = function(host, port, pw, cmd, timeoutMs)
+      if W.consoleBusy then return 0 end
+      W.consoleQueries[#W.consoleQueries + 1] = { host = host, port = port, pw = pw, cmd = cmd, timeoutMs = timeoutMs }
+      W.consoleId = (W.consoleId or 0) + 1
+      W.consolePending = W.consoleId
+      return W.consoleId
+    end,
+    console_take = function(id)
+      if id ~= W.consolePending then return nil end
+      W.consolePending = nil
+      if W.consoleDown then return false, "console refused the connection" end
+      local list = {}
+      for _, r in ipairs(W.registry) do
+        list[#list + 1] = { playerGuid = r.guid, playerCategory = game.CATEGORY_NAME[r.category], playerName = r.name,
+          inGame = W.has_pc(r.guid), index = #list }
+      end
+      return true, json.encode({ playerInfo = list })
+    end,
     now_us = function() return W.now * 1000 end,
   }
   W.fs = {
@@ -143,6 +169,15 @@ local function new(W)
   local log = { info = function(_, ...) logs[#logs + 1] = string.format(...) end }
   log.warn, log.error, log.debug = log.info, log.info, log.info
   return game.new(W.env, log, { mod_dir = "/mod", fs = W.fs }), logs
+end
+
+-- Runs game ticks for ms milliseconds of fake time (console roster reads, delayed kicks, confirmations).
+local function settle(g, W, ms)
+  local stop = W.now + ms
+  while W.now < stop do
+    W.now = W.now + 100
+    g:tick(W.now)
+  end
 end
 
 local function calls(W, name)
@@ -229,22 +264,27 @@ t.test("kick: the reason is shown first, DSKickPlayerGuid follows 2 s later, the
   t.eq(g:kick_player({ gameId = G1 }).ok, false, "offline")
 end)
 
-t.test("ban: Blacklisted in the server registry, then kicked; listBans has reason and expiry; unban works offline", function()
+t.test("ban: Blacklisted in the server registry, confirmed by the console, then kicked; unban works offline", function()
   local W = world()
   W.add_player(G1, "Alice")
   local g = new(W)
+  settle(g, W, 200)
   local answer
-  g:ban_player({ gameId = G1, reason = "grief", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) answer = r end)
+  t.eq(g:ban_player({ gameId = G1, reason = "grief", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) answer = r end),
+    nil, "the answer waits for the console to confirm the category")
   t.deep(calls(W, "SetCategory")[1], { G1, "Blacklisted" })
-  W.now = 2500
-  g:process_delayed_kicks(W.now)
+  t.eq(answer, nil)
+  settle(g, W, 3000)
   t.deep(calls(W, "Kick"), { { G1 } })
   t.deep(answer, { ok = true })
   t.deep(g:list_bans().value, { { player = { gameId = G1, name = "Alice" }, reason = "grief",
     expiresAt = "2099-01-01T00:00:00.000Z" } })
   t.ok(W.files["/mod/takaro-bans.json"]:find("grief", 1, true), "reason kept on disk")
-  t.eq(g:unban_player({ gameId = G1 }).ok, true)
+  local unban
+  t.eq(g:unban_player({ gameId = G1 }, function(r) unban = r end), nil)
   t.deep(calls(W, "SetCategory")[2], { G1, "Unlisted" })
+  settle(g, W, 1500)
+  t.deep(unban, { ok = true })
   t.deep(g:list_bans().value, {})
 end)
 
@@ -252,9 +292,54 @@ t.test("ban of an offline player only changes the category; a guid that is not a
   local W = world()
   W.registry[1] = { guid = G2, name = "Bob", category = 1 }
   local g = new(W)
-  t.deep(g:ban_player({ gameId = G2, reason = "x" }), { ok = true })
+  local answer
+  t.eq(g:ban_player({ gameId = G2, reason = "x" }, function(r) answer = r end), nil)
+  settle(g, W, 1500)
+  t.deep(answer, { ok = true })
+  t.eq(#calls(W, "Kick"), 0)
   t.eq(W.registry[1].category, game.CATEGORY.Blacklisted)
   t.eq(g:ban_player({ gameId = "steam:7656" }).ok, false)
+end)
+
+t.test("a ban the server does not confirm answers a failure, never success", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  W.ignoreCategory = true
+  local g = new(W)
+  local answer
+  g:ban_player({ gameId = G2, reason = "x" }, function(r) answer = r end)
+  settle(g, W, 8000)
+  t.eq(answer.ok, false)
+  t.ok(answer.reason:find("did not confirm", 1, true), answer.reason)
+end)
+
+t.test("current builds: the console roster identifies players while PlayerProperties stays empty", function()
+  local W = world()
+  W.propsEmpty = true
+  W.add_player(G1, "Alice")
+  local g = new(W)
+  t.deep(g:list_players().value, {}, "no guid before the first console read")
+  settle(g, W, 200)
+  local q = W.consoleQueries[1]
+  t.eq(q.cmd, "DSListPlayers")
+  t.eq(q.port, 8779)
+  t.eq(q.host, "", "the DLL picks the bound address")
+  local list = g:list_players().value
+  t.eq(#list, 1)
+  t.eq(list[1].gameId, G1)
+  t.eq(list[1].name, "Alice")
+end)
+
+t.test("console down: identity falls back to PlayerProperties and the failure is logged once", function()
+  local W = world()
+  W.consoleDown = true
+  W.add_player(G1, "Alice")
+  local g, logs = new(W)
+  settle(g, W, 3000)
+  t.eq(g:list_players().value[1].gameId, G1)
+  local n = 0
+  for _, l in ipairs(logs) do if tostring(l):find("console refused", 1, true) then n = n + 1 end end
+  t.eq(n, 1)
 end)
 
 t.test("listBans includes bans set outside Takaro (the game's own blacklist)", function()
@@ -269,6 +354,7 @@ t.test("a timed ban is lifted by the connector when expiresAt passes", function(
   W.registry[1] = { guid = G2, name = "Bob", category = 1 }
   local g = new(W)
   g:ban_player({ gameId = G2, reason = "x", expiresAt = "2026-01-01T00:00:00Z" })
+  settle(g, W, 1500)
   g:expire_bans(game.iso_to_epoch("2025-12-31T23:59:00Z"))
   t.eq(W.registry[1].category, game.CATEGORY.Blacklisted)
   g:expire_bans(game.iso_to_epoch("2026-01-01T00:00:01Z"))

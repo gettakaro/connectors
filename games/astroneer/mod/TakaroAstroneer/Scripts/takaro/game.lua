@@ -3,8 +3,11 @@
 --
 -- Astroneer facts this file relies on (dedicated server 1.45.1.0):
 --  * players: one AstroPlayerController per connection; AAstroPlayerState carries the name and the platform.
---  * the server's own player registry is UAstroServerSettings.PlayerProperties (PlayerGuid, names, category); a
---    ban is the category Blacklisted, which the game itself refuses at join, and Unlisted lifts it.
+--  * the server's own player registry (PlayerGuid, name, category, in game) is answered by its remote console
+--    command DSListPlayers; current builds keep UAstroServerSettings.PlayerProperties empty while the server runs,
+--    so the connector asks the console (native worker thread, never the game thread) and still reads
+--    PlayerProperties for builds that fill it. A ban is the category Blacklisted, which the game itself refuses at
+--    join, and Unlisted lifts it.
 --  * UAstroServerCommExecutor (one per game instance) runs the server's admin commands in process: kick by guid,
 --    set category, save, shutdown.
 --  * items are UItemType classes with a display name (Name) and a PickupActor class that is spawned in the world.
@@ -36,6 +39,10 @@ M.POLL_MS = 1000              -- controller poll: connect/disconnect and deaths
 M.BAN_CHECK_EVERY_MS = 10000
 M.CATALOG_BUDGET_US = 4000
 M.KICK_DELAY_MS = 2000        -- the reason is shown on the player's screen first
+M.ROSTER_MS = 5000            -- console DSListPlayers refresh
+M.ROSTER_FAST_MS = 1000       -- while a connected player has no guid yet, or a category change waits for proof
+M.ROSTER_TIMEOUT_MS = 3000
+M.CONFIRM_MS = 7000           -- a ban/unban answers within Takaro's 10 s request timeout
 M.GIVE_SPREAD = 60            -- cm between spawned items, so a stack does not explode out of one spot
 
 local function str(v)
@@ -61,6 +68,7 @@ function M.new(env, log, opts)
   opts = opts or {}
   local g = setmetatable({ env = env or {}, log = log, cache = {}, online = {}, alive = {}, lastPos = {},
     names = {}, bans = {}, catalogs = {}, delayedKicks = {}, kickQueue = {}, lastPoll = 0, lastBanCheck = 0,
+    roster = { byGuid = {}, byName = {}, ready = false }, lastRoster = -M.ROSTER_MS, waiters = {},
     perf = { ticks = 0, totalUs = 0, maxUs = 0, catalogUs = 0 } }, Game)
   g.modDir = opts.mod_dir or "."
   g.fs = opts.fs or M.default_fs()
@@ -124,12 +132,91 @@ end
 
 -- Identity -------------------------------------------------------------------------------------------------------
 
--- The server's player registry: PlayerGuid -> { guid, firstName, recentName, category }.
+-- The console roster: the server's own DSListPlayers answer, refreshed off the game thread.
+function Game:roster_request(nowMs)
+  if self.rosterQuery or not self.env.console_start then return end
+  local s = self:settings()
+  if not s then return end
+  local okP, port = pcall(function() return s.ConsolePort end)
+  local okW, pw = pcall(function() return str(s.ConsolePassword) end)
+  if not okP or type(port) ~= "number" or port <= 0 then return end
+  local id = self.env.console_start("", math.tointeger(port) or 0, okW and pw or "", "DSListPlayers",
+    M.ROSTER_TIMEOUT_MS)
+  if id and id ~= 0 then
+    self.rosterQuery = id
+    self.lastRoster = nowMs
+  end
+end
+
+function Game:roster_poll(nowMs)
+  if not self.rosterQuery or not self.env.console_take then return end
+  local ok, text = self.env.console_take(self.rosterQuery)
+  if ok == nil then return end
+  self.rosterQuery = nil
+  if ok then
+    local okJ, data = pcall(json.decode, text)
+    if okJ and type(data) == "table" and type(data.playerInfo) == "table" then
+      local byGuid, byName = {}, {}
+      for _, p in ipairs(data.playerInfo) do
+        local guid = p.playerGuid ~= nil and tostring(p.playerGuid) or nil
+        if guid and guid ~= "" and guid ~= "0" then
+          local r = { guid = guid, recentName = p.playerName, firstName = p.playerName,
+            category = M.CATEGORY[p.playerCategory], inGame = p.inGame == true }
+          byGuid[guid] = r
+          if type(p.playerName) == "string" and p.playerName ~= "" then
+            -- two known players with one name: prefer the one in game
+            local prev = byName[p.playerName]
+            if not prev or (r.inGame and not prev.inGame) then byName[p.playerName] = r end
+          end
+        end
+      end
+      self.roster = { byGuid = byGuid, byName = byName, ready = true }
+      self.rosterError = nil
+    else
+      ok, text = false, "console answer is not a player list"
+    end
+  end
+  if not ok then
+    if self.rosterError ~= text then self.log:warn("player roster: %s", tostring(text)) end
+    self.rosterError = text
+  end
+  self:run_waiters(nowMs)
+end
+
+-- Category changes answer once a roster read after the change shows the new category.
+function Game:wait_category(id, category, done, nowMs)
+  self.waiters[#self.waiters + 1] = { id = tostring(id), category = category, done = done,
+    after = nowMs, deadline = nowMs + M.CONFIRM_MS }
+  self.lastRoster = -M.ROSTER_MS  -- refresh at the next tick
+end
+
+function Game:run_waiters(nowMs)
+  if #self.waiters == 0 then return end
+  local keep = {}
+  for _, w in ipairs(self.waiters) do
+    local fresh = self.lastRoster >= w.after and not self.rosterQuery
+    local r = self.roster.byGuid[w.id]
+    if fresh and r and M.CATEGORY_NAME[r.category] == w.category then
+      w.done({ ok = true })
+    elseif fresh and not r and w.category == "Unlisted" then
+      w.done({ ok = true })  -- the server no longer lists the player at all: nothing is blacklisted
+    elseif nowMs >= w.deadline then
+      w.done({ ok = false, reason = string.format("the server did not confirm %s as %s (%s)", w.id, w.category,
+        r and tostring(M.CATEGORY_NAME[r.category]) or (self.rosterError or "not in the player list")) })
+    else
+      keep[#keep + 1] = w
+    end
+  end
+  self.waiters = keep
+end
+
+-- The server's player registry: PlayerGuid -> { guid, firstName, recentName, category[, inGame] }.
+-- PlayerProperties (builds that fill it), overlaid by the console roster (the running server's own answer).
 function Game:registry()
   local s = self:settings()
   local out, byName = {}, {}
   if not s then return out, byName end
-  s.PlayerProperties:ForEach(function(_, e)
+  local ok = pcall(function() s.PlayerProperties:ForEach(function(_, e)
     local p = e:get()
     local r = { guid = str(p.PlayerGuid), firstName = str(p.PlayerFirstJoinName), recentName = str(p.PlayerRecentJoinName),
       category = p.PlayerCategory }
@@ -137,7 +224,10 @@ function Game:registry()
       out[r.guid] = r
       if r.recentName and r.recentName ~= "" then byName[r.recentName] = r end
     end
-  end)
+  end) end)
+  if not ok then out, byName = {}, {} end
+  for guid, r in pairs(self.roster.byGuid) do out[guid] = r end
+  for name, r in pairs(self.roster.byName) do byName[name] = r end
   return out, byName
 end
 
@@ -150,7 +240,10 @@ function Game:identity_of(pc, byName)
   local okP, platform = pcall(function() return ps.Platform end)
   local entry = byName and byName[name]
   local id = entry and entry.guid
-  if not id or id == "" then return nil end
+  if not id or id == "" then
+    self.unidentified = true  -- connected, but the roster does not list the name yet
+    return nil
+  end
   return { pc = pc, id = id, name = name, platform = okP and M.PLATFORMS[platform] or nil }
 end
 
@@ -158,6 +251,7 @@ end
 function Game:controllers()
   local list = self.env.FindAllOf and self.env.FindAllOf(M.UE.PlayerController) or nil
   local out = {}
+  self.unidentified = false
   if not list or #list == 0 then return out end
   local _, byName = self:registry()
   for _, pc in ipairs(list) do
@@ -362,37 +456,48 @@ function Game:set_category(id, category)
   if not guid then return false, "not an Astroneer player guid: " .. tostring(id) end
   local ok, err = pcall(function() ex:DSSetPlayerCategoryGuid(guid, category) end)
   if not ok then return false, tostring(err) end
-  local reg = self:registry()
-  local r = reg[tostring(id)]
-  if r and M.CATEGORY_NAME[r.category] ~= category then
-    return false, string.format("category is %s, not %s", tostring(M.CATEGORY_NAME[r.category]), category)
-  end
   return true
 end
 
+-- Ban = the game's own category Blacklisted (refused at join), confirmed by a roster read before answering; an
+-- online player is then shown the reason and kicked.
 function Game:ban_player(params, done)
   self:load_bans()
   local id = tostring(params.gameId)
+  local online = self:find(id)
   local ok, why = self:set_category(id, "Blacklisted")
   if not ok then return { ok = false, reason = "ban failed: " .. tostring(why) } end
   self.bans[id] = { reason = params.reason, expiresAt = params.expiresAt, at = os.time(), name = params.name or self.names[id] }
   self:save_bans()
-  if self:find(id) then return self:schedule_kick(id, params.reason or "Banned", "You are banned: ", done) end
-  return { ok = true }
+  local finish = done or function() end
+  self:wait_category(id, "Blacklisted", function(res)
+    if not res.ok then return finish({ ok = false, reason = "ban failed: " .. tostring(res.reason) }) end
+    if online and self:find(id) then
+      local r = self:schedule_kick(id, params.reason or "Banned", "You are banned: ", finish)
+      if r then finish(r) end
+    else
+      finish({ ok = true })
+    end
+  end, self:now_ms())
+  return nil
 end
 
-function Game:unban_player(params)
+function Game:unban_player(params, done)
   self:load_bans()
   local id = tostring(params.gameId)
-  local reg = self:registry()
-  local r = reg[id]
-  if r and r.category == M.CATEGORY.Blacklisted then
-    local ok, why = self:set_category(id, "Unlisted")
-    if not ok then return { ok = false, reason = "unban failed: " .. tostring(why) } end
-  end
+  local finish = done or function() end
+  local r = self:registry()[id]
   self.bans[id] = nil
   self:save_bans()
-  return { ok = true }
+  if r and r.category ~= M.CATEGORY.Blacklisted then return { ok = true } end
+  -- Blacklisted, or not known yet (a roster read is pending): set Unlisted and confirm it.
+  local ok, why = self:set_category(id, "Unlisted")
+  if not ok then return { ok = false, reason = "unban failed: " .. tostring(why) } end
+  self:wait_category(id, "Unlisted", function(res)
+    if res.ok then return finish({ ok = true }) end
+    finish({ ok = false, reason = "unban failed: " .. tostring(res.reason) })
+  end, self:now_ms())
+  return nil
 end
 
 -- Every Blacklisted player in the server's registry, with the reason and expiry the connector kept for it.
@@ -761,6 +866,10 @@ end
 
 function Game:tick(nowMs)
   local t0 = self:now_us()
+  self:roster_poll(nowMs)
+  local every = (self.unidentified or #self.waiters > 0) and M.ROSTER_FAST_MS or M.ROSTER_MS
+  if self:world_loaded() and nowMs - self.lastRoster >= every then self:roster_request(nowMs) end
+  if #self.waiters > 0 then self:run_waiters(nowMs) end
   if not self.catalogKicked and self:world_loaded() then
     self.catalogKicked = true
     pcall(self.catalog_start, self)
