@@ -12,7 +12,7 @@ Takaro game server of type Generic with its registration token.
 
 ### 1. Download
 
-From https://takaro.io/connectors/vrising, download `takaro-vrising-windows-25169871-<version>.zip`.
+From https://takaro.io/connectors/vrising, download `takaro-vrising-windows-27503232-<version>.zip`.
 
 ### 2. Install
 
@@ -51,7 +51,7 @@ the same log.
 
 ## What works, what doesn't
 
-Checked on V Rising 1.1.15.0 (Windows server under Wine on Linux, BepInExPack V Rising 1.733.2), 2026-12-08.
+Checked on V Rising 1.1.16.0 (Windows server under Wine on Linux, BepInExPack V Rising 1.733.2), 2026-12-22.
 ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |

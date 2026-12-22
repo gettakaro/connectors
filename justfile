@@ -96,7 +96,7 @@ build-release-gmod version out-dir='dist' target='linux-27128718':
     ./games/gmod/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the V Rising connector release zip for one catalog target into <out-dir>
-build-release-vrising version out-dir='dist' target='windows-25169871':
+build-release-vrising version out-dir='dist' target='windows-27503232':
     ./games/vrising/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Arma 3 connector release zip (Linux and Windows servers) into <out-dir>

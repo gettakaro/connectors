@@ -4,15 +4,15 @@
   "game": "vrising",
   "platform": "windows",
   "revision": "25169871",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
-    "since": "2026-12-08",
+    "status": "retired",
+    "since": "2026-12-22",
     "evidence": [
       "games/vrising/capabilities.json (status per action and event, checked by the contract tests)",
       "games/vrising/scripts/test.sh (contract tests with a fake Takaro)"
     ],
-    "notes": "V Rising dedicated server 1.1.15.0, Steam build 25169871 on the public branch, with BepInExPack V Rising 1.733.2. Steam ships the server for Windows; it was tested under Wine on Linux. The plugin compiles against the IL2CPP interop assemblies of this exact build."
+    "notes": "V Rising dedicated server 1.1.15.0, Steam build 25169871 on the public branch, with BepInExPack V Rising 1.733.2. Steam ships the server for Windows; it was tested under Wine on Linux. The plugin compiles against the IL2CPP interop assemblies of this exact build. Retired 2026-12-22: public build 27503232 replaced it and Steam no longer serves its server manifest anonymously."
   },
   "inputs": {
     "server": {
