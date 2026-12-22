@@ -35,6 +35,7 @@ M.CATEGORY = { Pending = 0, Unlisted = 1, Blacklisted = 2, DeadListed = 3, White
 M.CATEGORY_NAME = {}
 for k, v in pairs(M.CATEGORY) do M.CATEGORY_NAME[v] = k end
 
+M.SLOW_STEP_US = 50000         -- a tick step this slow is logged with its name
 M.POLL_MS = 1000              -- controller poll: connect/disconnect and deaths
 M.BAN_CHECK_EVERY_MS = 10000
 M.CATALOG_BUDGET_US = 4000
@@ -1075,33 +1076,51 @@ end
 
 function Game:tick(nowMs)
   local t0 = self:now_us()
-  self:roster_poll(nowMs)
+  local marks, last = nil, t0
+  local function mark(name)
+    local t = self:now_us()
+    if t - last >= M.SLOW_STEP_US then
+      marks = marks or {}
+      marks[#marks + 1] = string.format("%s=%dms", name, math.floor((t - last) / 1000))
+    end
+    last = t
+  end
+  self:roster_poll(nowMs); mark("roster")
   if self.consoleJob or #self.consoleJobs > 0 then self:console_pump() end
+  mark("console")
   local every = (self.unidentified or #self.waiters > 0) and M.ROSTER_FAST_MS or M.ROSTER_MS
   if self:world_loaded() and nowMs - self.lastRoster >= every then self:roster_request(nowMs) end
+  mark("rosterRequest")
   if #self.waiters > 0 then self:run_waiters(nowMs) end
+  mark("waiters")
   if #self.teleports > 0 then self:run_teleports(nowMs) end
+  mark("teleports")
   if #self.leaving > 0 then self:run_leaving(nowMs) end
+  mark("leaving")
   if not self.catalogKicked and self:world_loaded() then
     self.catalogKicked = true
     pcall(self.catalog_start, self)
   end
   local c = self.catalogs.items
   if c and c.started and not c.done then self:catalog_step(M.CATALOG_BUDGET_US) end
+  mark("catalog")
   if #self.delayedKicks > 0 then self:process_delayed_kicks(nowMs) end
   if self.events and nowMs - self.lastPoll >= M.POLL_MS then
     self.lastPoll = nowMs
     local ok, err = pcall(self.poll, self, nowMs)
     if not ok then self.log:warn("poll: %s", tostring(err)) end
   end
+  mark("poll")
   if nowMs - self.lastBanCheck >= M.BAN_CHECK_EVERY_MS then
     self.lastBanCheck = nowMs
     pcall(self.expire_bans, self, os.time())
   end
+  mark("bans")
   local dt = self:now_us() - t0
   self.perf.ticks = self.perf.ticks + 1
   self.perf.totalUs = self.perf.totalUs + dt
   if dt > self.perf.maxUs then self.perf.maxUs = dt end
+  if marks then self.log:info("slow game tick %dms: %s", math.floor(dt / 1000), table.concat(marks, " ")) end
 end
 
 function Game:perf_summary()
