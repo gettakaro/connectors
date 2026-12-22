@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-27483470",
+  "game": "dune",
+  "platform": "linux",
+  "revision": "27483470",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-21",
+    "evidence": [
+      "games/dune/sidecar/src/__tests__/ (contract level, every build, over a mock battlegroup)",
+      "games/dune/mod/tests/unit_test.cpp (plugin unit level)",
+      "real PC client 27483329 (in-game 1.6.05.1) through Takaro on this pin, artifacts from `takaro-maint build --target linux-27483470 --version 0.11.2-rc.1417`, 2026-12-21: player-connected 69f3e197-f69e-4629-8ed3-4ed40febb7f1, chat-message 77cee54f-baab-4cb7-8884-ef88e98a7a32, command-executed 98f6b01c-3eed-41b4-98ac-1c95a356037c, entity-killed 9b012f35-261d-4973-9807-3591cdcc6187, player-death d9a4ccfa-420f-41eb-bad3-17b19eab0a22, player-kicked 752c0026-def4-4b9e-954d-ef85aba412c4, player-banned 9bf926c8-2e2c-413d-92a8-d350dc9c4db9 with a refused rejoin, player-unbanned f38d92ab-fd95-4837-bc98-e8d4692be61d, voluntary leave -> player-disconnected 54f9d7f7-0402-405f-a3b8-e02e37e46857; testReachability, getPlayers, getPlayerInventory, getPlayerLocation, getPlayerProgression, sendMessage, executeConsoleCommand, giveItem, teleportPlayer and shutdown checked against the client; Discord relay both ways."
+    ],
+    "notes": "Exact Steam pin of the self-hosted server package head observed 2026-12-21 (depot 4754532 manifest 8705258476964401359): image bundle 2207598-0-shipping, game 1.6.05.1, code branch sb-1.6.05.0 (unchanged, so the database name stays dune_sb_1_6_05_0; db-init applies one patch, DA-31785_fix_vehicle_module_durability_after_augment_bug). All eleven pinned files hashed identically over two independent downloads (takaro-maint steam pin and a separate DepotDownloader fetch). The item and entity tables extracted from this build's game data are identical to those of 27415493. The plugin's resolver re-validates on the new map binary (ELF build id 0fa55b7586d22e7f243e152f23fc23751a6aea8f): 3/3 required symbols, ProcessEvent slot 86. Everything said about install and verification in the linux-25689360 record applies here unchanged."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 4754530,
+      "branch": "public",
+      "buildid": 27483470,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "4754532": {
+          "manifest": "8705258476964401359",
+          "size": 5550589577,
+          "files": 75
+        }
+      },
+      "files": {
+        "images/battlegroup/server-bg-director.tar": {
+          "sha256": "2ccb102dc6e0d70a02d798e00b71305e6918a62c9c3a2e27b8281fd1833b495e",
+          "size": 104374272
+        },
+        "images/battlegroup/server-db-utils.tar": {
+          "sha256": "9a84dcef117018859e15d04f0b4f5b47daf72f65e2a41df987cfbb17b0c0eb88",
+          "size": 40336896
+        },
+        "images/battlegroup/server-gateway.tar": {
+          "sha256": "0a7103257e122ffd2fe13746fdb5ac1c0749b0abd46156974cdbc01934319042",
+          "size": 27489280
+        },
+        "images/battlegroup/server-rabbitmq.tar": {
+          "sha256": "f5e29eafae76df4dd4aa04b52672c3237f35a230aac33658b33f8df81c0e389f",
+          "size": 86023168
+        },
+        "images/battlegroup/server-text-router.tar": {
+          "sha256": "402178a94700e026ec1278bf6c981a4ee336cd8209603bcbe388b4e9eb07fd8a",
+          "size": 100499968
+        },
+        "images/battlegroup/server.tar": {
+          "sha256": "5a4d2a37287c4ca13aa567edd98e63f94cb6dccbe31329a32a08d841072012fa",
+          "size": 4778314752
+        },
+        "images/battlegroup/version.txt": {
+          "sha256": "05bc01aa517a9c62cd05feda24ee0281a60f79df48fdda4b392ab5fdc40185b3",
+          "size": 18
+        },
+        "images/operators/version.txt": {
+          "sha256": "754a821d671b2f29d4723900e691dcdc04936bb43446b7208d17cf76be46376f",
+          "size": 6
+        },
+        "images/prerequisites/igw-postgres.tar": {
+          "sha256": "740113dca15e96808abf02ee09e51e36c3422acd64a5b9692c2df686d5e0b48b",
+          "size": 147850240
+        },
+        "scripts/battlegroup.sh": {
+          "sha256": "4e4b94aec678e4ce7f25f5d53aaa0af20697f97b886ba1dacfbf64426d8c6171",
+          "size": 31689
+        },
+        "scripts/setup/world.sh": {
+          "sha256": "e3da2963a018a8654bd6b247ac1b3d2967e5ba8541b5d7072040f2548630eee4",
+          "size": 5670
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22.23.2-bookworm",
+      "digest": "sha256:dd5847a04b0deee391fa145f1f4c6d214196668b6bcc7988ebed67249f226844",
+      "env": {
+        "HOME": "/tmp"
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/dune/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "node",
+      "tag": "22.23.2-bookworm",
+      "digest": "sha256:dd5847a04b0deee391fa145f1f4c6d214196668b6bcc7988ebed67249f226844"
+    },
+    "references": [
+      "images/battlegroup/server.tar"
+    ],
+    "deps": {
+      "amqplib": {
+        "coordinate": "npm:amqplib:0.10.9",
+        "sha256": "f3102ba19abf66322e179f236756ecd8c7c835c2f7d56ab3236c7fc7572b7357",
+        "resolvedCoordinate": "https://registry.npmjs.org/amqplib/-/amqplib-0.10.9.tgz"
+      },
+      "pg": {
+        "coordinate": "npm:pg:8.23.0",
+        "sha256": "d9db7902694dbe59fd5ca21d6521b054cf030aa9360eba7a2f301ad1af10f4ac",
+        "resolvedCoordinate": "https://registry.npmjs.org/pg/-/pg-8.23.0.tgz"
+      },
+      "ws": {
+        "coordinate": "npm:ws:8.21.3",
+        "sha256": "df3454ef205791ce50b5b9241762dcf9bfe1aa9f7f01d3057229be7dac0c2dc3",
+        "resolvedCoordinate": "https://registry.npmjs.org/ws/-/ws-8.21.3.tgz"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "sidecar",
+      "artifact": "takaro-dune-sidecar-linux-27483470-{version}.tar.gz",
+      "installDir": "TakaroDuneSidecar"
+    },
+    {
+      "role": "plugin",
+      "artifact": "takaro-dune-plugin-linux-27483470-{version}.tar.gz",
+      "installDir": "TakaroDunePlugin"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": [
+      "startup",
+      "connector-load",
+      "identify",
+      "heartbeat",
+      "players",
+      "catalog-items",
+      "catalog-entities",
+      "console",
+      "shutdown"
+    ]
+  },
+  "preserve": [
+    "saved/",
+    "postgres/",
+    "rmq-admin/",
+    "rmq-game/",
+    "tls/",
+    "TakaroDuneSidecar/",
+    "TakaroDunePlugin/"
+  ],
+  "notes": "One pinned Node image serves both halves of the build: the sidecar is TypeScript, and node:*-bookworm (not slim) carries the g++ the LD_PRELOAD plugin needs, on the same glibc 2.36 as the Funcom server image — a plugin built on anything newer would fail to preload. The server itself is not run from this image: it is Funcom's own seabass-server image, loaded out of the depot above and tagged 2207598-0-shipping. The game client is a different Steam app (1172710) and is not pinned here; the public client of 2026-12-21 joins this build."
+}
