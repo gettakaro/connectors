@@ -65,6 +65,9 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
         RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
         RegisterEventHandler<EventOtherDeath>(OnOtherDeath);
+        AddCommandListener("say", OnCommandWhileLeaving);
+        AddCommandListener("say_team", OnCommandWhileLeaving);
+        AddCommandListener("jointeam", OnCommandWhileLeaving);
         AddCommandListener("say", OnSay, HookMode.Post);
         AddCommandListener("say_team", OnSayTeam, HookMode.Post);
 
@@ -156,11 +159,8 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
             var controller = CounterStrikeSharp.API.Utilities.GetPlayerFromSlot(slot);
             // The slot may have been reused since the callback was queued.
             if (controller?.AuthorizedSteamID?.SteamId64 != steamId.SteamId64) return;
-            if (bans?.IsBanned(steamId.SteamId64.ToString()) == true)
-            {
-                controller?.Disconnect(CounterStrikeSharp.API.ValveConstants.Protobuf.NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED);
-                return;
-            }
+            // A banned player is told why once they are in the game and can read it.
+            if (bans?.IsBanned(steamId.SteamId64.ToString()) == true) return;
             RememberAuthenticatedPlayer(controller);
         });
 
@@ -169,9 +169,10 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         var player = MapPlayer(controller);
         if (player is not null)
         {
-            if (bans?.IsBanned(player.GameId) == true)
+            if (bans?.Find(player.GameId) is { } ban)
             {
-                controller?.Disconnect(CounterStrikeSharp.API.ValveConstants.Protobuf.NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED);
+                // Before the player is fully in the game they cannot see the reason yet.
+                if (emitConnected && controller is not null) adapter?.Remove(controller, banned: true, ban.Reason);
                 return;
             }
             if (!knownPlayers.ContainsKey(player.GameId))
@@ -255,6 +256,10 @@ public sealed class TakaroCs2Plugin : BasePlugin, IPluginConfig<Cs2TakaroConfig>
         _ = EmitAsync("entity-killed", EventFactory.EntityKilled(attacker, entity, weapon));
         return HookResult.Continue;
     }
+
+    // A player who is about to be removed cannot chat or join a team in the meantime.
+    private HookResult OnCommandWhileLeaving(CCSPlayerController? player, CommandInfo commandInfo) =>
+        player is not null && adapter?.IsLeaving(player) == true ? HookResult.Handled : HookResult.Continue;
 
     private HookResult OnSay(CCSPlayerController? player, CommandInfo commandInfo) =>
         OnChat(player, commandInfo, teamOnly: false);

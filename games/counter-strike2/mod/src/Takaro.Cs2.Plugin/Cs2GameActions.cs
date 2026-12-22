@@ -128,7 +128,7 @@ public sealed partial class Cs2ServerAdapter
         {
             var target = FindController(identifier);
             if (target is null) return TakaroActionResult.Fail("player_not_found", "Player is not online and authenticated.");
-            target.Disconnect(NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKED);
+            Remove(target, banned: false, reason);
             return TakaroActionResult.Ok();
         }, cancellationToken);
 
@@ -147,7 +147,7 @@ public sealed partial class Cs2ServerAdapter
             var target = FindController(identifier);
             if (bans is null) return TakaroActionResult.Fail("ban_store_unavailable", "Ban store is not loaded.");
             bans.Add(steamId, string.IsNullOrWhiteSpace(target?.PlayerName) ? playerStore?.Find(steamId)?.Name ?? steamId : target.PlayerName, reason ?? "Takaro ban", expiry);
-            target?.Disconnect(NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED);
+            if (target is not null) Remove(target, banned: true, reason);
             return TakaroActionResult.Ok();
         }, cancellationToken);
 
@@ -175,6 +175,40 @@ public sealed partial class Cs2ServerAdapter
             Server.NextWorldUpdate(() => Server.ExecuteCommand("quit"));
         });
         return Task.FromResult(TakaroActionResult.Ok());
+    }
+
+    private readonly HashSet<int> leaving = [];
+
+    public bool IsLeaving(CCSPlayerController controller) => controller.UserId is { } userId && leaving.Contains(userId);
+
+    /// <summary>
+    /// Tells the player why, then disconnects them. Game thread only. The request is answered
+    /// before the delay ends, so it does not hold up other requests.
+    /// </summary>
+    public void Remove(CCSPlayerController controller, bool banned, string? reason)
+    {
+        if (controller.UserId is not { } userId || !leaving.Add(userId)) return;
+        var notice = Cs2RemovalNotice.Text(banned, reason);
+        // A banned player waits in spectators, out of the round.
+        if (banned && controller.Team > CsTeam.Spectator) controller.ChangeTeam(CsTeam.Spectator);
+        controller.PrintToChat(notice);
+        controller.PrintToCenterAlert(notice);
+        // The console keeps the line after the disconnect.
+        controller.PrintToConsole(notice);
+        var code = banned
+            ? NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED
+            : NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKED;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(Cs2RemovalNotice.Delay);
+            Server.NextWorldUpdate(() =>
+            {
+                // The userid is new on every connection, so a player who already left is not found.
+                var target = Utilities.GetPlayerFromUserid(userId);
+                leaving.Remove(userId);
+                if (target is { IsValid: true }) target.Disconnect(code);
+            });
+        });
     }
 
     private static CCSPlayerController? FindController(string identifier) =>

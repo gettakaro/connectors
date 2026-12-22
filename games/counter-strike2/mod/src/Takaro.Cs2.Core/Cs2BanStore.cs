@@ -39,7 +39,9 @@ public sealed class Cs2BanStore
 
     private static bool HasName(Cs2Ban ban) => !string.IsNullOrWhiteSpace(ban.Name) && ban.Name != ban.SteamId64;
 
-    public bool IsBanned(string steamId64) => Active().Any(entry => entry.SteamId64 == steamId64);
+    public Cs2Ban? Find(string steamId64) => Active().FirstOrDefault(entry => entry.SteamId64 == steamId64);
+
+    public bool IsBanned(string steamId64) => Find(steamId64) is not null;
 
     public void Add(string steamId64, string name, string reason, DateTimeOffset? expiresAt)
     {

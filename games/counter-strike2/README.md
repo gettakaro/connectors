@@ -76,8 +76,8 @@ Checked on CS2 build 27459479, 2026-12-20. ✅ works, ⚠️ works with a limit,
 | World map | ✅ | The radar image, for maps with prepared files. |
 | Send a message | ✅ | To everyone or to one player. |
 | Console commands | ⚠️ | Reads the value of a ConVar you allow; other commands are refused. |
-| Kick | ✅ | |
-| Ban and unban | ✅ | By SteamID64; bans survive a restart. |
+| Kick | ✅ | The player reads the reason in game for 5 seconds, then is disconnected. CS2's disconnect screen only shows the game's own text. |
+| Ban and unban | ✅ | By SteamID64; bans survive a restart. The reason is shown like a kick's, also when a banned player tries to rejoin. |
 | Ban list | ✅ | A banned player this server has never seen is enforced, but not listed. |
 | Give an item | ⚠️ | One at a time; the weapon it replaces drops on the ground, and a weapon is lost when the round resets. |
 | Shop | ⚠️ | Currency and orders work. A listing with a quantity above one fails delivery, so sell single items. |
