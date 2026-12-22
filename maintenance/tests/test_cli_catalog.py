@@ -420,6 +420,7 @@ def test_the_wired_fixture_serves_exactly_the_targets_it_says(wired: Any) -> Non
         "windows-26515168": "no repinner for platform 'windows'",
         "windows-26564816": "no repinner for platform 'windows'",
         "windows-26749470": "no repinner for platform 'windows'",
+        "windows-27513674": "no repinner for platform 'windows'",
         "linux-27128718": "no repinner for platform 'linux'",
         "windows-27128718": "no repinner for platform 'windows'",
         "linux-25947352": "no repinner for platform 'linux'",
