@@ -65,7 +65,8 @@ M.actions = {
   testReachability = rec("live-supported", "{ connectable, reason }",
     "Checks the live world (AstroGameMode and AstroServerCommExecutor found)."),
   shutdown = rec("live-supported", "{ success, errorMessage? }",
-    "Gated by ENABLE_DESTRUCTIVE_COMMANDS; saves, then AstroServerCommExecutor:DSServerShutdown after the response."),
+    "Gated by ENABLE_DESTRUCTIVE_COMMANDS; saves the world, answers, then stops the server through its own console "
+      .. "(Ctrl+C, the engine's normal exit; the game's DSServerShutdown does not stop it)."),
   getMapInfo = rec("schema-fallback",
     "{ enabled: false, mapBlockSize: 0, maxZoom: 0, mapSizeX: 0, mapSizeY: 0, mapSizeZ: 0 }",
     "Astroneer's worlds are planets (spheres); there is no flat map. A disabled map DTO keeps validation happy.",

@@ -167,6 +167,8 @@ local function world()
     now_ms = function() return W.now end,
     -- the server console: DSListPlayers answers from W.registry one call after the start (off-thread in the DLL)
     unique_net_id = function(addr) W.netReads = (W.netReads or 0) + 1 return W.netIds[addr] end,
+    request_exit = function() rec("RequestExit") return true end,
+    exit_now = function() rec("ExitNow") end,
     console_start = function(host, port, pw, cmd, timeoutMs)
       if W.consoleBusy then return 0 end
       W.consoleQueries[#W.consoleQueries + 1] = { host = host, port = port, pw = pw, cmd = cmd, timeoutMs = timeoutMs }
@@ -713,11 +715,25 @@ t.test("executeConsoleCommand: real output from the server's command executor; u
   t.ok(r.reason:find("unknown command", 1, true))
 end)
 
-t.test("shutdown saves and shuts down through the executor", function()
+t.test("shutdown saves, answers, then requests the exit through the console and ends a server that keeps running", function()
   local W = world()
   local g = new(W)
-  t.deep(g:shutdown(), { ok = true })
-  t.deep({ calls(W, "Save")[1], #calls(W, "Shutdown") }, { { "" }, 1 })
+  local r = g:shutdown()
+  t.eq(r.ok, true)
+  t.eq(#calls(W, "Save"), 1)
+  t.eq(#calls(W, "Shutdown"), 0, "the game's DSServerShutdown does not stop the server")
+  t.eq(g:shutdown().value, "the server is already stopping")
+  W.now = W.now + 7000; g:tick(W.now)
+  t.eq(#calls(W, "RequestExit"), 0, "not before the save has had its time")
+  W.now = W.now + 1000; g:tick(W.now)
+  t.eq(#calls(W, "RequestExit"), 1)
+  W.now = W.now + 89000; g:tick(W.now)
+  t.eq(#calls(W, "ExitNow"), 0)
+  W.now = W.now + 1000; g:tick(W.now); g:tick(W.now)
+  t.eq(#calls(W, "ExitNow"), 1, "ended once when the normal exit did not happen")
+  local W2 = world()
+  W2.env.request_exit = nil
+  t.eq(new(W2):shutdown().ok, false, "no native helper, no success")
 end)
 
 t.test("game version from GeneralProjectSettings", function()

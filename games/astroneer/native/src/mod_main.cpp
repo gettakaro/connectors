@@ -1,5 +1,6 @@
 // UE4SS C++ mod entry for TakaroAstroneer: holds the Takaro WebSocket (Bridge + WinHTTP transport) and exposes it
 // to the Lua mod of the same name (Mods/TakaroAstroneer/Scripts) as global functions. No game symbols here.
+#include <windows.h>
 #include "bridge.h"
 #include "console.h"
 #include "netid.h"
@@ -280,6 +281,25 @@ int LuaUniqueNetId(const Lua& L) {
     return 1;
 }
 
+// takaro_request_exit() -> true once a console Ctrl+C (or Ctrl+Break) went to this server's own console: the engine
+// handles it like an operator pressing Ctrl+C in the server window and exits the normal way. The game's own
+// DSServerShutdown does not stop the dedicated server on current builds.
+int LuaRequestExit(const Lua& L) {
+    BOOL ok = GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0);
+    if (!ok) ok = GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, 0);
+    PluginLog("native: exit requested through the server console (%s)", ok ? "sent" : "failed");
+    L.set_bool(ok != FALSE);
+    return 1;
+}
+
+// takaro_exit_now() ends the server process. Only for a shutdown whose save is done and whose normal exit did not
+// happen in time.
+int LuaExitNow(const Lua&) {
+    PluginLog("native: the normal exit did not happen in time; ending the server process");
+    TerminateProcess(GetCurrentProcess(), 0);
+    return 0;
+}
+
 std::mutex g_regMu;
 std::set<const void*> g_registered;
 
@@ -301,6 +321,7 @@ void RegisterLuaFunctions(Lua& lua) {
         {"takaro_list_dir", &LuaListDir},  {"takaro_now_us", &LuaNowUs},
         {"takaro_console_start", &LuaConsoleStart}, {"takaro_console_take", &LuaConsoleTake},
         {"takaro_unique_net_id", &LuaUniqueNetId},
+        {"takaro_request_exit", &LuaRequestExit}, {"takaro_exit_now", &LuaExitNow},
     };
     for (const Fn& f : fns) lua.register_function(f.name, f.fn);
     PluginLog("native: registered %zu Lua functions (TakaroAstroneer native %s)", sizeof fns / sizeof fns[0],

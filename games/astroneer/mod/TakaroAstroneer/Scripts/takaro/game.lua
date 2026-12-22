@@ -1036,13 +1036,36 @@ function Game:execute_command(params)
   end)(), ", ") }
 end
 
+-- shutdown: save the world, answer, then stop the server. The game's own DSServerShutdown (reflected or over the
+-- server console) does not stop the dedicated server on current builds, so the exit is requested the way an
+-- operator does it: Ctrl+C in the server's console window, which the engine handles with a normal exit. A server
+-- still running EXIT_FORCE_AFTER_MS later (its save long done) is ended.
+M.EXIT_SAVE_WAIT_MS = 8000
+M.EXIT_FORCE_AFTER_MS = 90000
 function Game:shutdown()
-  local ex = self:executor()
-  if not ex then return { ok = false, reason = "AstroServerCommExecutor not found" } end
+  if not self.env.request_exit then return { ok = false, reason = "the native exit helper is missing" } end
+  if self.exitPlan then return { ok = true, value = "the server is already stopping" } end
   local gm = self:game_mode()
-  if gm then pcall(function() gm:ServerSaveGame() end) end
-  ex:DSServerShutdown()
-  return { ok = true }
+  if not gm then return { ok = false, reason = "the game mode is not loaded yet" } end
+  local okS = pcall(function() gm:ServerSaveGame() end)
+  if not okS then return { ok = false, reason = "the world save did not start; the server keeps running" } end
+  local now = self:now_ms()
+  self.exitPlan = { at = now + M.EXIT_SAVE_WAIT_MS, forceAt = now + M.EXIT_SAVE_WAIT_MS + M.EXIT_FORCE_AFTER_MS }
+  self.log:info("shutdown: world save started; the server stops in %d s", M.EXIT_SAVE_WAIT_MS // 1000)
+  return { ok = true, value = "saving the world; the server stops in a few seconds" }
+end
+
+function Game:run_exit(nowMs)
+  local x = self.exitPlan
+  if not x.requested and nowMs >= x.at then
+    x.requested = true
+    local ok = self.env.request_exit()
+    if not ok then self.log:warn("shutdown: the console exit request failed; ending the server at the deadline") end
+  elseif x.requested and nowMs >= x.forceAt and not x.forced then
+    x.forced = true
+    self.log:warn("shutdown: still running %d s after the exit request; ending the server", M.EXIT_FORCE_AFTER_MS // 1000)
+    if self.env.exit_now then self.env.exit_now() end
+  end
 end
 
 -- Events ----------------------------------------------------------------------------------------------------
@@ -1137,6 +1160,7 @@ function Game:tick(nowMs)
   if c and c.started and not c.done then self:catalog_step(M.CATALOG_BUDGET_US) end
   mark("catalog")
   if #self.delayedKicks > 0 then self:process_delayed_kicks(nowMs) end
+  if self.exitPlan then self:run_exit(nowMs) end
   if self.events and nowMs - self.lastPoll >= M.POLL_MS then
     self.lastPoll = nowMs
     local ok, err = pcall(self.poll, self, nowMs)
