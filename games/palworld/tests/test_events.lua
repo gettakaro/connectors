@@ -117,4 +117,33 @@ t.test("the event queue is bounded while Takaro is unreachable (oldest dropped)"
   t.eq(native.frames("gameEvent")[1].msg.payload.data.msg, "line 6")
 end)
 
+t.test("unconfirmed joins and leaves survive a restart and are sent again; confirmed ones and other events are not", function()
+  local app, native, tk, _, fs = F.app()
+  tk.connect()
+  app.events:player_connected({ steamId = STEAM, name = "A" })
+  tk.pump()
+  native.confirm(native.outbox)
+  tk.pump()
+  native.drop("outage")
+  tk.pump()
+  app.events:chat_message({ player = { steamId = STEAM, name = "A" }, msg = "bye", channel = "global" })
+  app.events:player_disconnected({ gameId = STEAM, name = "A" })
+  native.clock = native.clock + 1000
+  tk.pump()
+  -- the server stops here; the next process starts with the same files
+  local app2, native2, tk2, _, fs2 = F.app({ files = fs.files })
+  tk2.connect()
+  local sent = native2.frames("gameEvent")
+  t.eq(#sent, 1)
+  t.eq(sent[1].msg.payload.type, "player-disconnected")
+  t.eq(sent[1].msg.payload.data.player.gameId, STEAM)
+  native2.confirm(native2.outbox)
+  native2.clock = native2.clock + 1000
+  tk2.pump()
+  t.eq(#app2.client:kept_events(), 0)
+  local _, native3, tk3 = F.app({ files = fs2.files })
+  tk3.connect()
+  t.eq(#native3.frames("gameEvent"), 0, "nothing left to send")
+end)
+
 t.run("events")

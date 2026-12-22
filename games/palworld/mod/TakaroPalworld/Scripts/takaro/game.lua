@@ -78,6 +78,9 @@ M.SHUTDOWN_WAIT_S = 5
 -- Online readings are ignored this long after an accepted shutdown; a server that is still up then is read again.
 M.SHUTDOWN_IGNORE_MS = 60000
 M.BANS_FILE = "takaro-bans.json"
+-- Who Takaro was told is online. The connector stops with the server, so a stop from outside Takaro (REST or admin
+-- shutdown, hosting panel, crash) is only noticed at the next start, which reports these players as gone.
+M.ONLINE_FILE = "takaro-online.json"
 M.CODES_FILE = "takaro-codes.txt"
 M.CODES_SAVE_MS = 10000
 -- Every item code that connector 0.2.2 and older reported in two spellings, depending on the start. Shop listings may
@@ -154,6 +157,7 @@ function M.new(env, log, opts)
   g.stats = { gameThreadUs = 0, ticks = 0, maxTickUs = 0, chat = 0, deaths = 0, kills = 0 }
   g:init_rest()
   g:load_bans()
+  g:load_online()
   g:load_codes()
   return g
 end
@@ -270,6 +274,25 @@ end
 
 -- ---------------------------------------------------------------- players (REST)
 
+function Game:load_online()
+  local text = self.fs and self.fs.read(self.dir .. "/" .. M.ONLINE_FILE)
+  if not text then return end
+  local ok, list = pcall(json.decode, text)
+  if ok and type(list) == "table" then
+    self.wasOnline, self.onlineSaved = list, text
+  end
+end
+
+function Game:save_online()
+  if not self.fs then return end
+  local list = self:online_list()
+  for _, p in ipairs(list) do p.ping = nil end
+  local ok, text = pcall(json.encode, list)
+  if ok and text ~= self.onlineSaved and self.fs.write(self.dir .. "/" .. M.ONLINE_FILE, text) then
+    self.onlineSaved = text
+  end
+end
+
 local function rest_player(raw)
   if type(raw) ~= "table" then return nil end
   local userId = util.opt_string(raw.userId)
@@ -346,7 +369,15 @@ function Game:apply_players(list)
       if rec.announced and self.seeded and self.events then self.events:player_disconnected(rec.player) end
     end
   end
+  -- First reading after a start: whoever was online when the server stopped and is not here now has left.
+  if not self.seeded and self.events then
+    for _, p in ipairs(self.wasOnline or {}) do
+      if type(p) == "table" and p.gameId and not seen[p.gameId] then self.events:player_disconnected(p) end
+    end
+    self.wasOnline = nil
+  end
   self.seeded = true
+  self:save_online()
   -- A player still loading is read again soon, so the join is announced right after the character spawns.
   if self:any_pending() then self.nextPoll = math.min(self.nextPoll, now + M.PENDING_POLL_MS) end
 end
@@ -1140,6 +1171,7 @@ function Game:shutdown(_params, done)
         self.online[id] = nil
         if rec.uid then self.byUid[rec.uid] = nil end
       end
+      self:save_online()
       done({ ok = true })
     end)
   end)

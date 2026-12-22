@@ -121,6 +121,8 @@ Checked on Palworld v1.1.1.106792 (Steam build 27406539), 2026-12-21. ✅ works,
   Shot Bow, ...) stay listed with both codes, so that shop listings with either code can still be bought.
 - If Takaro says a listing holds an item that is no longer available, and only upper and lower case of the code differ,
   add the code of that listing as a line at the end of `takaro-codes.txt` and restart the server.
+- If the server is stopped outside Takaro (hosting panel, admin shutdown, crash) while players are online, Takaro gets
+  their disconnects when the server starts again.
 - After a Palworld update, wait for a connector release for the new game build.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

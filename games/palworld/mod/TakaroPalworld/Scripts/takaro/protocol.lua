@@ -16,6 +16,9 @@ local v1 = require("takaro.v1")
 local M = {}
 
 M.EVENT_QUEUE_LIMIT = 1000
+-- Joins and leaves that Takaro has not confirmed are also kept on disk (app.lua). The other events are not: a chat
+-- line or death replayed after a restart would run commands and hooks long after the fact.
+M.KEPT_EVENTS = { ["player-connected"] = true, ["player-disconnected"] = true }
 M.DEFAULT_TIMEOUT_MS = 8500 -- Takaro gives a Generic connector 10 s per request
 M.REACHABILITY_TIMEOUT_MS = 4000 -- and 5 s for testReachability
 M.ACK_TIMEOUT_MS = 30000 -- version 1: no eventAck for this long -> reconnect, which resends the unacknowledged events
@@ -56,6 +59,7 @@ function M.new(opts)
   c.pending = {} -- requestId -> { epoch, deadline, action }
   c.events = {} -- not yet sent on the current epoch: { type, data, text }
   c.inflight = {} -- sent, waiting for confirmation: { ev, outbox, epoch }
+  c.keptChanges = 0 -- counts changes to the unconfirmed joins and leaves
   c.stats = { requests = 0, responses = 0, staleResponses = 0, timeouts = 0, unknownFrames = 0, errorFrames = 0,
     identifyErrors = 0, eventsSent = 0, eventsConfirmed = 0, eventsDropped = 0, badFrames = 0, opens = 0, closes = 0,
     acks = 0, eventErrors = 0, manifestsSent = 0, manifestErrors = 0, ackTimeouts = 0 }
@@ -250,14 +254,30 @@ function Client:send_event(eventType, data)
   local seq = self.nextSeq
   self.nextSeq = seq + 1
   self.events[#self.events + 1] = { type = eventType, text = text, data = data, seq = seq }
+  self:kept_changed(eventType)
   self:trim_events()
   self:flush_events()
   return true
 end
 
+function Client:kept_changed(eventType)
+  if M.KEPT_EVENTS[eventType] then self.keptChanges = self.keptChanges + 1 end
+end
+
+-- The unconfirmed joins and leaves, oldest first: { type, data }.
+function Client:kept_events()
+  local out = {}
+  local function add(ev)
+    if M.KEPT_EVENTS[ev.type] then out[#out + 1] = { type = ev.type, data = ev.data } end
+  end
+  for _, f in ipairs(self.inflight) do add(f.ev) end
+  for _, ev in ipairs(self.events) do add(ev) end
+  return out
+end
+
 function Client:trim_events()
   while #self.events + #self.inflight > M.EVENT_QUEUE_LIMIT and #self.events > 0 do
-    table.remove(self.events, 1)
+    self:kept_changed(table.remove(self.events, 1).type)
     self.stats.eventsDropped = self.stats.eventsDropped + 1
   end
 end
@@ -274,7 +294,7 @@ function Client:flush_events()
     local status, outbox = self.transport.send(text, "event", self.epoch)
     if status ~= "accepted" then
       if status == "too-large" then
-        table.remove(self.events, 1)
+        self:kept_changed(table.remove(self.events, 1).type)
         self.stats.eventsDropped = self.stats.eventsDropped + 1
         self.log:warn("dropping %s event: too large", ev.type)
       end
@@ -292,6 +312,7 @@ function Client:confirm(watermark)
   for _, f in ipairs(self.inflight) do
     if f.epoch == self.epoch and f.outbox > 0 and f.outbox <= watermark then
       self.stats.eventsConfirmed = self.stats.eventsConfirmed + 1
+      self:kept_changed(f.ev.type)
     else
       keep[#keep + 1] = f
     end
@@ -310,6 +331,7 @@ function Client:handle_ack(msg)
   for _, f in ipairs(self.inflight) do
     if f.ev.seq <= upTo then
       self.stats.eventsConfirmed = self.stats.eventsConfirmed + 1
+      self:kept_changed(f.ev.type)
     else
       keep[#keep + 1] = f
     end
