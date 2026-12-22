@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/gettakaro/connectors/compare/counter-strike2-v0.2.0...counter-strike2-v0.2.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **counter-strike2:** show the kick and ban reason to the player ([#1426](https://github.com/gettakaro/connectors/issues/1426)) ([b025290](https://github.com/gettakaro/connectors/commit/b025290a2364817b8d1ccf655a40f6d1fa7e8026))
+
 ## [0.2.0](https://github.com/gettakaro/connectors/compare/counter-strike2-v0.1.0...counter-strike2-v0.2.0) (2026-12-20)
 
 
