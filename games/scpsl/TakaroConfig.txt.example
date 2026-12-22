@@ -1,0 +1,39 @@
+# Takaro connector for SCP: Secret Laboratory - configuration.
+#
+# Copy this file to TakaroConfig.txt in ONE of these places (the first one found is used), inside the
+# server's "SCP Secret Laboratory" data folder:
+#   LabAPI/configs/<port>/Takaro/TakaroConfig.txt   (one server)
+#   LabAPI/configs/global/Takaro/TakaroConfig.txt   (shared by every server of this install)
+# Restart the server after a change. Lines starting with # are comments.
+
+# Registration token from your Takaro dashboard (Settings > Game servers > Add > Generic). Required the first time.
+REGISTRATION_TOKEN=
+
+# Name the server gets in Takaro.
+SERVER_NAME=My SCP:SL Server
+
+# Identifies this server to Takaro. Leave empty to derive it from SERVER_NAME. Keep it once the server is
+# registered: a new value creates a new server in Takaro. Give every server its own value.
+IDENTITY_TOKEN=
+
+# Takaro connection. Only change it if Takaro told you to.
+TAKARO_WS_URL=wss://connect.takaro.io/
+
+# Takaro messages are shown on screen: an optional name in front of them, their colour (#RRGGBB) and how
+# many seconds they stay.
+CHAT_SENDER_NAME=
+CHAT_COLOR=#62C1FF
+MESSAGE_SECONDS=8
+
+# Console commands Takaro may run (first word, comma separated).
+CONSOLE_ALLOWLIST=help,players,roundtime,forcestart,roundrestart,lobbylock,roundlock,broadcast,bc,pbc,give,forceclass,goto,bring,heal,kick,ban,unban,cassie
+
+# Allow Takaro to shut the server down (true/false).
+ENABLE_DESTRUCTIVE_COMMANDS=false
+
+# Send server console lines to Takaro as log events, at most this many per minute.
+FORWARD_LOG=true
+LOG_LINES_PER_MINUTE=60
+
+# Extra detail in the Logs/takaro.log next to this file (true/false).
+DEBUG=false

@@ -45,6 +45,7 @@ TARGETED_BASELINE = (
     "minecraft",
     "palworld",
     "rust",
+    "scpsl",
     "scum",
     "space-engineers",
     "starrupture",
@@ -596,7 +597,7 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # games/tf2/scripts/run-live-smoke.sh covers a local server meanwhile. A Hytale server needs
     # Assets.zip and an account login, both tied to a Hytale account, so no unattended rig can boot
     # it. The Palworld connector is a UE4SS mod and UE4SS does not run on the Linux Palworld server, so its
-    # rig is the Windows server too. The Unturned connector has no dev-servers rig yet; a local Linux
+    # rig is the Windows server too. The Unturned and SCP:SL connectors have no dev-servers rig yet; a local Linux
     # server covers live tests meanwhile, and the same holds for Garry's Mod, whose 32-bit srcds needs
     # i386 libraries like TF2's. Steam ships the V Rising server for Windows only, so its rig is a local Wine
     # server. The Arma 3 server depots need a Steam account that owns the game, which no unattended rig
@@ -621,6 +622,7 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
         "hytale",
         "l4d2",
         "palworld",
+        "scpsl",
         "scum",
         "soulmask",
         "space-engineers",

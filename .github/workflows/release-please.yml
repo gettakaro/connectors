@@ -82,6 +82,9 @@ jobs:
       unturned_released: ${{ steps.rp.outputs['games/unturned--release_created'] }}
       unturned_tag: ${{ steps.rp.outputs['games/unturned--tag_name'] }}
       unturned_version: ${{ steps.rp.outputs['games/unturned--version'] }}
+      scpsl_released: ${{ steps.rp.outputs['games/scpsl--release_created'] }}
+      scpsl_tag: ${{ steps.rp.outputs['games/scpsl--tag_name'] }}
+      scpsl_version: ${{ steps.rp.outputs['games/scpsl--version'] }}
       gmod_released: ${{ steps.rp.outputs['games/gmod--release_created'] }}
       gmod_tag: ${{ steps.rp.outputs['games/gmod--tag_name'] }}
       gmod_version: ${{ steps.rp.outputs['games/gmod--version'] }}
@@ -387,6 +390,18 @@ jobs:
       version: ${{ needs.release-please.outputs.unturned_version }}
       tag: ${{ needs.release-please.outputs.unturned_tag }}
 
+  release-scpsl:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.scpsl_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/scpsl.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.scpsl_version }}
+      tag: ${{ needs.release-please.outputs.scpsl_tag }}
+
   release-gmod:
     needs: release-please
     if: ${{ needs.release-please.outputs.gmod_released == 'true' }}
@@ -541,6 +556,7 @@ jobs:
       - release-hytale
       - release-dayz
       - release-unturned
+      - release-scpsl
       - release-gmod
       - release-vrising
       - release-arma3
@@ -574,6 +590,7 @@ jobs:
         (needs.release-hytale.result == 'success' && needs.release-please.outputs.hytale_released == 'true') ||
         (needs.release-dayz.result == 'success' && needs.release-please.outputs.dayz_released == 'true') ||
         (needs.release-unturned.result == 'success' && needs.release-please.outputs.unturned_released == 'true') ||
+        (needs.release-scpsl.result == 'success' && needs.release-please.outputs.scpsl_released == 'true') ||
         (needs.release-gmod.result == 'success' && needs.release-please.outputs.gmod_released == 'true') ||
         (needs.release-vrising.result == 'success' && needs.release-please.outputs.vrising_released == 'true') ||
         (needs.release-arma3.result == 'success' && needs.release-please.outputs.arma3_released == 'true') ||
@@ -623,6 +640,7 @@ jobs:
              || needs.release-please.outputs.hytale_tag
              || needs.release-please.outputs.dayz_tag
              || needs.release-please.outputs.unturned_tag
+             || needs.release-please.outputs.scpsl_tag
              || needs.release-please.outputs.gmod_tag
              || needs.release-please.outputs.vrising_tag
              || needs.release-please.outputs.arma3_tag

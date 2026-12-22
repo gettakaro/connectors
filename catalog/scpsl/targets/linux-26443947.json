@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "id": "linux-26443947",
+  "game": "scpsl",
+  "platform": "linux",
+  "revision": "26443947",
+  "default": true,
+  "support": {
+    "status": "candidate",
+    "since": "2026-12-22",
+    "evidence": [
+      "games/scpsl/capabilities.json (status and game API per action and event, checked by the contract tests)",
+      "games/scpsl/scripts/test.sh (contract tests with a fake Takaro and a fake game)"
+    ],
+    "notes": "SCP: Secret Laboratory dedicated server, game version 14.2.9, Steam build 26443947 on the public branch, tested on Linux. The connector is a plain LabAPI plugin, loaded by the game's own plugin loader; it holds the Takaro WebSocket itself. It compiles against the server's own LabApi.dll, Assembly-CSharp.dll, CommandSystem.Core.dll, Mirror.dll, UnityEngine.CoreModule.dll, UnityEngine.PhysicsModule.dll and netstandard.dll, fetched from the pinned depot manifest and checked by sha256."
+  },
+  "inputs": {
+    "server": {
+      "kind": "steam-depots",
+      "source": "steam",
+      "hashOrigin": "self-recorded",
+      "app": 996560,
+      "branch": "public",
+      "buildid": 26443947,
+      "os": "linux",
+      "arch": "64",
+      "depots": {
+        "1006": {
+          "manifest": "4559160656493359681",
+          "size": 111284048,
+          "files": 4
+        },
+        "996562": {
+          "manifest": "7659625077094485178",
+          "size": 487678160,
+          "files": 1
+        }
+      },
+      "files": {
+        "SCPSL.x86_64": {
+          "sha256": "afdc1feb7b381da99ba43c25cf75b211068ee8f778a187951f5ca644faf819cc",
+          "size": 15160
+        },
+        "SCPSL_Data/Managed/Assembly-CSharp.dll": {
+          "sha256": "c697cdfb9e9d4a733b01d71fe9a26b84897d9baab851ae328f8ed24d8e3443a6",
+          "size": 4303360
+        },
+        "SCPSL_Data/Managed/CommandSystem.Core.dll": {
+          "sha256": "3369e09daf5c12d292d43bb6c3f44253d4ed333793bb47c6cb4d59369b675228",
+          "size": 8704
+        },
+        "SCPSL_Data/Managed/LabApi.dll": {
+          "sha256": "87e0ed61ac027bdf0cf4f03bb06c73e7f15a82763571f05bdc2f6960eadb5696",
+          "size": 822784
+        },
+        "SCPSL_Data/Managed/Mirror.dll": {
+          "sha256": "d77503f8395139e63793d50c35fce4a1280555b18272c28b87392ffb697f4a71",
+          "size": 191488
+        },
+        "SCPSL_Data/Managed/UnityEngine.CoreModule.dll": {
+          "sha256": "61bbe6ee7f057f0301c5bea352234337681e8038054d116f7213fa0aefc9ccf0",
+          "size": 1783296
+        },
+        "SCPSL_Data/Managed/UnityEngine.PhysicsModule.dll": {
+          "sha256": "5a4e0e9de201294a5843c2118cc35cb5b9790217dc7631212d505c8991efa568",
+          "size": 171520
+        },
+        "SCPSL_Data/Managed/netstandard.dll": {
+          "sha256": "bf0b7eac9010b75413e4ec1a07a3453bc6a68eeb8e916fbed7c1f2777841f7c7",
+          "size": 90624
+        }
+      },
+      "credentials": null
+    }
+  },
+  "runtime": {
+    "java": null,
+    "container": {
+      "kind": "container-image",
+      "image": "mono",
+      "tag": "6.12.0.182",
+      "digest": "sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5"
+    }
+  },
+  "build": {
+    "system": "script",
+    "script": "games/scpsl/scripts/build-release.sh",
+    "toolchain": {
+      "kind": "container-image",
+      "image": "mono",
+      "tag": "6.12.0.182",
+      "digest": "sha256:34d816779b1248b5cfd095770b64ecbaf1798e2aca693a91c11a018dce9c7ad5"
+    },
+    "references": [
+      "SCPSL_Data/Managed/Assembly-CSharp.dll",
+      "SCPSL_Data/Managed/CommandSystem.Core.dll",
+      "SCPSL_Data/Managed/LabApi.dll",
+      "SCPSL_Data/Managed/Mirror.dll",
+      "SCPSL_Data/Managed/UnityEngine.CoreModule.dll",
+      "SCPSL_Data/Managed/UnityEngine.PhysicsModule.dll",
+      "SCPSL_Data/Managed/netstandard.dll"
+    ],
+    "deps": {
+      "Newtonsoft.Json": {
+        "coordinate": "nuget:Newtonsoft.Json:13.0.3",
+        "sha256": "872fc189e638ab1056555b03aaa38f68bcb54286e221aa646eb1129babf63c77",
+        "resolvedCoordinate": "https://globalcdn.nuget.org/packages/newtonsoft.json.13.0.3.nupkg"
+      }
+    }
+  },
+  "components": [
+    {
+      "role": "mod",
+      "artifact": "takaro-scpsl-linux-26443947-{version}.zip",
+      "installDir": "LabAPI"
+    }
+  ],
+  "verification": {
+    "required": "contract",
+    "separate": []
+  },
+  "preserve": [
+    "configs/*/Takaro/TakaroConfig.txt",
+    "configs/*/Takaro/players.json",
+    "configs/*/Takaro/Logs/"
+  ],
+  "notes": "The release pipeline does not boot the server in a container: the runtime image is recorded only because the schema requires one, and runtime verification is off for this connector. Takaro.ScpSl.dll is compiled with the Mono C# compiler (csc -langversion:7.3 -deterministic) from the pinned mono image against the seven pinned server assemblies and the pinned Newtonsoft.Json package, which the zip ships because the server has none. Depot 1006 is Valve's redistributable depot. The plugin is plain .NET, so the same zip also loads on a Windows server, which is not tested."
+}

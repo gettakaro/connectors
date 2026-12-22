@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "scpsl",
+  "name": "SCP: Secret Laboratory",
+  "connector": "scpsl",
+  "platforms": [
+    "linux"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "scpsl",
+        "app": 996560,
+        "os": "linux",
+        "depots": [
+          "996562"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "readinessNote": "The connector is a plain LabAPI plugin (Takaro.ScpSl.dll) loaded by the game's own plugin loader in the dedicated server, tested on Linux with game version 14.2.9 (Steam build 26443947). It compiles against the server's own LabApi.dll and Assembly-CSharp.dll, so a new build can change the types it uses; every new build needs a contract build and a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/scpsl"
+  },
+  "componentRoles": {
+    "mod": {
+      "description": "The release zip unpacked into the server's LabAPI folder: the Takaro plugin (plugins/global), Newtonsoft.Json (dependencies/global) and the config template. The plugin holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-scpsl-{target}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}
