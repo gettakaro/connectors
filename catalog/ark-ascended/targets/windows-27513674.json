@@ -11,7 +11,7 @@
     "evidence": [
       "games/ark-ascended/README.md (What works, what doesn't)",
       "games/ark-ascended/capabilities.json (status and game API per action and event, kept equal to native/src/plugin.cpp by tests/check_capabilities.py)",
-      "AsaApi 2.11 offsets for this exe are published; none of the names dropped since build 26749470 is used by the plugin (checked 2026-12-22, live check pending)"
+      "live-checked 2026-12-22 on build 27513674 (game 103.5) with AsaApi 2.11 and a real 103.3 client: offsets load (none of the names dropped since 26749470 is used); join and Steam identity, chat, module commands, messages, give with inventory read-back, teleport by API and module, death, entity kill and level read all work"
     ],
     "notes": "ARK: Survival Ascended dedicated server, Steam build 27513674 on the public branch. The connector is the AsaApi plugin TakaroAsa.dll inside ArkAscendedServer.exe, which holds the Takaro WebSocket (WinHTTP). AsaApi's offsets for this exe come from its community CDNs, keyed on the exe's sha256 pinned here; the server ships no PDB to build them locally."
   },
