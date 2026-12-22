@@ -93,6 +93,8 @@ def test_the_target_claims_contract_and_keeps_operator_state() -> None:
         "known-players.json",
         "takaro-bans.json",
         "takaro-codes.txt",
+        "takaro-online.json",
+        "takaro-unsent.json",
     ):
         assert f"{WIN64}/{MOD}/{state}" in document["preserve"]
     text = WORKFLOW.read_text(encoding="utf-8")
