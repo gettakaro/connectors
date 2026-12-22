@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0](https://github.com/gettakaro/connectors/compare/ark-ascended-v0.2.1...ark-ascended-v0.3.0) (2026-12-22)
+
+
+### Features
+
+* **ark-ascended:** add Steam build 27513674 as the default target ([#1430](https://github.com/gettakaro/connectors/issues/1430)) ([b3e5284](https://github.com/gettakaro/connectors/commit/b3e5284eef057730b4bafb6ef2719ae76e20b5a0))
+* **ark-ascended:** stream current player positions ([#947](https://github.com/gettakaro/connectors/issues/947)) ([5453fdb](https://github.com/gettakaro/connectors/commit/5453fdb946737f066fd290925d9a30163b551bcd))
+
 ## [0.2.1](https://github.com/gettakaro/connectors/compare/ark-ascended-v0.2.0...ark-ascended-v0.2.1) (2026-12-06)
 
 
