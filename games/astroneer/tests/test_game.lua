@@ -23,6 +23,7 @@ end
 
 local function world()
   local W = { calls = {}, registry = {}, pcs = {}, classes = {}, files = {}, now = 0, spawned = {}, consoleQueries = {}, netIds = {}, pending = {} }
+  W.slotsClass = { IsValid = function() return true end }
   local function rec(name, ...) W.calls[#W.calls + 1] = { name = name, args = { ... } } end
   W.rec = rec
   W.settings = obj({ DenyUnlistedPlayers = false })
@@ -90,6 +91,24 @@ local function world()
         if not opts.stuck then W.pending[#W.pending + 1] = function() pawn.at = loc end end end,
     })
     W.netIds[addr + 0x2D8] = opts.netId
+    local slots, items = {}, {}
+    for _, name in ipairs({ "Aux Slot Right", "Printer Slot", "Item Slot 1", "Item Slot 2", "Item Slot 3", "Item Slot 4",
+      "Item Slot 5", "Item Slot 6", "Item Slot 7", "Item Slot 8", "tetherslot" }) do
+      slots[#slots + 1] = { Name = txt(name) }
+    end
+    local sc = obj({
+      Slots = { ForEach = function(_, fn) for i, sl in ipairs(slots) do fn(i, { get = function() return sl end }) end end },
+      GetSlotItem = function(_, ref) return items[ref.SlotName] end,
+      SpawnItemTypeInSlot = function(_, ref, cls, full)
+        if opts.slotRefuses then return false end
+        rec("SlotSpawn", guid, ref.SlotName, cls, full)
+        items[ref.SlotName] = obj({ ItemComponent = obj({ ItemType = cls }) })
+        return true
+      end,
+    })
+    local backpack = obj({ GetComponentByClass = function(_, cls) return cls == W.slotsClass and sc or nil end })
+    for i = 1, opts.filled or 0 do items["Item Slot " .. i] = obj({}) end
+    pawn.GetBackpack = function() return backpack end
     W.pcs[#W.pcs + 1] = pc
     return pc, pawn
   end
@@ -116,6 +135,7 @@ local function world()
     return cls
   end
   W.env = {
+    FName = function(n) return n end,
     FindFirstOf = function(name)
       if name == "AstroGameMode" then return W.gm end
       if name == "AstroServerCommExecutor" then return W.executor end
@@ -131,6 +151,7 @@ local function world()
         end })
       end
       if path == "/Script/Engine.Default__GameplayStatics" then return W.gps end
+      if path == "/Script/Astro.SlotsComponent" then return W.slotsClass end
       if path == "/Script/Engine.Default__KismetTextLibrary" then return W.ktl end
       if path == "/Script/Engine.Default__KismetSystemLibrary" then return W.ksl end
       if path == "/Script/EngineSettings.Default__GeneralProjectSettings" then return W.projectSettings end
@@ -499,21 +520,35 @@ t.test("catalogue: item types with a display name and a pickup actor, glitch nam
   for _, it in ipairs(items) do t.ok(not it.name:find("_C$"), "no class names") end
 end)
 
-t.test("giveItem spawns the pickup actor next to the player, by code or by display name, capped at 50", function()
+t.test("giveItem fills free backpack item slots with the item type, by code or display name, all or nothing", function()
   local W = world()
-  W.add_player(G1, "Alice")
-  W.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
+  W.add_player(G1, "Alice", { filled = 2 })
+  local resin = W.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
   local g = new(W)
   g:tick(0)
   local r = g:give_item({ gameId = G1, item = "Resin", amount = 3 })
   t.eq(r.ok, true)
-  t.eq(#W.spawned, 3)
-  t.eq(W.spawned[1].cls.name, "Pickup_Resin")
-  t.ok(W.spawned[1].at.X > 10 and W.spawned[1].at.Z > 30, "in front of and above the player")
+  local s = calls(W, "SlotSpawn")
+  t.eq(#s, 3)
+  t.deep({ s[1][2], s[2][2], s[3][2] }, { "Item Slot 3", "Item Slot 4", "Item Slot 5" }, "free item slots in order")
+  t.eq(s[1][3], resin, "the item type itself, not a shared pickup actor")
+  t.eq(s[1][4], true, "a full unit")
+  t.eq(#W.spawned, 0, "nothing dropped into the world")
   t.eq(g:give_item({ gameId = G1, item = "resin", amount = 1 }).ok, true, "display name, any case")
+  local full = g:give_item({ gameId = G1, item = "Resin", amount = 3 })
+  t.eq(full.ok, false)
+  t.eq(full.reason, "the backpack has 2 free item slots for 3 x Resin; nothing was given")
+  t.eq(#calls(W, "SlotSpawn"), 4, "all or nothing")
   t.eq(g:give_item({ gameId = G1, item = "Nope", amount = 1 }).ok, false)
-  t.eq(g:give_item({ gameId = G1, item = "Resin", amount = 51 }).ok, false)
   t.eq(g:give_item({ gameId = G2, item = "Resin", amount = 1 }).ok, false, "offline")
+  local W2 = world()
+  W2.add_player(G1, "Bob", { slotRefuses = true })
+  W2.add_item("/Game/Items/ItemTypes/Minables/Resin.Resin_C", "Resin")
+  local g2 = new(W2)
+  g2:tick(0)
+  local refused = g2:give_item({ gameId = G1, item = "Resin", amount = 1 })
+  t.eq(refused.ok, false, "a slot that does not take the item is a failure, never success")
+  t.eq(refused.reason, "the backpack did not take Resin after 0 of 1")
 end)
 
 t.test("getPlayerInventory counts the items attached under the backpack, nested contents included", function()
@@ -523,7 +558,10 @@ t.test("getPlayerInventory counts the items attached under the backpack, nested 
   local battery = W.add_item("/Game/Items/ItemTypes/Components/Battery.Battery_C", "Small Battery")
   local function actor(cls, children)
     return obj({ ItemComponent = cls and obj({ ItemType = cls }) or nil,
-      GetAttachedActors = function(_, arr) for i, c in ipairs(children or {}) do arr[i] = c end end })
+      -- UE4SS fills out-param arrays with wrappers that need :get() (the first child stays bare)
+      GetAttachedActors = function(_, arr)
+        for i, c in ipairs(children or {}) do arr[i] = i == 1 and c or { get = function() return c end } end
+      end })
   end
   local canister = actor(battery, { actor(resin), actor(resin) })
   local backpack = actor(nil, { actor(resin), canister, actor(nil) })

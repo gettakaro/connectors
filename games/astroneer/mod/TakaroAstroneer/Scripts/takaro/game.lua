@@ -25,6 +25,7 @@ M.UE = {
   Settings = "/Script/Astro.Default__AstroServerSettings",
   ItemType = "/Script/Astro.ItemType",
   GameplayStatics = "/Script/Engine.Default__GameplayStatics",
+  SlotsComponent = "/Script/Astro.SlotsComponent",
   KismetSystem = "/Script/Engine.Default__KismetSystemLibrary",
   KismetText = "/Script/Engine.Default__KismetTextLibrary",
 }
@@ -34,7 +35,6 @@ M.CATEGORY = { Pending = 0, Unlisted = 1, Blacklisted = 2, DeadListed = 3, White
 M.CATEGORY_NAME = {}
 for k, v in pairs(M.CATEGORY) do M.CATEGORY_NAME[v] = k end
 
-M.MAX_GIVE = 50
 M.POLL_MS = 1000              -- controller poll: connect/disconnect and deaths
 M.BAN_CHECK_EVERY_MS = 10000
 M.CATALOG_BUDGET_US = 4000
@@ -45,7 +45,6 @@ M.ROSTER_TIMEOUT_MS = 3000
 M.CONFIRM_MS = 7000            -- a ban/unban answers within Takaro's 10 s request timeout
 M.TELEPORT_MS = 4000           -- a teleport waits this long for the player to arrive
 M.TELEPORT_NEAR = 300          -- uu: arrived (the character may fall a little after landing)
-M.GIVE_SPREAD = 60            -- cm between spawned items, so a stack does not explode out of one spot
 
 local function str(v)
   if v == nil then return nil end
@@ -707,37 +706,57 @@ function Game:item(code)
   return nil, "unknown item code '" .. tostring(code) .. "'"
 end
 
+-- The backpack's free item slots, as slot references the game's own slot functions take.
+function Game:free_backpack_slots(pawn)
+  local okB, backpack = pcall(function() return pawn:GetBackpack() end)
+  if not okB or not valid(backpack) then return nil, "the character has no backpack yet" end
+  local scc = self:static("_slots_cls", M.UE.SlotsComponent)
+  local okS, sc = pcall(function() return backpack:GetComponentByClass(scc) end)
+  if not scc or not okS or not valid(sc) then return nil, "the backpack has no slots" end
+  local names = {}
+  pcall(function()
+    sc.Slots:ForEach(function(_, e)
+      local okN, name = pcall(function() return e:get().Name:ToString() end)
+      if okN and type(name) == "string" and name:match("^Item Slot %d+$") then names[#names + 1] = name end
+    end)
+  end)
+  table.sort(names, function(a, b) return tonumber(a:match("%d+")) < tonumber(b:match("%d+")) end)
+  local free = {}
+  for _, name in ipairs(names) do
+    local ref = { Component = sc, SlotName = self.env.FName(name) }
+    local okI, item = pcall(function() return sc:GetSlotItem(ref, 0) end)
+    if okI and not valid(item) then free[#free + 1] = ref end
+  end
+  return free, nil, sc
+end
+
+-- giveItem puts each unit into a free backpack item slot with the game's own SpawnItemTypeInSlot, so the item
+-- has the right type (resources share one pickup actor), the player sees it at once and getPlayerInventory reads it
+-- back. All or nothing: a give that does not fit the free slots gives nothing.
 function Game:give_item(params)
   local c = self:find(params.gameId)
   if not c then return { ok = false, reason = "player is offline" } end
   local pawn = self:pawn(c.pc)
   if not pawn then return { ok = false, reason = "player has no character" } end
   local n = params.amount or 1
-  if n > M.MAX_GIVE then
-    return { ok = false, reason = string.format("amount %d is above the limit of %d per give", n, M.MAX_GIVE) }
-  end
+  if n < 1 then return { ok = false, reason = "amount must be at least 1" } end
   local e, why = self:item(params.item)
   if not e then return { ok = false, reason = why } end
-  local gps = self:static("_gps_s", M.UE.GameplayStatics)
-  if not gps then return { ok = false, reason = "GameplayStatics not found" } end
-  local at = pawn:K2_GetActorLocation()
-  local fwd = pawn:GetActorForwardVector()
-  local up = pawn:GetActorUpVector()
-  local spawned = 0
-  for i = 1, n do
-    local d = 150 + (i - 1) % 5 * M.GIVE_SPREAD
-    local h = 60 + math.floor((i - 1) / 5) * M.GIVE_SPREAD
-    local xf = { Rotation = { X = 0, Y = 0, Z = 0, W = 1 },
-      Translation = { X = at.X + fwd.X * d + up.X * h, Y = at.Y + fwd.Y * d + up.Y * h, Z = at.Z + fwd.Z * d + up.Z * h },
-      Scale3D = { X = 1, Y = 1, Z = 1 } }
-    local a = gps:BeginDeferredActorSpawnFromClass(pawn, e.pickup, xf, 1, nil)
-    local item = valid(a) and gps:FinishSpawningActor(a, xf) or nil
-    if not valid(item) then
-      return { ok = false, reason = string.format("spawning %s failed after %d", e.code, spawned) }
-    end
-    spawned = spawned + 1
+  local free, err, sc = self:free_backpack_slots(pawn)
+  if not free then return { ok = false, reason = err } end
+  if n > #free then
+    return { ok = false, reason = string.format("the backpack has %d free item slot%s for %d x %s; nothing was given",
+      #free, #free == 1 and "" or "s", n, e.name) }
   end
-  local msg = string.format("gave %d x %s (%s) to %s next to the player", spawned, e.name, e.code, c.id)
+  for i = 1, n do
+    local ref = free[i]
+    local okS, placed = pcall(function() return sc:SpawnItemTypeInSlot(ref, e.itemType, true) end)
+    local okI, item = pcall(function() return sc:GetSlotItem(ref, 0) end)
+    if not (okS and placed ~= false and okI and valid(item)) then
+      return { ok = false, reason = string.format("the backpack did not take %s after %d of %d", e.name, i - 1, n) }
+    end
+  end
+  local msg = string.format("gave %d x %s (%s) to %s in the backpack", n, e.name, e.code, c.id)
   self.log:info("giveItem: %s", msg)
   return { ok = true, value = msg }
 end
@@ -756,7 +775,9 @@ function Game:collect_items(root, out, seen)
   if not ok or type(attached) ~= "table" then return end
   for _, a in ipairs(attached) do
     if #seen >= M.INVENTORY_MAX_ACTORS then return end
-    local actor = type(a) == "table" and a.get and a:get() or a
+    -- UE4SS hands out-param array elements as wrappers (userdata at runtime): unwrap whatever has :get()
+    local okU, unwrapped = pcall(function() return a:get() end)
+    local actor = okU and unwrapped or a
     if valid(actor) then
       seen[#seen + 1] = actor
       local okC, comp = pcall(function() return actor.ItemComponent end)

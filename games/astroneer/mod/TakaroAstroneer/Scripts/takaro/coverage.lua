@@ -22,8 +22,9 @@ end
 
 M.actions = {
   getPlayer = rec("live-supported", "IGamePlayer { gameId, name, platformId, ip?, ping? }",
-    "AstroPlayerController + PlayerState name, matched to the server's player registry "
-      .. "(AstroServerSettings.PlayerProperties) for the guid; offline players answer the last-known record."),
+    "AstroPlayerController + PlayerState name, matched to the server's player registry (its own player list over "
+      .. "the server console, PlayerProperties as fallback) for the guid; a Steam player also carries their SteamID64 "
+      .. "(the engine net id). Offline players answer the last-known record."),
   getPlayers = rec("live-supported", "IGamePlayer[] (bare array)",
     "Every AstroPlayerController with a registry entry."),
   getPlayerLocation = rec("live-supported", "{ x, y, z } (Unreal world units, cm)",
@@ -34,8 +35,8 @@ M.actions = {
   getPlayerProgression = rec("unsupported", "null",
     "Astroneer has no character levels or skills.", NO_LIVE),
   giveItem = rec("live-supported", "{ success, errorMessage? }",
-    "Spawns the item's pickup actor (ItemType.PickupActor) next to the player, up to 50 per call; the player picks "
-      .. "it up."),
+    "Puts each unit into a free backpack item slot with the game's own slot spawn (one unit per slot); a give "
+      .. "that does not fit the free slots gives nothing."),
   listItems = rec("live-supported", "IItemDTO[] { code, name, description? } (bare array)",
     "Every ItemType class with a display name and a pickup actor, built on the game thread under a time budget."),
   listEntities = rec("schema-fallback", "[] (bare array)",
@@ -49,7 +50,8 @@ M.actions = {
     "Astroneer has no text chat: the message is a notification on the player's screen "
       .. "(AstroPlayerController:ClientEnqueueNotification), to everyone or to the recipient only."),
   teleportPlayer = rec("live-supported", "{ success, errorMessage? }",
-    "The pawn's K2_TeleportTo in world coordinates."),
+    "The client owns its movement: the controller's ClientSetLocation moves it, and the answer waits until the "
+      .. "server's copy of the character has arrived (4 s), else a failure."),
   kickPlayer = rec("live-supported", "{ success, errorMessage? }",
     "The reason is shown on the player's screen, then AstroServerCommExecutor:DSKickPlayerGuid."),
   banPlayer = rec("live-supported", "{ success, errorMessage? }",
