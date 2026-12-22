@@ -13,7 +13,7 @@ M.EVENTS = { "player-connected", "player-disconnected", "chat-message", "player-
 
 M.STATUSES = { ["live-supported"] = true, ["schema-fallback"] = true, ["unsupported"] = true }
 
-local PENDING = "pending the live run on Astroneer 1.45.1.0"
+local PENDING = "live 2026-12-22 on Astroneer 1.45.1.0 (dedicated server Steam build 26592664) with a real Steam client through Takaro"
 local NO_LIVE = "not live-tested; fake-Takaro harness only"
 
 local function rec(status, shape, reason, live)
@@ -56,10 +56,13 @@ M.actions = {
   kickPlayer = rec("live-supported", "{ success, errorMessage? }",
     "The reason is shown on the player's screen, then the server console's DSKickPlayerGuid; answers once the player has left."),
   banPlayer = rec("live-supported", "{ success, errorMessage? }",
-    "Sets the player's category to Blacklisted in the server's own registry (server console, confirmed by its player list) (the game refuses the player at join), "
-      .. "then kicks; reason and expiresAt are kept in takaro-bans.json, a timed ban is lifted when it expires."),
+    "Sets the player's category to Blacklisted in the server's own registry by name through the server console "
+      .. "and waits until its player list confirms it; the game refuses the player at join. Then kicks with the "
+      .. "reason. Reason and expiresAt are kept in takaro-bans.json; a timed ban is lifted when it expires. The "
+      .. "server owner (OwnerName) cannot be banned."),
   unbanPlayer = rec("live-supported", "{ success, errorMessage? }",
-    "Sets the category back to Unlisted; works offline."),
+    "Sets the category back to Unlisted by name through the server console, confirmed by its player list; "
+      .. "works offline."),
   listBans = rec("live-supported", "IBanDTO[] { player, reason, expiresAt? } (bare array)",
     "Every Blacklisted player of the server's registry, with the connector's reason and expiry."),
   testReachability = rec("live-supported", "{ connectable, reason }",
