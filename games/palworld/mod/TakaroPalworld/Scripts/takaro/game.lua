@@ -115,7 +115,7 @@ function M.guid_hex(g)
   return ok and s or nil
 end
 
--- "Factory_Hard_04" -> "Factory Hard 04": the last resort for an id the game has no text for.
+-- "Factory_Hard_04" -> "Factory Hard 04": for an id the game has no text for, and for item names written like an id.
 function M.humanize(id)
   return util.trim((tostring(id or ""):gsub("_", " ")))
 end
@@ -619,7 +619,7 @@ function Game:catalog_entry(o)
     local cat = M.TAG_CATEGORY[tag]
     return cat and self:localized(cat, ref) or nil
   end
-  name = M.plain_text(name, resolve)
+  name = M.humanize(M.plain_text(name, resolve)) -- unreleased items have texts like "Antibiotic_Good"
   if not M.real_text(name) then return false end
   return { code = self:code_of(id), name = name, description = desc and M.plain_text(desc, resolve) or nil,
     rarity = okR and tonumber(rarity) or 0 }
