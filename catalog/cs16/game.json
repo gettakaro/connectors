@@ -16,15 +16,14 @@
         "app": 90,
         "os": "linux",
         "depots": [
-          "4",
-          "1006"
+          "4"
         ],
         "channels": {
           "public": {
             "branch": "public"
           },
           "steam_legacy": {
-            "branch": "steam_legacy"
+            "branch": "steam-legacy"
           }
         },
         "knownBranches": [

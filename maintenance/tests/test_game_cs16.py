@@ -17,6 +17,7 @@ import pytest
 
 from takaro_maint.exit_codes import ConflictError
 from takaro_maint.games import adapter_for
+from takaro_maint.providers.steam import BRANCH_RE
 
 GAME = "cs16"
 TARGET = "linux-5433925"
@@ -133,3 +134,13 @@ def test_deploy_refuses_a_zip_that_is_not_a_release(
         adapter_for(GAME).after_deploy(dest, COMPONENT, _zip(tmp_path / ARTIFACT, entries))
 
     assert not dest.exists(), "nothing may be written before the zip is checked"
+
+
+def test_the_steam_watch_can_be_scanned() -> None:
+    """A bad watch block fails the whole maintenance run, not just this game's scan."""
+    game = json.loads((REPO_ROOT / "catalog" / GAME / "game.json").read_text(encoding="utf-8"))
+    watch = game["sources"]["steam"]["watch"]
+
+    assert all(BRANCH_RE.match(channel["branch"]) for channel in watch["channels"].values())
+    # 1006 is the shared Steamworks redistributable: app 90 lists no manifest for it on steam_legacy.
+    assert watch["depots"] == ["4"]
