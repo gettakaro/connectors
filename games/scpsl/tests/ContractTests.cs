@@ -509,6 +509,12 @@ public static partial class ContractTests
         Check(sink.Count == 1 && (string)sink[0].Data["msg"] == "hi all" && (string)sink[0].Data["channel"] == "global", "chat: trimmed, global, empty dropped");
         Check(sink.All(e => e.Type == "chat-message" && Keys(e.Data) == "channel,msg,player,position"), "chat payload has no meta");
 
+        // a spectator is parked at 0,0,0 by the game: the last real position stays
+        sink.Clear();
+        ev.Chat(new OnlinePlayer { Id = P1, Name = "Alice", Dead = true }, "from the grave");
+        Check((double)sink[0].Data["position"]["x"] == 1 && (double)sink[0].Data["position"]["z"] == 3, "a spectator keeps the last real position",
+            sink[0].Data["position"]?.ToString(Newtonsoft.Json.Formatting.None));
+
         // entity killed
         sink.Clear();
         ev.EntityKilled(alice, null, null);
