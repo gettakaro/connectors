@@ -184,9 +184,37 @@ Environment variables override file-based config when set:
 | `TAKARO_DEBUG` | Enable debug logging (`true` or `1`) — shows raw WebSocket messages |
 | `TAKARO_TARGET_POLICY` | `enforce` (default), `warn` or `off` — the build-target check |
 | `TAKARO_SERVER_CHAT_NAME` | Sender name on Takaro's messages when Takaro sends no `senderNameOverride` |
+| `TAKARO_PARTNER_ID` | Optional ID a hosting provider can set. Trimmed; sent in every identify, with or without a token. Never printed. |
+| `TAKARO_ENABLED` | `false`, `0`, `no` or `off` (any case) switch the connector off: no connection, no config file from the core, one console line. Anything else, or unset, is on. |
 
 In Docker Compose, these are passed to containers automatically from your `.env` file. Each
 container gets a hardcoded `TAKARO_IDENTITY_TOKEN` (e.g. `takaro-paper-dev`).
+
+### Pairing
+
+Without a registration token the connector connects by pairing: it makes a secret once, keeps it in
+`takaro-pairing.json` beside the config file (`plugins/TakaroMinecraft/` on Paper, `config/` on
+Fabric and NeoForge; mode 0600 where the filesystem has modes), and identifies with that secret.
+Takaro answers with a link, which the console prints once per code, and later with the Domain the
+person chose. The pairing file then also holds the identity token and Domain name.
+
+Which path a connect takes:
+
+| Pairing file | Token | Path |
+|---|---|---|
+| unreadable | any | none; one warning, retried every watcher tick |
+| paired | none or set | pairing (a token is ignored and the console says so) |
+| absent or secret only | set | registration token, as before; no file is created |
+| absent or secret only | none | pairing |
+
+The pairing path has its own backoff, fixed by the protocol (5 s doubling to 5 min, plus up to 25 %
+jitter, or the retry time Takaro sends), so `reconnect.delay`, `max_delay` and `backoff_multiplier`
+do not apply to it. After `pairing_window_closed` it does not reconnect until the server restarts.
+`reconnect.enabled: false` is honoured.
+
+The code is in `core/.../pairing/`: `PairingStore` (the file), `PairingBackoff`, and `Pairing`
+(state, decisions and every console message). `PairingContractTest` runs the connector against an
+in-process fake Takaro that speaks the documented frames; start there for a new scenario.
 
 ### Config files
 

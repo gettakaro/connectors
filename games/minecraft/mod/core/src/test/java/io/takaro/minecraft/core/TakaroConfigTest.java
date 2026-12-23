@@ -2,6 +2,8 @@ package io.takaro.minecraft.core;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class TakaroConfigTest {
@@ -61,5 +63,31 @@ class TakaroConfigTest {
         assertNotNull(config.getIdentityToken());
         assertNotNull(config.getRegistrationToken());
         assertFalse(config.isDebugEnabled());
+    }
+
+    @Test
+    void partnerIdFromTheEnvironmentIsTrimmedAndEmptyIsIgnored() {
+        TakaroConfig config = new TakaroConfig();
+        config.applyEnvOverrides(Map.of("TAKARO_PARTNER_ID", "  partner-1 ")::get);
+        assertEquals("partner-1", config.getPartnerId());
+
+        TakaroConfig empty = new TakaroConfig();
+        empty.applyEnvOverrides(Map.of("TAKARO_PARTNER_ID", "   ")::get);
+        assertEquals("", empty.getPartnerId());
+
+        TakaroConfig copy = new TakaroConfig();
+        copy.copyFrom(config);
+        assertEquals("partner-1", copy.getPartnerId());
+    }
+
+    @Test
+    void offSwitchMatrix() {
+        for (String off : new String[]{"false", "FALSE", "0", "no", "off", " off ", "Off"}) {
+            assertTrue(TakaroConfig.switchedOff(Map.of("TAKARO_ENABLED", off)::get), off);
+        }
+        for (String on : new String[]{"true", "1", "yes", "", "garbage"}) {
+            assertFalse(TakaroConfig.switchedOff(Map.of("TAKARO_ENABLED", on)::get), on);
+        }
+        assertFalse(TakaroConfig.switchedOff(Map.<String, String>of()::get), "unset means on");
     }
 }

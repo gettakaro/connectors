@@ -3,11 +3,17 @@ package io.takaro.minecraft.core;
 import io.takaro.minecraft.core.model.*;
 import io.takaro.minecraft.core.target.RuntimeIdentity;
 import io.takaro.minecraft.core.target.TargetInfo;
+import io.takaro.minecraft.core.pairing.PairingBackoff;
+import io.takaro.minecraft.core.pairing.PairingStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -232,8 +238,30 @@ class TakaroConnectorTest {
         assertTrue(adapter.infos.stream().anyMatch(l -> l.contains("Connecting to Takaro")));
     }
 
+    @TempDir
+    Path dir;
+
     @Test
-    void emptyTokenLogsBannerAndDoesNotConnect() {
+    void emptyTokenTakesThePairingPathAndKeepsTheSecretOnDisk() {
+        TestAdapter adapter = new TestAdapter();
+        TakaroConfig config = new TakaroConfig();
+        config.setWsUrl("ws://127.0.0.1:1/");
+        config.setRegistrationToken("");
+        Path pairingFile = dir.resolve(PairingStore.FILE_NAME);
+
+        TakaroConnector connector = new TakaroConnector(adapter, config, Optional.empty(), pairingFile,
+                Map.<String, String>of()::get, () -> 7, new PairingBackoff());
+        connector.connect();
+        connector.shutdown();
+
+        assertTrue(adapter.infos.stream().anyMatch(l -> l.contains("Connecting to Takaro")),
+                "no token means pairing, which connects");
+        assertTrue(adapter.warnings.stream().noneMatch(l -> l.contains("registration_token not set")));
+        assertTrue(Files.exists(pairingFile), "the secret is stored before the first identify");
+    }
+
+    @Test
+    void noTokenAndNowhereToKeepAPairingDoesNotConnect() {
         TestAdapter adapter = new TestAdapter();
         TakaroConfig config = new TakaroConfig();
         config.setWsUrl("ws://127.0.0.1:1/");
@@ -241,10 +269,8 @@ class TakaroConnectorTest {
 
         new TakaroConnector(adapter, config, Optional.empty()).connect();
 
-        assertTrue(adapter.warnings.stream().anyMatch(l -> l.contains("registration_token not set")));
-        assertTrue(adapter.warnings.stream().anyMatch(l -> l.contains("no restart needed")));
-        assertTrue(adapter.infos.stream().noneMatch(l -> l.contains("Connecting to Takaro")),
-                "no token must not open a connection");
+        assertTrue(adapter.warnings.stream().anyMatch(l -> l.contains("no pairing file")));
+        assertTrue(adapter.infos.stream().noneMatch(l -> l.contains("Connecting to Takaro")));
     }
 
     @Test

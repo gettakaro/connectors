@@ -76,6 +76,10 @@ $EDITOR dev-servers/.env        # set TAKARO_REGISTRATION_TOKEN, RCON_PASSWORD, 
 
 `dev-servers/.env` is gitignored and must never be committed.
 
+Without a registration token and without a `TAKARO_WS_URL` other than the production default,
+the rig sets `TAKARO_ENABLED=false`, so a Minecraft connector does not offer a pairing link to
+the production Takaro. Set another `TAKARO_WS_URL` (or `TAKARO_ENABLED=true`) to try pairing.
+
 You can start the downloads **before** you have a Takaro token — installing is mostly
 downloading. Configs are rendered with a blank token and you fill them in afterwards with
 one command, no reinstall and no re-download:

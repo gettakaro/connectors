@@ -5,10 +5,14 @@ import io.takaro.minecraft.core.icons.ItemIconCatalog;
 import io.takaro.minecraft.core.map.RegionRenderer;
 import io.takaro.minecraft.core.map.WorldMap;
 import io.takaro.minecraft.core.model.GameItem;
+import io.takaro.minecraft.core.pairing.Pairing;
+import io.takaro.minecraft.core.pairing.PairingBackoff;
+import io.takaro.minecraft.core.pairing.PairingStore;
 import io.takaro.minecraft.core.target.RuntimeIdentity;
 import io.takaro.minecraft.core.target.TargetGuard;
 import io.takaro.minecraft.core.target.TargetInfo;
 
+import java.lang.management.ManagementFactory;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.List;
@@ -16,6 +20,8 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 public class TakaroConnector {
 
@@ -28,6 +34,10 @@ public class TakaroConnector {
     private final TakaroConfig config;
     private final ConfigFile configFile;
     private final Optional<TargetInfo> targetInfo;
+    private final Function<String, String> env;
+    // Null when the connector has nowhere to keep a pairing: it then only connects with a token.
+    private final Pairing pairing;
+    private boolean switchedOffLogged;
 
     // Guards wsClient, watcher and stopped: start, the config watcher and shutdown run on
     // different threads, and a config change replaces the client while shutdown may be closing it.
@@ -48,30 +58,76 @@ public class TakaroConnector {
     }
 
     public TakaroConnector(GameAdapter adapter, TakaroConfig config, Optional<TargetInfo> targetInfo) {
-        this(adapter, config, null, targetInfo);
+        this(adapter, config, null, targetInfo, null, System::getenv, TakaroConnector::processUptimeSeconds,
+                new PairingBackoff());
     }
 
     /** Reads {@code configFile} now and again every few seconds; see {@link #start()}. */
     public TakaroConnector(GameAdapter adapter, ConfigFile configFile) {
-        this(adapter, new TakaroConfig(), configFile, TargetInfo.load());
+        this(adapter, configFile, TargetInfo.load());
     }
 
     public TakaroConnector(GameAdapter adapter, ConfigFile configFile, Optional<TargetInfo> targetInfo) {
-        this(adapter, new TakaroConfig(), configFile, targetInfo);
+        this(adapter, new TakaroConfig(), configFile, targetInfo, PairingStore.besideConfig(configFile.path()),
+                System::getenv, TakaroConnector::processUptimeSeconds, new PairingBackoff());
+    }
+
+    /** For connectors without a config file: the pairing file is at {@code pairingPath}. */
+    TakaroConnector(GameAdapter adapter, TakaroConfig config, Optional<TargetInfo> targetInfo, Path pairingPath,
+                    Function<String, String> env, LongSupplier uptimeSeconds, PairingBackoff backoff) {
+        this(adapter, config, null, targetInfo, pairingPath, env, uptimeSeconds, backoff);
+    }
+
+    TakaroConnector(GameAdapter adapter, ConfigFile configFile, Optional<TargetInfo> targetInfo, Path pairingPath,
+                    Function<String, String> env, LongSupplier uptimeSeconds, PairingBackoff backoff) {
+        this(adapter, new TakaroConfig(), configFile, targetInfo, pairingPath, env, uptimeSeconds, backoff);
     }
 
     private TakaroConnector(GameAdapter adapter, TakaroConfig config, ConfigFile configFile,
-                            Optional<TargetInfo> targetInfo) {
+                            Optional<TargetInfo> targetInfo, Path pairingPath, Function<String, String> env,
+                            LongSupplier uptimeSeconds, PairingBackoff backoff) {
         this.adapter = adapter;
         this.config = config;
         this.configFile = configFile;
         this.targetInfo = targetInfo == null ? Optional.empty() : targetInfo;
+        this.env = env;
+        this.pairing = pairingPath == null ? null
+                : new Pairing(adapter, new PairingStore(pairingPath), this::tokenConfigured,
+                        this::switchToTokenSoon, uptimeSeconds, backoff, config::isDebugEnabled);
+    }
+
+    /** The game server process started when the JVM did; a plugin reload does not reset it. */
+    private static long processUptimeSeconds() {
+        return ManagementFactory.getRuntimeMXBean().getUptime() / 1000;
+    }
+
+    private boolean tokenConfigured() {
+        String token = config.getRegistrationToken();
+        return token != null && !token.isEmpty();
+    }
+
+    /** Called from a socket thread that learned the pairing is gone: connect again, now with the token. */
+    private void switchToTokenSoon() {
+        Thread t = new Thread(this::connect, "takaro-pairing-switch");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** True, with one console line, when TAKARO_ENABLED switches the connector off. */
+    private boolean switchedOffLocked() {
+        if (!TakaroConfig.switchedOff(env)) return false;
+        if (!switchedOffLogged) {
+            switchedOffLogged = true;
+            adapter.logInfo("Takaro is switched off (TAKARO_ENABLED=" + env.apply("TAKARO_ENABLED")
+                    + "). This server does not connect to Takaro.");
+        }
+        return true;
     }
 
     /** Loads the config file, connects when it has a token, and watches the file for changes. */
     public void start() {
         synchronized (lock) {
-            if (stopped || configFile == null) {
+            if (stopped || switchedOffLocked() || configFile == null) {
                 return;
             }
             config.copyFrom(configFile.load());
@@ -107,7 +163,7 @@ public class TakaroConnector {
 
     public void connect() {
         synchronized (lock) {
-            if (!stopped) {
+            if (!stopped && !switchedOffLocked()) {
                 connectLocked();
             }
         }
@@ -167,6 +223,7 @@ public class TakaroConnector {
     /** One watcher tick: re-read the file and apply what changed. */
     void checkConfig() {
         try {
+            retryBlockedPairing();
             TakaroConfig next = configFile.poll();
             if (next != null) {
                 applyConfig(next);
@@ -174,6 +231,16 @@ public class TakaroConnector {
         } catch (Throwable t) {
             // An exception would cancel the scheduled task and stop watching for good.
             adapter.logWarning("Checking the Takaro config failed: " + t);
+        }
+    }
+
+    /** A pairing file that could not be read or written is tried again on every tick, quietly. */
+    private void retryBlockedPairing() {
+        if (pairing == null || !pairing.blockedByStore()) return;
+        synchronized (lock) {
+            if (!stopped && wsClient == null) {
+                connectLocked();
+            }
         }
     }
 
@@ -187,7 +254,13 @@ public class TakaroConnector {
                 return;
             }
             boolean reconnect = !config.sameConnection(next);
+            boolean tokenIgnored = reconnect && pairing != null && pairing.isPaired()
+                    && config.sameConnectionIgnoringToken(next);
             config.copyFrom(next);
+            if (tokenIgnored) {
+                pairing.tokenIgnored(config.getRegistrationToken());
+                reconnect = false;
+            }
             if (!reconnect) {
                 if (wsClient != null) {
                     wsClient.settings().copyFrom(next);
@@ -210,22 +283,12 @@ public class TakaroConnector {
             return;
         }
 
-        // Without a token Takaro can only reject the identify; wait for the watcher instead.
-        String token = config.getRegistrationToken();
-        if (token == null || token.isEmpty()) {
-            logBanner(adapter,
-                    "registration_token not set, the server is not connected to Takaro.",
-                    "Paste the registration token from Takaro into " + configPath(),
-                    "and save it. The connector connects within a few seconds, no restart needed.");
+        SocketPath path = chooseSocketPathLocked();
+        if (path == SocketPath.NONE || (path == SocketPath.TOKEN && !tokenPathReadyLocked())) {
             return;
         }
-
-        String identityToken = config.getIdentityToken();
-        if (identityToken == null || identityToken.isEmpty()) {
-            logBanner(adapter,
-                    "identity_token not set, the server is not connected to Takaro.",
-                    "Fix " + configPath() + " so it can be read; the connector",
-                    "fills in identity_token itself and connects within a few seconds.");
+        boolean pairingPath = path == SocketPath.PAIRING;
+        if (pairingPath && !pairing.prepareSecret()) {
             return;
         }
 
@@ -254,13 +317,62 @@ public class TakaroConnector {
             // still identifying with the old settings.
             TakaroConfig settings = new TakaroConfig();
             settings.copyFrom(config);
-            wsClient = new TakaroWebSocketClient(new URI(url), adapter, settings, configPath(), outbox, mapLocked(), itemIconsLocked());
+            wsClient = pairingPath
+                    ? new TakaroWebSocketClient(new URI(url), adapter, settings, configPath(), outbox, mapLocked(),
+                            itemIconsLocked(), pairing)
+                    : new TakaroWebSocketClient(new URI(url), adapter, settings, configPath(), outbox, mapLocked(),
+                            itemIconsLocked());
             adapter.setEventEmitter(wsClient);
             wsClient.connect();
         } catch (Exception e) {
             wsClient = null;
             adapter.logWarning("Failed to create WebSocket connection: " + e.getMessage());
         }
+    }
+
+    private enum SocketPath { NONE, TOKEN, PAIRING }
+
+    /**
+     * Pairing when the server is paired or has no token, the registration token otherwise, and
+     * nothing when the pairing file cannot be read or Takaro said to stop pairing until the next
+     * start. A token pasted after that still connects.
+     */
+    private SocketPath chooseSocketPathLocked() {
+        if (pairing == null) {
+            return SocketPath.TOKEN;
+        }
+        if (!pairing.readStore()) {
+            return SocketPath.NONE;
+        }
+        boolean hasToken = tokenConfigured();
+        if (!pairing.isPaired() && hasToken) {
+            return SocketPath.TOKEN;
+        }
+        if (!pairing.mayConnect()) {
+            return SocketPath.NONE;
+        }
+        if (pairing.isPaired()) {
+            pairing.tokenIgnored(hasToken ? config.getRegistrationToken() : null);
+        }
+        return SocketPath.PAIRING;
+    }
+
+    /** The token path needs a token and an identity; says what is missing when it does not have them. */
+    private boolean tokenPathReadyLocked() {
+        if (!tokenConfigured()) {
+            adapter.logWarning("No registration token is configured and this connector has no pairing file, "
+                    + "so it cannot connect to Takaro");
+            return false;
+        }
+        String identityToken = config.getIdentityToken();
+        if (identityToken == null || identityToken.isEmpty()) {
+            logBanner(adapter,
+                    "identity_token not set, the server is not connected to Takaro.",
+                    "Fix " + configPath() + " so it can be read; the connector",
+                    "fills in identity_token itself and connects within a few seconds.");
+            return false;
+        }
+        return true;
     }
 
     private void closeClientLocked() {
