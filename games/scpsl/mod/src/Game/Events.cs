@@ -34,11 +34,6 @@ namespace TakaroScpsl.Game
             _players = players; _cfg = cfg; _log = log; _emit = emit;
         }
 
-        JObject Position(OnlinePlayer p)
-        {
-            return new JObject { ["x"] = Math.Round(p.X, 2), ["y"] = Math.Round(p.Y, 2), ["z"] = Math.Round(p.Z, 2) };
-        }
-
         /// <summary>Once per session: a reconnect after a crash or a duplicate hook call does not double the event.</summary>
         public void Connected(OnlinePlayer p)
         {
@@ -46,7 +41,7 @@ namespace TakaroScpsl.Game
             PlayerRecord r = _players.Touch(p);
             lock (_lock) if (!_connected.Add(p.Id)) return;
             _players.Save();
-            _emit("player-connected", new JObject { ["player"] = PlayerRegistry.ToTakaro(r), ["position"] = Position(p) });
+            _emit("player-connected", new JObject { ["player"] = PlayerRegistry.ToTakaro(r), ["position"] = PlayerRegistry.PositionOf(r) });
         }
 
         /// <summary>Kick, ban and leave all pass through the game's own disconnect hook; this emits once per session.</summary>
@@ -60,7 +55,7 @@ namespace TakaroScpsl.Game
             PlayerRecord r = _players.Touch(p);
             _players.SetOffline(p.Id);
             _players.Save();
-            _emit("player-disconnected", new JObject { ["player"] = PlayerRegistry.ToTakaro(r), ["position"] = Position(p) });
+            _emit("player-disconnected", new JObject { ["player"] = PlayerRegistry.ToTakaro(r), ["position"] = PlayerRegistry.PositionOf(r) });
         }
 
         public void RoundRestarting() { lock (_lock) _restartUntil = DateTime.UtcNow + RestartGrace; }
@@ -101,7 +96,7 @@ namespace TakaroScpsl.Game
                 ["player"] = PlayerRegistry.ToTakaro(r),
                 ["channel"] = "global",
                 ["msg"] = text.Trim(),
-                ["position"] = Position(p),
+                ["position"] = PlayerRegistry.PositionOf(r),
             });
         }
 
@@ -109,7 +104,7 @@ namespace TakaroScpsl.Game
         public void Death(OnlinePlayer victim, string cause, OnlinePlayer killer)
         {
             PlayerRecord v = _players.Touch(victim);
-            var data = new JObject { ["player"] = PlayerRegistry.ToTakaro(v), ["position"] = Position(victim) };
+            var data = new JObject { ["player"] = PlayerRegistry.ToTakaro(v), ["position"] = PlayerRegistry.PositionOf(v) };
             if (killer != null && killer.Id != victim.Id)
                 data["attacker"] = PlayerRegistry.ToTakaro(_players.Touch(killer));
             // EventPlayerDeath is a whitelist (player, attacker, position): the cause stays in our log only.
@@ -125,7 +120,7 @@ namespace TakaroScpsl.Game
                 ["player"] = PlayerRegistry.ToTakaro(r),
                 ["entity"] = string.IsNullOrEmpty(entity) ? "unknown" : entity,
                 ["weapon"] = string.IsNullOrEmpty(weapon) ? "unknown" : weapon,
-                ["position"] = Position(killer),
+                ["position"] = PlayerRegistry.PositionOf(r),
             });
         }
 

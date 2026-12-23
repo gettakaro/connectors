@@ -92,7 +92,9 @@ namespace TakaroScpsl.Game
                 if (r.Name != p.Name) _dirty = true;
                 r.Name = p.Name;
                 r.Online = true; r.Ip = p.Ip; r.PingMs = p.PingMs;
-                r.X = p.X; r.Y = p.Y; r.Z = p.Z; r.HasPosition = true;
+                // A player without a body (spectator, lobby) is reported at exactly 0,0,0: keep the last real position.
+                if (p.X != 0 || p.Y != 0 || p.Z != 0) { r.X = p.X; r.Y = p.Y; r.Z = p.Z; }
+                r.HasPosition = true;
                 r.LastSeen = DateTime.UtcNow.ToString("o");
                 return r;
             }
