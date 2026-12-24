@@ -19,10 +19,10 @@ from takaro_maint.exit_codes import ConflictError, UsageError
 from takaro_maint.games import adapter_for
 
 GAME = "unturned"
-TARGET = "linux-26977943"
+TARGET = "linux-27634423"
 APP = 1110390
 DEPOT = "1110392"
-MANIFEST = "8363557102236138875"
+MANIFEST = "2043934981893887130"
 VERSION = "0.1.0-dev.abc1234"
 ARTIFACT = f"takaro-unturned-{TARGET}-{VERSION}.zip"
 MOD = "Takaro"
@@ -69,7 +69,7 @@ def test_catalog_validate_accepts_the_unturned_target(run: Any) -> None:
 def test_the_steam_pin_is_exact_and_anonymous() -> None:
     server = record()["inputs"]["server"]
 
-    assert (server["app"], server["branch"], server["buildid"], server["os"]) == (APP, "public", 26977943, "linux")
+    assert (server["app"], server["branch"], server["buildid"], server["os"]) == (APP, "public", 27634423, "linux")
     assert server["depots"][DEPOT]["manifest"] == MANIFEST
     assert server["credentials"] is None
     assert server["files"]["Unturned_Headless.x86_64"]["sha256"]
@@ -107,7 +107,7 @@ def test_resolve_names_the_artifact_and_build_inputs(run: Any) -> None:
 
     assert payload["artifactFileNames"]["mod"] == f"takaro-unturned-{TARGET}-{{version}}.zip"
     env = adapter_for(GAME).env(payload, "UNTURNED")
-    assert env["UNTURNED_STEAM_BUILDID"] == "26977943"
+    assert env["UNTURNED_STEAM_BUILDID"] == "27634423"
     assert env["UNTURNED_ARTIFACT_MOD"] == f"takaro-unturned-{TARGET}-{{version}}.zip"
     assert env["UNTURNED_TOOLCHAIN"].startswith("mono:6.12.0.182@sha256:")
     assert [entry.split(":", 1)[0] for entry in env["UNTURNED_REFERENCES"].split(";")] == list(REFERENCES)

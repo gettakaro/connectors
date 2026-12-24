@@ -4,15 +4,15 @@
   "game": "unturned",
   "platform": "linux",
   "revision": "26977943",
-  "default": true,
+  "default": false,
   "support": {
-    "status": "candidate",
-    "since": "2026-12-03",
+    "status": "retired",
+    "since": "2026-12-24",
     "evidence": [
       "games/unturned/capabilities.json (status and game API per action and event, checked by the contract tests)",
       "games/unturned/scripts/test.sh (contract tests with a fake Takaro and a fake game)"
     ],
-    "notes": "Unturned dedicated server, game version 3.26.3.16, Steam build 26977943 on the public branch, tested on Linux. The connector is a plain Unturned module (Modules/Takaro: Takaro.module and Bin/Takaro.Unturned.dll), loaded by the game's own module loader; the module holds the Takaro WebSocket itself. It compiles against the server's own Assembly-CSharp.dll, com.rlabrecque.steamworks.net.dll, Newtonsoft.Json.dll, UnityEngine.CoreModule.dll, UnityEngine.dll and SDG.NetTransport.dll, fetched from the pinned depot manifest and checked by sha256. The module is plain .NET with no native code."
+    "notes": "Unturned dedicated server, game version 3.26.3.16, Steam build 26977943 on the public branch, tested on Linux. The connector is a plain Unturned module (Modules/Takaro: Takaro.module and Bin/Takaro.Unturned.dll), loaded by the game's own module loader; the module holds the Takaro WebSocket itself. It compiles against the server's own Assembly-CSharp.dll, com.rlabrecque.steamworks.net.dll, Newtonsoft.Json.dll, UnityEngine.CoreModule.dll, UnityEngine.dll and SDG.NetTransport.dll, fetched from the pinned depot manifest and checked by sha256. The module is plain .NET with no native code. Retired after public moved to build 27634423 (3.26.3.17) on 2026-12-24 and Steam stopped serving these manifests anonymously. Retained so reports and exact-target operations still resolve."
   },
   "inputs": {
     "server": {
