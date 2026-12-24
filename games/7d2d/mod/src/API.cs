@@ -115,8 +115,6 @@ namespace Takaro
             var harmony = new Harmony("com.takaro.patch");
             harmony.PatchAll();
 
-            PrismaCoreConflict.WarnIfLoaded();
-
             // The database lives in the world's save directory, which is known from here on.
             // Opening it is the first DbWriter operation, so every write queued after this
             // line (seeding, the sampler, player events) finds it open.

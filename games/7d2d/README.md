@@ -1,7 +1,8 @@
 # Takaro 7D2D Connector
 
 The Takaro connector for 7 Days to Die (version **0.12.0**) is a server-side mod for Linux and <!-- x-release-please-version -->
-Windows dedicated servers. Players do not install anything.
+Windows dedicated servers. Players do not install anything. It works next to
+[ServerCore](https://github.com/gettakaro/ServerCore-7d2d), Takaro's server management mod.
 
 ## Install
 
@@ -139,11 +140,12 @@ Checked on V 3.5.0 b16 (Steam build 27247313), 2026-12-10. ✅ works, ⚠️ wor
 | Player levels and skills | ⚠️ | Level, experience, attributes, perks and crafting skills; marked client-reported. |
 | Characters | ✅ | On a Permanent Death server each life is its own character; death ends it. Other servers have one character per player. |
 | Item icons | ⚠️ | Icons from the game and installed mods, no setup; items the game tints keep Takaro's icon. |
-| PrismaCore commands | ✅ | `resetlevel`, `resetskillpoints` and `isbloodmoon` work like PrismaCore's. |
+| ServerCore commands | ✅ | `resetlevel`, `resetskillpoints` and `isbloodmoon` work with or without ServerCore installed. |
 
 ## Known issues
 
-- Do not run PrismaCore next to this mod.
+- With ServerCore installed, the game logs a warning for each of `resetlevel`, `resetskillpoints` and `isbloodmoon` that it
+  skips the second copy of the command. This is harmless; ServerCore's commands run.
 - Newly explored map areas can take up to 10 minutes to appear.
 - A player with a second profile with an empty Steam id, made by an older version, has their
   events ignored until that profile is deleted in Takaro.

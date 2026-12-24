@@ -58,11 +58,13 @@ class PrismaCoreFoundationTests(unittest.TestCase):
         sampler = self.source("Services/PositionSampler.cs")
         self.assertIn("if (!_started)\n                return;", sampler)
 
-    def test_prismacore_conflict_is_checked_once_at_game_start(self):
-        api = self.source("API.cs")
-        self.assertEqual(api.count("PrismaCoreConflict.WarnIfLoaded()"), 1)
-        conflict = self.source("Services/PrismaCoreConflict.cs")
-        self.assertIn("if (_checked)", conflict)
+    def test_no_server_mod_conflict_warning(self):
+        # ServerCore (and PrismaCore before it) registers the same console command names. The game
+        # keeps the first registration and skips the second with its own warning, so both can run
+        # side by side; the connector must not claim otherwise.
+        self.assertFalse((SOURCE_ROOT / "Services" / "PrismaCoreConflict.cs").exists())
+        self.assertFalse((COMMANDS / "Contract" / "PrismaCoreDetection.cs").exists())
+        self.assertNotIn("PrismaCoreConflict", self.source("API.cs"))
 
     def test_commands_follow_the_conventions(self):
         families = [p for p in COMMANDS.glob("*.cs") if p.name not in ("Debug.cs", "PrismaCoreCommand.cs", "PlayerTarget.cs")]

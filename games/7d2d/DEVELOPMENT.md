@@ -221,16 +221,17 @@ persist. Both are logged as errors.
 
 ## Console commands
 
-The mod carries PrismaCore-compatible console commands (`resetlevel`/`rl`,
-`resetskillpoints`/`rs`, `isbloodmoon`), so tools written against PrismaCore — StaffCommands among
-them — work unchanged. Running PrismaCore next to the connector is unsupported (same command names,
-and each ships its own `LiteDB` assembly at a different major version); the mod logs one warning at
-game start when a PrismaCore mod is loaded. Every new command follows these conventions:
+The mod carries ServerCore-compatible console commands (`resetlevel`/`rl`,
+`resetskillpoints`/`rs`, `isbloodmoon`; ServerCore continues PrismaCore), so tools written against
+them — StaffCommands among them — work unchanged. ServerCore registers the same names: the game keeps
+the first registration (mods load in folder order, so ServerCore's) and logs a warning for the
+skipped copy, which is harmless. This mod links its own `LiteDB` into `Takaro.dll`, so it does not
+clash with ServerCore's. Every new command follows these conventions:
 
-- **Names:** PrismaCore's plain names and aliases, no `pc-` prefix. The primary name is first in
+- **Names:** ServerCore's plain names and aliases, no `pc-` prefix. The primary name is first in
   `getCommands()`.
 - **One file per command family:** `mod/src/Commands/<Family>Commands.cs` holds the game-facing
-  classes, each deriving from `PrismaCoreCommand`; `mod/src/Commands/Contract/<Family>Contract.cs`
+  classes, each deriving from `PrismaCoreCommand` (the shared base); `mod/src/Commands/Contract/<Family>Contract.cs`
   holds the game-free part (names, argument rules and every output line, verbatim). The project
   compiles `Commands/**`, and the contract harness compiles `Commands/Contract/*.cs`, so a new
   family adds files and edits neither.
