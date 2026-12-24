@@ -390,6 +390,11 @@
         }
       ]
     },
+    "games/astroneer": {
+      "release-type": "simple",
+      "component": "astroneer",
+      "changelog-path": "CHANGELOG.md"
+    },
     "games/voxelturf": {
       "release-type": "simple",
       "component": "voxelturf",

@@ -33,6 +33,7 @@ TARGETED_BASELINE = (
     "7d2d",
     "ark-ascended",
     "arma3",
+    "astroneer",
     "conan-exiles",
     "counter-strike2",
     "dayz",
@@ -608,11 +609,12 @@ def test_every_catalog_game_registers_sources_roles_targets_and_declared_rigs() 
     # server), so its rig is a Windows server too, and the same holds for Soulmask. Left 4 Dead 2 and
     # Counter-Strike: Source run 32-bit srcds with MetaMod:Source and SourceMod like TF2, which no catalog
     # input pins as a rig image yet; a local Linux server covers live tests meanwhile. The Voxel Turf dedicated
-    # server needs a Steam account that owns the game and runs on a Windows rig. Keep those gaps visible
-    # and make any other missing rig fail instead of silently weakening the rollout audit.
+    # server needs a Steam account that owns the game and runs on a Windows rig, and so does Astroneer's. Keep
+    # those gaps visible and make any other missing rig fail instead of silently weakening the rollout audit.
     assert missing_rigs == [
         "ark-ascended",
         "arma3",
+        "astroneer",
         "bellwright",
         "counter-strike2",
         "cs16",

@@ -115,6 +115,9 @@ jobs:
       voxelturf_released: ${{ steps.rp.outputs['games/voxelturf--release_created'] }}
       voxelturf_tag: ${{ steps.rp.outputs['games/voxelturf--tag_name'] }}
       voxelturf_version: ${{ steps.rp.outputs['games/voxelturf--version'] }}
+      astroneer_released: ${{ steps.rp.outputs['games/astroneer--release_created'] }}
+      astroneer_tag: ${{ steps.rp.outputs['games/astroneer--tag_name'] }}
+      astroneer_version: ${{ steps.rp.outputs['games/astroneer--version'] }}
       cs16_released: ${{ steps.rp.outputs['games/cs16--release_created'] }}
       cs16_tag: ${{ steps.rp.outputs['games/cs16--tag_name'] }}
       cs16_version: ${{ steps.rp.outputs['games/cs16--version'] }}
@@ -515,6 +518,17 @@ jobs:
     with:
       version: ${{ needs.release-please.outputs.voxelturf_version }}
       tag: ${{ needs.release-please.outputs.voxelturf_tag }}
+  release-astroneer:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.astroneer_released == 'true' }}
+    permissions:
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/astroneer.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.release-please.outputs.astroneer_version }}
+      tag: ${{ needs.release-please.outputs.astroneer_tag }}
   release-cs16:
     needs: release-please
     if: ${{ needs.release-please.outputs.cs16_released == 'true' }}
@@ -567,6 +581,7 @@ jobs:
       - release-l4d2
       - release-css
       - release-voxelturf
+      - release-astroneer
       - release-cs16
     if: |
       always() && (
@@ -601,6 +616,7 @@ jobs:
         (needs.release-l4d2.result == 'success' && needs.release-please.outputs.l4d2_released == 'true') ||
         (needs.release-css.result == 'success' && needs.release-please.outputs.css_released == 'true') ||
         (needs.release-voxelturf.result == 'success' && needs.release-please.outputs.voxelturf_released == 'true') ||
+        (needs.release-astroneer.result == 'success' && needs.release-please.outputs.astroneer_released == 'true') ||
         (needs.release-cs16.result == 'success' && needs.release-please.outputs.cs16_released == 'true')
       )
     runs-on: ubuntu-24.04
@@ -651,6 +667,7 @@ jobs:
              || needs.release-please.outputs.l4d2_tag
              || needs.release-please.outputs.css_tag
              || needs.release-please.outputs.voxelturf_tag
+             || needs.release-please.outputs.astroneer_tag
              || needs.release-please.outputs.cs16_tag }}
         run: |
           gh api repos/gettakaro/static-sites/dispatches \

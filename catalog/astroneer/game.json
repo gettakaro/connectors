@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "id": "astroneer",
+  "name": "Astroneer",
+  "connector": "astroneer",
+  "platforms": [
+    "windows"
+  ],
+  "sources": {
+    "steam": {
+      "provider": "steam",
+      "baseUrl": "https://store.steampowered.com",
+      "watch": {
+        "kind": "game",
+        "component": "astroneer",
+        "app": 728470,
+        "os": "windows",
+        "depots": [
+          "728471"
+        ],
+        "channels": {
+          "public": {
+            "branch": "public"
+          }
+        },
+        "knownBranches": [],
+        "readinessNote": "The connector is a UE4SS mod (Lua reflection plus a small C++ WebSocket DLL) inside AstroServer-Win64-Shipping.exe, proven on Astroneer Dedicated Server 1.45.1.0 (Steam build 26592664) with UE4SS v3.0.1-1181-g83330635. It names game classes and functions, not code addresses, so a new build usually keeps working, but every new build needs a live retest before it is declared."
+      }
+    }
+  },
+  "build": {
+    "system": "script",
+    "projectDir": "games/astroneer"
+  },
+  "componentRoles": {
+    "mod": {
+      "description": "The release zip unpacked into Astro/Binaries/Win64: the pinned UE4SS loader (dwmapi.dll + ue4ss/) with the required hook settings and the TakaroAstroneer mod (Lua scripts + dlls/main.dll), which holds the Takaro connection itself; no sidecar",
+      "artifactPattern": "takaro-astroneer-{target}-{version}.zip"
+    }
+  },
+  "legacyAssetAliases": {}
+}
