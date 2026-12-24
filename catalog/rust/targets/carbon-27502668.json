@@ -9,7 +9,7 @@
     "status": "candidate",
     "since": "2026-12-18",
     "evidence": [],
-    "notes": "Rust Dedicated Server public build 27502668 (2026-12-18 13:14 UTC) with Carbon production build v2.0.273 (protocol 2026.12.03.1, commit bf625d1, GitHub release asset id 903805229, uploaded 2026-12-19 01:00 UTC). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned from Carbon's hook CDN for protocol 2026.12.03.1 and installed over the archive's."
+    "notes": "Rust Dedicated Server public build 27502668 (2026-12-18 13:14 UTC) with Carbon production build v2.0.274 (protocol 2026.12.03.1, commit ef3eda0, GitHub release asset id 934902106, uploaded 2026-12-24 14:14 UTC). The Carbon bytes are fetched by that asset id, which GitHub never re-points: when Carbon re-uploads production_build the id stops resolving instead of serving different bytes. Carbon.Hooks.Community.dll and Carbon.Hooks.Oxide.dll are pinned from Carbon's hook CDN for protocol 2026.12.03.1 and installed over the archive's."
   },
   "inputs": {
     "server": {
@@ -72,10 +72,10 @@
       "repo": "CarbonCommunity/Carbon",
       "tag": "production_build",
       "asset": "Carbon.Linux.Release.tar.gz",
-      "assetId": 903805229,
-      "sha256": "45956c624a9681afe60fbf956ff0fd0d77baf4b82cb9bc767ba164ef0efade54",
-      "size": 21479218,
-      "updatedAt": "2026-12-19T01:00:10Z",
+      "assetId": 934902106,
+      "sha256": "a021005e159ba5f93a47b8da30a3e9bdbd8bdbb1c82ff3f9126cafb08cdb33f2",
+      "size": 21478259,
+      "updatedAt": "2026-12-24T14:14:48Z",
       "installPath": "takaro/Carbon.Linux.Release.tar.gz"
     },
     "carbonHooksCommunity": {
