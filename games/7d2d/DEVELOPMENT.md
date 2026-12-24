@@ -93,6 +93,10 @@ directory, refuses it unless the declared files (`7DaysToDieServer.x86_64`, both
 zip into `Mods/Takaro/` after checking it carries the target's fingerprint, and boots the
 pinned server image against a local fake Takaro. No host port is published.
 
+The run removes `crossplatform=` from `platform.cfg`, so the server boots without Epic Online
+Services. It quits at boot when its EOS login fails, and Epic refuses or rate-limits that login
+from shared CI runners.
+
 | Check | What has to happen |
 |---|---|
 | `build` | The manifest's artifact carries this target's fingerprint. |
