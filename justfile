@@ -88,7 +88,7 @@ build-release-palworld version out-dir='dist' target='windows-27406539':
     ./games/palworld/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the Unturned connector release zip for one catalog target into <out-dir>
-build-release-unturned version out-dir='dist' target='linux-26977943':
+build-release-unturned version out-dir='dist' target='linux-27634423':
     ./games/unturned/scripts/build-release.sh {{version}} {{out-dir}} --target {{target}}
 
 # Build the SCP:SL connector release zip for one catalog target into <out-dir>
