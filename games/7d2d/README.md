@@ -1,6 +1,6 @@
 # Takaro 7D2D Connector
 
-The Takaro connector for 7 Days to Die (version **0.12.0**) is a server-side mod for Linux and <!-- x-release-please-version -->
+The Takaro connector for 7 Days to Die (version **0.12.1**) is a server-side mod for Linux and <!-- x-release-please-version -->
 Windows dedicated servers. Players do not install anything. It works next to
 [ServerCore](https://github.com/gettakaro/ServerCore-7d2d), Takaro's server management mod.
 
