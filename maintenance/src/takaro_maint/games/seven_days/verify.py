@@ -63,6 +63,7 @@ QUIT_BUDGET = 120.0
 STOP_TIMEOUT = 120
 
 CONFIG_RELATIVE = Path("Takaro") / "Config.xml"
+PLATFORM_CONFIG = Path("platform.cfg")
 
 CONFIG_TEMPLATE = """<?xml version="1.0" encoding="utf-8"?>
 <!-- Written by takaro-maint verify; the mod reads <server cwd>/Takaro/Config.xml. -->
@@ -94,9 +95,28 @@ def render_config(data_dir: Path, takaro_env: dict[str, str]) -> Path:
     return path
 
 
+def disable_crossplatform(data_dir: Path) -> bool:
+    """Boot without Epic Online Services, which this run has no use for.
+
+    The server logs in to EOS before it starts the game and quits if that fails. Epic refuses
+    or rate-limits the anonymous login from shared CI runners, and no check here needs it.
+    """
+    path = data_dir / PLATFORM_CONFIG
+    if not path.is_file():
+        return False
+    lines = path.read_text(encoding="utf-8-sig").splitlines(keepends=True)
+    kept = [line for line in lines if not line.strip().lower().startswith("crossplatform=")]
+    if len(kept) == len(lines):
+        return False
+    path.write_text("".join(kept), encoding="utf-8")
+    return True
+
+
 def before_boot(run: Any, takaro_env: dict[str, str]) -> None:
     render_config(run.data_dir, takaro_env)
     output.info(f"wrote {CONFIG_RELATIVE.as_posix()} for this run (mode 0600)")
+    if disable_crossplatform(run.data_dir):
+        output.info(f"removed crossplatform from {PLATFORM_CONFIG.as_posix()}: this run does not log in to EOS")
     for family in FAMILIES:
         family.before_boot(run)
 

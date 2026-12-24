@@ -686,6 +686,16 @@ def test_a_valid_zip_missing_the_mod_tree_leaves_the_deployed_mod_alone(
 # -- verification hooks ------------------------------------------------------------------
 
 
+def test_verify_boot_drops_only_the_crossplatform_line(tmp_path: Path) -> None:
+    config = tmp_path / "platform.cfg"
+    config.write_text("platform=Steam\ncrossplatform=EOS\nserverplatforms=Steam,XBL,PSN,\n")
+
+    assert hooks.disable_crossplatform(tmp_path)
+    assert config.read_text() == "platform=Steam\nserverplatforms=Steam,XBL,PSN,\n"
+    assert not hooks.disable_crossplatform(tmp_path)
+    assert not hooks.disable_crossplatform(tmp_path / "missing")
+
+
 def test_verify_hooks_render_config_and_use_the_7d2d_ready_line(tmp_path: Path) -> None:
     written = hooks.render_config(
         tmp_path,
