@@ -452,35 +452,4 @@ public static partial class ContractHarness
         Equal(expected, error, spec.Names[1] + " " + string.Join(" ", args));
         True(id == null, "a rejected command resolves no player");
     }
-
-    private static void FamilyPrismaCoreDetection()
-    {
-        True(PrismaCoreDetection.IsPrismaCore("PrismaCore", "PrismaCore", null), "the mod by name");
-        True(
-            PrismaCoreDetection.IsPrismaCore("Other", "prismacore-2.1", null),
-            "the mod by folder"
-        );
-        True(
-            PrismaCoreDetection.IsPrismaCore(
-                "Server tools",
-                "tools",
-                new[] { "LiteDB", "PrismaCore" }
-            ),
-            "the mod by assembly"
-        );
-        True(
-            !PrismaCoreDetection.IsPrismaCore("Takaro", "Takaro", new[] { "Takaro", "LiteDB" }),
-            "not this connector"
-        );
-        True(
-            !PrismaCoreDetection.IsPrismaCore("TFP_Harmony", "0_TFP_Harmony", new[] { "0Harmony" }),
-            "not the game's Harmony"
-        );
-        True(!PrismaCoreDetection.IsPrismaCore(null, null, null), "a mod without names");
-        True(
-            PrismaCoreDetection.Warning.Contains("unsupported"),
-            "the warning says running both is unsupported"
-        );
-        True(PrismaCoreDetection.Warning.Contains("LiteDB"), "the warning names the LiteDB clash");
-    }
 }

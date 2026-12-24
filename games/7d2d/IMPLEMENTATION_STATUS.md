@@ -167,11 +167,11 @@ mod/src/
 ├── Interfaces/IService.cs
 ├── Commands/
 │   ├── Debug.cs                # takaro-debug console command
-│   ├── PrismaCoreCommand.cs    # base of the PrismaCore-compatible commands (main thread)
+│   ├── PrismaCoreCommand.cs    # base of the ServerCore-compatible commands (main thread)
 │   ├── PlayerTarget.cs         # shared player-id resolver (online: game; offline: registry)
 │   ├── ProgressionCommands.cs  # resetlevel/rl, resetskillpoints/rs
 │   ├── BloodMoonCommands.cs    # isbloodmoon
-│   └── Contract/               # game-free output contracts + PrismaCore detection
+│   └── Contract/               # game-free output contracts
 ├── Config/ConfigFiles.cs       # Config.xml read/create/write identity (no game types)
 ├── Config/ConfigManager.cs     # loads Takaro/Config.xml, watches it for changes
 ├── Persistence/
@@ -193,7 +193,6 @@ mod/src/
 │   ├── ServerChatName.cs       # game-free chat sender name resolution and rendering
 │   ├── ServerChat.cs           # sends server chat (global, whisper) with that name
 │   ├── PlayerIdResolver.cs     # game-free player-id resolution and the game's failure lines
-│   ├── PrismaCoreConflict.cs   # one warning when a PrismaCore mod is loaded
 │   ├── StateMirror.cs          # Mirror reads (WS thread) + snapshot writes (main thread)
 │   └── PositionSampler.cs      # ~3s position/ping sampling + 60s ban resync
 └── WebSocket/
