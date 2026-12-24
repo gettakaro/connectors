@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.1](https://github.com/gettakaro/connectors/compare/7d2d-v0.12.0...7d2d-v0.12.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **7d2d:** work with ServerCore, drop the false PrismaCore conflict warning ([#1447](https://github.com/gettakaro/connectors/issues/1447)) ([8c240ce](https://github.com/gettakaro/connectors/commit/8c240ceede0bb0cb16a887654fef867d1b806a90))
+
+
+### Continuous Integration
+
+* **7d2d:** boot the verify leg without Epic Online Services ([#1448](https://github.com/gettakaro/connectors/issues/1448)) ([b4de919](https://github.com/gettakaro/connectors/commit/b4de91962951bc1a36748881fba76bc6548b3376))
+
 ## [0.12.0](https://github.com/gettakaro/connectors/compare/7d2d-v0.11.1...7d2d-v0.12.0) (2026-12-11)
 
 
