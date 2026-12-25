@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.2](https://github.com/gettakaro/connectors/compare/rust-v0.8.1...rust-v0.8.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **rust:** keep a teleport just under the ground from killing the player ([#1453](https://github.com/gettakaro/connectors/issues/1453)) ([7badcb4](https://github.com/gettakaro/connectors/commit/7badcb45c457d8cf22d0b207457bd538e286359c))
+* **rust:** pin Carbon 2.0.274 ([#1450](https://github.com/gettakaro/connectors/issues/1450)) ([e26b621](https://github.com/gettakaro/connectors/commit/e26b6211d42fc63d0c5527150ef414b2c2d8a1a4))
+
 ## [0.8.1](https://github.com/gettakaro/connectors/compare/rust-v0.8.0...rust-v0.8.1) (2026-12-20)
 
 
