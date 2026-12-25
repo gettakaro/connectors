@@ -2888,8 +2888,25 @@ namespace Oxide.Plugins
             var player = FindPlayerByGameId(gameId);
             if (player == null) throw new ProtocolError(ErrorNotFound, "Player not found");
 
-            player.Teleport(new Vector3(x, y, z));
+            var target = new Vector3(x, y, z);
+            var ground = TerrainMeta.HeightMap.GetHeight(target);
+            // A terrain hole (cave or tunnel entrance) has no ground to stand on.
+            if (!(TerrainMeta.Collision && TerrainMeta.Collision.GetIgnore(target)))
+                target.y = TeleportHeight(target.y, ground);
+            player.Teleport(target);
         }
+
+        // takaro:teleport-begin
+        // Takaro stores saved locations as whole numbers, so a spot on the ground can come back
+        // slightly under it, and Rust kills and kicks a player inside terrain. Lift only shallow
+        // targets: anything deeper is a deliberate underground destination.
+        internal const float MaxTeleportLift = 3f;
+
+        internal static float TeleportHeight(float y, float ground)
+        {
+            return y < ground && ground - y <= MaxTeleportLift ? ground + 0.1f : y;
+        }
+        // takaro:teleport-end
 
         private void HandleKickPlayer(JObject args)
         {

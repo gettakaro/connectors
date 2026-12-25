@@ -377,5 +377,11 @@ internal static class Program
             && Connector.ReconnectPolicy.PingDue(t0, t0 + Connector.ReconnectPolicy.PingIntervalSeconds * sec), "liveness: ping interval");
         Check(Connector.ReconnectPolicy.HandshakeOverdue(t0, t0 + (Connector.ReconnectPolicy.HandshakeTimeoutSeconds + 1) * sec)
             && !Connector.ReconnectPolicy.HandshakeOverdue(t0, t0 + sec), "liveness: handshake deadline");
+
+        // Teleport height: whole-number locations must not put a player inside the ground.
+        Check(Connector.TeleportHeight(9f, 9.46f) > 9.46f, "teleport: a truncated ground height is lifted back on top");
+        Check(Connector.TeleportHeight(12f, 9.46f) == 12f, "teleport: a height above the ground is kept");
+        Check(Connector.TeleportHeight(-40f, 9.46f) == -40f, "teleport: a deep underground target is kept");
+        Check(Connector.TeleportHeight(6f, 9f) > 9f && Connector.TeleportHeight(5.9f, 9f) == 5.9f, "teleport: the lift stops at 3 m");
     }
 }
