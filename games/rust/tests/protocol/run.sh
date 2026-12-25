@@ -45,6 +45,7 @@ mkdir -p "${WORK}"
     sed -n '/\/\/ takaro:protocol-begin/,/\/\/ takaro:protocol-end/p' mod/TakaroConnector.cs
     sed -n '/\/\/ takaro:icon-begin/,/\/\/ takaro:icon-end/p' mod/TakaroConnector.cs
     sed -n '/\/\/ takaro:reconnect-begin/,/\/\/ takaro:reconnect-end/p' mod/TakaroConnector.cs
+    sed -n '/\/\/ takaro:teleport-begin/,/\/\/ takaro:teleport-end/p' mod/TakaroConnector.cs
     echo '}'
 } > "${WORK}/Connector.cs"
 grep -q 'takaro:protocol-begin' "${WORK}/Connector.cs" || { echo "error: the protocol region markers are gone from mod/TakaroConnector.cs" >&2; exit 5; }

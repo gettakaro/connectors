@@ -71,7 +71,7 @@ Checked on Rust build 27502668 with Carbon v2.0.273, 2026-12-20. ✅ works, ⚠�
 | Player list | ✅ | Steam id, IP and ping. |
 | Player location | ✅ | |
 | Live player positions | ✅ | Protocol v1 pushes current online-player positions at least 3 seconds after the previous receipt acknowledgment. |
-| Teleport | ✅ | No ground snapping; pick a safe height. |
+| Teleport | ✅ | A target just under the ground (up to 3 m) is raised onto it; other heights, and cave or tunnel entrances, are used as given. |
 | Player inventory | ⚠️ | Item quality is always empty. |
 | Player levels and skills | ❌ | Rust has no player levels, experience or skills. Blueprints are unlocks, not levels. |
 | Item list | ✅ | |
