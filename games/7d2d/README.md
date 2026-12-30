@@ -131,14 +131,33 @@ These are in `<server>/Takaro/Config.xml`:
 | `ReportCharacters` | On a Permanent Death server each life is a Character in Takaro (default `true`). `false` turns that off, for example for a Takaro older than 2.3; restart after changing it. A Config.xml from 0.9 to 0.10 is updated to `true` once on the first start; a `false` set after that is kept. |
 | `ReconnectIntervalSeconds` | First wait between failed reconnect attempts (default 2, doubling up to 60). An old file with 30 still works. |
 
-Want to create the file yourself before the first start? This is all of it:
+This is the whole file, as the mod creates it (it fills in `IdentityToken` right away). You can also
+create it yourself before the first start:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Takaro connection settings.
+
+  Paste the registration token Takaro shows when you add a Generic game server
+  into RegistrationToken and save. The mod picks the change up within a few
+  seconds, no restart needed.
+
+  IdentityToken identifies this server in Takaro; the mod fills it in when it
+  is empty. Keep it if you move or reinstall the server.
+
+  ServerChatName is the sender players see on messages from Takaro, instead
+  of "Server". The chat name set in Takaro wins over it; leave both empty
+  for "Server".
+
+  ReportCharacters tells Takaro about each life on a Permanent Death server.
+  It is on by default; set it to false to keep lives out of Takaro (for example
+  when your Takaro is older than 2.3), then restart the server.
+-->
 <Takaro version="2">
   <WebSocket>
     <Url>wss://connect.takaro.io/</Url>
-    <RegistrationToken>paste-your-token-here</RegistrationToken>
+    <RegistrationToken></RegistrationToken>
     <IdentityToken></IdentityToken>
     <Enabled>true</Enabled>
     <ReconnectIntervalSeconds>2</ReconnectIntervalSeconds>
