@@ -5,6 +5,10 @@ is published as the game's install guide on takaro.io, so it is written for a se
 has a game server and a Takaro account and nothing else. See [README-contract.md](README-contract.md)
 for what CI checks.
 
+`games/7d2d/README.md` is the exception for now: it tries out a plainer install guide (pick your
+path, copy the token in Takaro first, then the files, then a table of what can go wrong), with
+updating and optional settings in their own sections. Do not change it back to this layout.
+
 ````markdown
 # Takaro <Game> Connector
 
