@@ -14,7 +14,7 @@ import { MapImageError, MapImageStore, locationForProtocol } from './takaro/mapI
 import { logConnectionState } from './takaro/connectionLog.js';
 import { identifyErrorStatus, identifyErrorSummary, identifyErrorText } from './takaro/identifyError.js';
 import type { GameEventType, RequestPayload, WsMessage } from './takaro/protocol.js';
-import { TerrariaAdapter } from './terraria/adapter.js';
+import { ActionError, TerrariaAdapter } from './terraria/adapter.js';
 import { TShockClient } from './tshock/client.js';
 
 const CONFIG_POLL_MS = 5000;
@@ -338,7 +338,7 @@ async function handleTakaroRequest(
     );
   } catch (err) {
     const messageText = err instanceof Error ? err.message : String(err);
-    takaro.sendError(requestId, messageText, err instanceof MapImageError ? err.code : 'game_error');
+    takaro.sendError(requestId, messageText, err instanceof MapImageError || err instanceof ActionError ? err.code : 'game_error');
   }
 }
 

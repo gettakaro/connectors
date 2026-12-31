@@ -45,7 +45,7 @@ The details behind the caveats in the [README](README.md)'s "What works, what do
 - **Removing a ban that was made in the game from Takaro's ban list does not lift it** on the
   server; Takaro only lifts bans it made. Lift it in the game (`/ban del`) instead.
 - Without the plugin the bridge falls back to a TShock name ban, which a player who is not
-  logged in to a TShock account walks straight through, and timed bans are permanent.
+  logged in to a TShock account walks straight through, and refuses timed bans.
 
 ## Other
 
