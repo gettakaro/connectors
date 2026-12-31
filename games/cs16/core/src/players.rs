@@ -77,6 +77,8 @@ pub struct Seen {
 
 pub struct Registry {
     path: Option<PathBuf>,
+    /// Which Takaro account the saved state belongs to (see `account_key`).
+    account: String,
     players: Mutex<BTreeMap<String, Player>>,
     /// Who was online when the server last stopped; nobody has told Takaro they left.
     cut_off: Mutex<Vec<String>>,
@@ -85,22 +87,26 @@ pub struct Registry {
 }
 
 impl Registry {
-    pub fn new(path: Option<PathBuf>) -> Self {
+    /// `account` names the Takaro account this process reports to. Who was online and where players were, saved for
+    /// another account, is not used: those players never joined this one.
+    pub fn new(path: Option<PathBuf>, account: &str) -> Self {
         let mut players = BTreeMap::new();
         let mut cut_off = Vec::new();
         if let Some(Value::Array(rows)) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()).and_then(|t| serde_json::from_str(&t).ok()) {
             for r in rows {
                 let id = r["steamId"].as_str().unwrap_or("").to_string();
                 if is_steam_id(&id) {
-                    if r["online"] == true {
+                    let ours = r["account"] == account;
+                    if ours && r["online"] == true {
                         cut_off.push(id.clone());
                     }
-                    let pos = r["pos"].as_array().filter(|a| a.len() == 3).map(|a| [0, 1, 2].map(|i| a[i].as_f64().unwrap_or(0.0)));
-                    players.insert(id.clone(), Player { steam_id: id, name: r["name"].as_str().unwrap_or("").into(), pos, map: r["map"].as_str().unwrap_or("").into(), ..Default::default() });
+                    let pos = r["pos"].as_array().filter(|a| a.len() == 3 && ours).map(|a| [0, 1, 2].map(|i| a[i].as_f64().unwrap_or(0.0)));
+                    let map = if ours { r["map"].as_str().unwrap_or("") } else { "" };
+                    players.insert(id.clone(), Player { steam_id: id, name: r["name"].as_str().unwrap_or("").into(), pos, map: map.into(), ..Default::default() });
                 }
             }
         }
-        Registry { path, players: Mutex::new(players), cut_off: Mutex::new(cut_off), saving: Mutex::new(false) }
+        Registry { path, account: account.into(), players: Mutex::new(players), cut_off: Mutex::new(cut_off), saving: Mutex::new(false) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Player>> {
@@ -188,9 +194,16 @@ impl Registry {
 
     fn write(&self) {
         let Some(path) = &self.path else { return };
-        let rows: Vec<Value> = self.lock().values().map(|p| json!({"steamId": p.steam_id, "name": p.name, "pos": p.pos, "map": p.map, "online": p.online})).collect();
+        let rows: Vec<Value> = self.lock().values().map(|p| json!({"steamId": p.steam_id, "name": p.name, "pos": p.pos, "map": p.map, "online": p.online, "account": self.account})).collect();
         write_atomic(path, &serde_json::to_string_pretty(&rows).unwrap_or_default());
     }
+}
+
+/// A short fingerprint of the Takaro URL, identity token and registration token: a change of any of them can mean another
+/// Takaro account. The tokens themselves are not written to disk.
+pub fn account_key(ws_url: &str, identity_token: &str, registration_token: &str) -> String {
+    let d = ring::digest::digest(&ring::digest::SHA256, format!("{ws_url}\n{identity_token}\n{registration_token}").as_bytes());
+    d.as_ref()[..8].iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Write to a temporary file first, so a crash never leaves half a file.
@@ -223,7 +236,7 @@ mod tests {
 
     #[test]
     fn events_fire_once_per_session() {
-        let r = Registry::new(None);
+        let r = Registry::new(None, "a");
         assert!(r.join(A, "Al"));
         assert!(!r.join(A, "Al"));
         assert_eq!(r.snapshot("de_dust2", seen()), []);
@@ -234,21 +247,27 @@ mod tests {
     #[test]
     fn a_stopped_server_leaves_its_players_to_the_next_start() {
         let path = std::env::temp_dir().join(format!("takaro-players-{}.json", std::process::id()));
-        let r = Registry::new(Some(path.clone()));
+        let r = Registry::new(Some(path.clone()), "a");
         r.join(A, "Al");
+        r.moved(A, "de_dust2", [1.0, 2.0, 3.0]);
         r.save();
-        let next = Registry::new(Some(path.clone()));
+        let elsewhere = Registry::new(Some(path.clone()), "b");
+        assert!(elsewhere.take_cut_off().is_empty(), "Al never joined account b");
+        assert_eq!((elsewhere.get(A).unwrap().pos, elsewhere.get(A).unwrap().name.as_str()), (None, "Al"));
+        let next = Registry::new(Some(path.clone()), "a");
         assert!(next.online().is_empty());
+        assert_eq!(next.get(A).unwrap().pos, Some([1.0, 2.0, 3.0]));
         assert_eq!(next.take_cut_off().iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Al"]);
         assert!(next.take_cut_off().is_empty());
         next.save();
-        assert!(Registry::new(Some(path.clone())).take_cut_off().is_empty());
+        assert!(Registry::new(Some(path.clone()), "a").take_cut_off().is_empty());
+        assert_ne!(account_key("wss://x/", "id", "t1"), account_key("wss://x/", "id", "t2"));
         let _ = std::fs::remove_file(path);
     }
 
     #[test]
     fn snapshots_repair_missed_events() {
-        let r = Registry::new(None);
+        let r = Registry::new(None, "a");
         assert_eq!(r.snapshot("de_dust2", seen()), [Change::Joined(A.into())]);
         assert_eq!(r.snapshot("de_dust2", vec![]), []);
         assert_eq!(r.snapshot("de_dust2", vec![]), [Change::Left(A.into())]);

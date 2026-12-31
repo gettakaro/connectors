@@ -84,7 +84,7 @@ pub fn run(app: &App, action: &str, raw: &Value) -> Answer {
             }
             Ok(Value::Null)
         }
-        "listBans" => Ok(app.bans.list(crate::time::now_ms())),
+        "listBans" => app.bans.list(crate::time::now_ms()).map_err(|e| Failure::game(&e.0)),
         "shutdown" => shutdown(app),
         "getMapTile" => map_tile(app, &a),
         "getGameIcon" => Ok(app.profile.icon_answer()),
@@ -329,9 +329,11 @@ fn ban(app: &App, a: &Args) -> Answer {
         return Err(Failure::args(&format!("cannot ban '{id}': not a SteamID64")));
     }
     let reason = a.str("reason").unwrap_or_default();
-    let expires = match a.str("expiresAt").filter(|s| !s.is_empty()) {
-        None => None,
-        Some(s) => Some(crate::time::parse_iso(&s).ok_or_else(|| Failure::args(&format!("expiresAt '{s}' is not a date")))?),
+    // Only a missing or null expiresAt is a permanent ban; anything else that is not a date is a mistake.
+    let expires = match a.raw("expiresAt") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) if crate::time::parse_iso(s).is_some() => crate::time::parse_iso(s),
+        Some(v) => return Err(Failure::args(&format!("expiresAt {v} is not an ISO 8601 date"))),
     };
     let known = app.players.get(&id);
     let name = known.as_ref().map(|p| p.name.clone()).or_else(|| a.obj("player")?.str("name")).unwrap_or_default();

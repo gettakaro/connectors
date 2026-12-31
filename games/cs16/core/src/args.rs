@@ -26,6 +26,10 @@ impl Args {
         }
     }
 
+    pub fn raw(&self, key: &str) -> Option<&Value> {
+        self.0.get(key)
+    }
+
     pub fn num(&self, key: &str) -> Option<f64> {
         let n = match self.0.get(key)? {
             Value::Number(n) => n.as_f64(),
