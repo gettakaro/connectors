@@ -16,6 +16,7 @@ and SourceMod 1.13 are installed by the operator.
 | `mod/addons/sourcemod/scripting/takaro_tf2_entity_names.inc` | Entity and weapon display names for `listEntities` and `entity-killed`. |
 | `mod/addons/sourcemod/scripting/takaro_tf2_reconnect.inc` | Reconnect policy: delay per failure streak, stable-session and liveness timeouts. |
 | `mod/addons/sourcemod/scripting/takaro_tf2_positions.inc` | Position snapshot pacing, exact-sequence receipts, and receipt deadlines. |
+| `mod/addons/sourcemod/scripting/takaro_tf2_bantime.inc` | Reads ban end times (ISO 8601 with UTC offsets, no 32-bit `ParseTime`). |
 | `mod/addons/sourcemod/scripting/takaro_tf2_item_catalog.inc` | Generated weapon catalog for `listItems` (item definition index, in-game name). |
 | `mod/cfg/sourcemod/takaro_tf2.cfg` | The config template shipped in the zip (no secrets). |
 | `scripts/build-release.sh` | Release build for one catalog target. |
@@ -24,6 +25,7 @@ and SourceMod 1.13 are installed by the operator.
 | `tests/takaro_tf2_chat_test.sp` | Unit tests for `takaro_tf2_chat.inc`, run as a plugin on a SourceMod server. |
 | `tests/takaro_tf2_reconnect_test.sp` | Unit tests for `takaro_tf2_reconnect.inc`, run the same way. |
 | `tests/takaro_tf2_entity_names_test.sp` | Unit tests for `takaro_tf2_entity_names.inc`, run the same way. |
+| `tests/takaro_tf2_bantime_test.sp` | Unit tests for `takaro_tf2_bantime.inc`, run the same way. |
 | `tests/validate-static.mjs` | Source-level contract checks (actions, events, cvars, wire shapes, `capabilities.json`). |
 | `capabilities.json` | What each Takaro action and event does on TF2. |
 
@@ -66,9 +68,9 @@ The build also compiles `tests/takaro_tf2_chat_test.sp` (never shipped) to
 `_data/build/stage-<fp16>/out/takaro_tf2_chat_test.smx`. Copy it into any SourceMod server's
 `addons/sourcemod/plugins/` and run `sm plugins load takaro_tf2_chat_test`: it prints
 `takaro_tf2_chat_test: PASS <n>` (or one `FAIL` line per broken case) to the server console and the
-SourceMod log, then unloads itself. `takaro_tf2_reconnect_test.smx` and `takaro_tf2_entity_names_test.smx` are
-built and run the same way and print `takaro_tf2_reconnect_test: PASS <n>` and
-`takaro_tf2_entity_names_test: PASS <n>`.
+SourceMod log, then unloads itself. `takaro_tf2_reconnect_test.smx`, `takaro_tf2_entity_names_test.smx` and
+`takaro_tf2_bantime_test.smx` are built and run the same way and print `takaro_tf2_reconnect_test: PASS <n>`,
+`takaro_tf2_entity_names_test: PASS <n>` and `takaro_tf2_bantime_test: PASS <n>`.
 
 `run-live-smoke.sh` needs a local TF2 dedicated server with MetaMod:Source 1.12 and SourceMod 1.13
 installed, and the `ws` npm package for the fake Takaro:
@@ -114,6 +116,14 @@ item (code = item definition index) to `takaro_tf2_item_catalog.inc`.
 - `banPlayer` and `unbanPlayer` go through the engine's `banid` and `removeid`; the connector keeps
   its own ledger in `addons/sourcemod/data/takaro_tf2_bans.txt` (reason, expiry) and re-applies it on
   load. `listBans` also reports permanent bans from `cfg/banned_user.cfg`.
+- Only an absent or null `expiresAt` is a permanent ban; Takaro's own far-future date (year 3021) is one
+  too. Any other value that is not an ISO 8601 date is refused, a past date bans nobody, and UTC offsets
+  are applied. The ledger is written before the ban or unban is made; a write that fails answers an error.
+  A ledger that cannot be read at start is copied to `takaro_tf2_bans.txt.unreadable-<time>` and never
+  written over: ban, unban and `listBans` answer an error until it is fixed or removed and the server restarted.
+- No player event is collected while `takaro_tf2_registration_token` is empty. Changing the ws_url,
+  identity or registration token drops the events queued for the old account and starts a new event
+  stream; a reconnect to the same account keeps them.
 - `executeConsoleCommand` runs only commands in `takaro_tf2_command_allowlist_exact` or starting
   with a prefix in `takaro_tf2_command_allowlist_prefixes`. `shutdown` (and the `server.shutdown`
   capability on protocol v1) exists only when `takaro_tf2_shutdown_enabled` is `1`.

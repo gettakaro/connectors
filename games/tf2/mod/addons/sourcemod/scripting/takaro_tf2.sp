@@ -9,6 +9,7 @@
 #include "takaro_tf2_reconnect.inc"
 #include "takaro_tf2_entity_names.inc"
 #include "takaro_tf2_positions.inc"
+#include "takaro_tf2_bantime.inc"
 
 #pragma semicolon 1
 #pragma newdecls required
@@ -59,6 +60,10 @@ StringMap g_TakaroBanAuthIds = null;
 StringMap g_TakaroBanReasons = null;
 StringMap g_TakaroBanExpiresAt = null;
 StringMap g_TakaroBanNames = null;
+// The ban ledger existed at start but could not be read: it is never written, and ban, unban and
+// listBans answer an error (see MarkBansUnreadable).
+bool g_BansUnreadable = false;
+char g_BansUnreadableCopy[PLATFORM_MAX_PATH];
 StringMap g_LastSeenNames = null; // SteamID64 -> last in-game name, for bans of offline players
 StringMap g_ItemNames = null; // item definition index -> catalog display name
 bool g_RecordItemNames = false; // true while BuildItemNameLookup runs the generated catalog
@@ -73,6 +78,9 @@ bool g_OfferedV1 = false;
 // Version 0 sends the queue once and clears it.
 char g_StreamId[48];
 int g_NextSeq = 1;
+// The Takaro account (ws_url, identity and registration token) the queued events belong to; empty until
+// the first event is collected. A change drops them.
+char g_EventAccount[MAX_WS_URL_LENGTH + MAX_TOKEN_LENGTH * 2 + 4];
 // Position samples are transient. They use a separate stream and are never replayed after reconnect.
 char g_PositionStreamId[48];
 int g_PositionSeq = 1;
@@ -119,6 +127,8 @@ public void OnPluginStart()
 
   AutoExecConfig(true, "takaro_tf2");
   g_CvarWsUrl.AddChangeHook(OnWsUrlChanged);
+  g_CvarIdentityToken.AddChangeHook(OnTokenChanged);
+  g_CvarRegistrationToken.AddChangeHook(OnTokenChanged);
 
   g_PlayerSteamIds = new StringMap();
   g_PlayerNames = new StringMap();
@@ -569,8 +579,61 @@ void OnWsUrlChanged(ConVar convar, const char[] oldValue, const char[] newValue)
   }
 }
 
+// New tokens apply at once and drop what was queued for the old account.
+void OnTokenChanged(ConVar convar, const char[] oldValue, const char[] newValue)
+{
+  if (StrEqual(oldValue, newValue)) {
+    return;
+  }
+  SyncEventAccount();
+  if (g_WebSocket != null || g_ReconnectAt > 0.0) {
+    g_FailureStreak = 0;
+    ConnectTakaro();
+  }
+}
+
+// Player data is only collected once the server has a registration token: before that it belongs to no
+// Takaro account.
+bool CollectsPlayerData()
+{
+  char token[MAX_TOKEN_LENGTH];
+  g_CvarRegistrationToken.GetString(token, sizeof(token));
+  TrimString(token);
+  return token[0] != '\0';
+}
+
+// When the ws_url, identity or registration token changed since events were queued, those events belong
+// to the old account: they are dropped and a new event stream starts. A reconnect to the same account
+// keeps them.
+void SyncEventAccount()
+{
+  char url[MAX_WS_URL_LENGTH];
+  char identityToken[MAX_TOKEN_LENGTH];
+  char registrationToken[MAX_TOKEN_LENGTH];
+  g_CvarWsUrl.GetString(url, sizeof(url));
+  TrimString(url);
+  g_CvarIdentityToken.GetString(identityToken, sizeof(identityToken));
+  g_CvarRegistrationToken.GetString(registrationToken, sizeof(registrationToken));
+  char account[sizeof(g_EventAccount)];
+  FormatEx(account, sizeof(account), "%s\n%s\n%s", url, identityToken, registrationToken);
+  if (StrEqual(account, g_EventAccount)) {
+    return;
+  }
+  if (g_EventAccount[0] != '\0') {
+    int dropped = g_OutboxSeq.Length;
+    g_OutboxSeq.Clear();
+    g_OutboxType.Clear();
+    g_OutboxData.Clear();
+    Format(g_StreamId, sizeof(g_StreamId), "tf2-%d-%d", GetTime(), GetRandomInt(100000, 999999));
+    g_NextSeq = 1;
+    LogMessage("[Takaro] Takaro connection settings changed: %d queued event(s) of the previous account dropped", dropped);
+  }
+  strcopy(g_EventAccount, sizeof(g_EventAccount), account);
+}
+
 void ConnectTakaro()
 {
+  SyncEventAccount();
   g_ReconnectAt = 0.0;
   CloseTakaroSocket();
   g_Connected = false;
@@ -860,7 +923,11 @@ void HandleTakaroRequest(const JSON request)
   } else if (StrEqual(action, "unbanPlayer")) {
     HandleUnbanPlayer(requestId, request);
   } else if (StrEqual(action, "listBans")) {
-    RespondSuccess(requestId, HandleListBans());
+    if (g_BansUnreadable) {
+      RespondBansUnreadable(requestId);
+    } else {
+      RespondSuccess(requestId, HandleListBans());
+    }
   } else if (StrEqual(action, "shutdown")) {
     HandleShutdown(requestId);
   } else if (StrEqual(action, "getPlayerInventory")) {
@@ -1194,6 +1261,10 @@ JSONObject HandleGetMapInfo()
 
 void HandleBanPlayer(const char[] requestId, const JSON request)
 {
+  if (g_BansUnreadable) {
+    RespondBansUnreadable(requestId);
+    return;
+  }
   char identity[64];
   int client = 0;
   if (!ExtractBanIdentity(request, identity, sizeof(identity), client)) {
@@ -1209,7 +1280,9 @@ void HandleBanPlayer(const char[] requestId, const JSON request)
   char expiresAt[64];
   int minutes = ExtractBanMinutes(request, expiresAt, sizeof(expiresAt));
   if (minutes < 0) {
-    SendErrorResponse(requestId, "invalid-args", "banPlayer expiresAt must be ISO 8601 UTC, for example 2031-12-31T23:59:59Z.");
+    char message[192];
+    Format(message, sizeof(message), "banPlayer expiresAt must be a future ISO 8601 time, for example 2031-12-31T23:59:59Z (got \"%s\").", expiresAt);
+    SendErrorResponse(requestId, "invalid-args", message);
     return;
   }
 
@@ -1219,16 +1292,12 @@ void HandleBanPlayer(const char[] requestId, const JSON request)
     return;
   }
 
-  ServerCommand("banid %d %s", minutes, authId);
-  ServerExecute();
-
   // Also drops a matching client that is still loading (not in game yet, so not resolved above).
   char name[MAX_NAME_LENGTH];
   name[0] = '\0';
   int connected = FindConnectedClientBySteamId64(identity);
   if (connected > 0) {
     GetClientName(connected, name, sizeof(name));
-    KickClient(connected, "%s", reason);
   }
 
   // listBans must report the player's real name: Takaro's ban sync renames the profile to it.
@@ -1237,17 +1306,46 @@ void HandleBanPlayer(const char[] requestId, const JSON request)
     strcopy(name, sizeof(name), identity);
   }
 
+  // The ledger is written first: a ban that cannot be stored would be gone after a restart, so it is
+  // not made and Takaro gets an error.
+  char oldAuthId[64], oldReason[256], oldExpiresAt[64], oldName[MAX_NAME_LENGTH];
+  bool hadBan = g_TakaroBans.ContainsKey(identity);
+  g_TakaroBanAuthIds.GetString(identity, oldAuthId, sizeof(oldAuthId));
+  g_TakaroBanReasons.GetString(identity, oldReason, sizeof(oldReason));
+  g_TakaroBanExpiresAt.GetString(identity, oldExpiresAt, sizeof(oldExpiresAt));
+  g_TakaroBanNames.GetString(identity, oldName, sizeof(oldName));
   g_TakaroBans.SetString(identity, identity);
   g_TakaroBanAuthIds.SetString(identity, authId);
   g_TakaroBanReasons.SetString(identity, reason);
   g_TakaroBanExpiresAt.SetString(identity, expiresAt);
   g_TakaroBanNames.SetString(identity, name);
-  SaveBans();
+  if (!SaveBans()) {
+    ForgetTakaroBan(identity);
+    if (hadBan) {
+      g_TakaroBans.SetString(identity, identity);
+      g_TakaroBanAuthIds.SetString(identity, oldAuthId);
+      g_TakaroBanReasons.SetString(identity, oldReason);
+      g_TakaroBanExpiresAt.SetString(identity, oldExpiresAt);
+      g_TakaroBanNames.SetString(identity, oldName);
+    }
+    SendErrorResponse(requestId, "game-error", "The ban could not be saved to the Takaro ban file (see the SourceMod error log); the player was not banned.");
+    return;
+  }
+
+  ServerCommand("banid %d %s", minutes, authId);
+  ServerExecute();
+  if (connected > 0 && IsClientConnected(connected)) {
+    KickClient(connected, "%s", reason);
+  }
   RespondNull(requestId);
 }
 
 void HandleUnbanPlayer(const char[] requestId, const JSON request)
 {
+  if (g_BansUnreadable) {
+    RespondBansUnreadable(requestId);
+    return;
+  }
   char identity[64];
   int client = 0;
   if (!ExtractBanIdentity(request, identity, sizeof(identity), client)) {
@@ -1261,17 +1359,28 @@ void HandleUnbanPlayer(const char[] requestId, const JSON request)
     return;
   }
 
+  // The ledger is written first: an unban that cannot be stored would come back after a restart.
+  if (g_TakaroBans.ContainsKey(identity)) {
+    char oldReason[256], oldExpiresAt[64], oldName[MAX_NAME_LENGTH];
+    g_TakaroBanReasons.GetString(identity, oldReason, sizeof(oldReason));
+    g_TakaroBanExpiresAt.GetString(identity, oldExpiresAt, sizeof(oldExpiresAt));
+    g_TakaroBanNames.GetString(identity, oldName, sizeof(oldName));
+    ForgetTakaroBan(identity);
+    if (!SaveBans()) {
+      g_TakaroBans.SetString(identity, identity);
+      g_TakaroBanAuthIds.SetString(identity, authId);
+      g_TakaroBanReasons.SetString(identity, oldReason);
+      g_TakaroBanExpiresAt.SetString(identity, oldExpiresAt);
+      g_TakaroBanNames.SetString(identity, oldName);
+      SendErrorResponse(requestId, "game-error", "The unban could not be saved to the Takaro ban file (see the SourceMod error log); the player is still banned.");
+      return;
+    }
+  }
+
   ServerCommand("removeid %s", authId);
   // Rewrite banned_user.cfg so a permanent ban made outside Takaro is lifted for good, too.
   ServerCommand("writeid");
   ServerExecute();
-
-  g_TakaroBans.Remove(identity);
-  g_TakaroBanAuthIds.Remove(identity);
-  g_TakaroBanReasons.Remove(identity);
-  g_TakaroBanExpiresAt.Remove(identity);
-  g_TakaroBanNames.Remove(identity);
-  SaveBans();
   RespondNull(requestId);
 }
 
@@ -1521,6 +1630,11 @@ void SendErrorResponseV1(const char[] requestId, const char[] code, const char[]
 
 void EmitGameEvent(const char[] eventType, JSON data)
 {
+  if (!CollectsPlayerData()) {
+    return;
+  }
+  SyncEventAccount();
+
   char text[OUTBOX_DATA_BYTES];
   if (data.ToString(text, sizeof(text)) >= sizeof(text) - 1) {
     PrintToServer("[TakaroTF2] [warn] %s event dropped: payload larger than %d bytes", eventType, OUTBOX_DATA_BYTES);
@@ -2106,26 +2220,89 @@ bool SteamId64ToSteam2(const char[] steamId64, char[] authId, int maxlen)
   return true;
 }
 
+// Minutes for banid from banPlayer's expiresAt: 0 = permanent, -1 = not a ban (unreadable or already over).
+// Only an absent or null expiresAt is permanent. A string that is not an ISO 8601 date, an empty string
+// or any other JSON type is refused, never turned into a permanent ban.
 int ExtractBanMinutes(const JSON request, char[] expiresAt, int maxlen)
 {
-  if (!ExtractStringArg(request, "expiresAt", expiresAt, maxlen) || expiresAt[0] == '\0') {
+  int found = ExtractExpiresAt(request, expiresAt, maxlen);
+  if (found == 0) {
     strcopy(expiresAt, maxlen, "9999-12-31T23:59:59Z");
     return 0;
   }
-  if (IsPermanentBan(expiresAt)) {
+  if (found < 0) {
+    strcopy(expiresAt, maxlen, "(not a string)");
+    return -1;
+  }
+  int unixTime;
+  BanTime kind = ParseBanTime(expiresAt, unixTime);
+  if (kind == BanTime_FarFuture) {
     return 0;
   }
-
+  if (kind == BanTime_Invalid) {
+    return -1;
+  }
   int minutes = BanMinutesLeft(expiresAt);
   return minutes > 0 ? minutes : -1;
 }
 
-bool IsPermanentBan(const char[] expiresAt)
+// banPlayer's expiresAt: 1 = a string (in buffer), 0 = absent or null, -1 = another JSON type.
+int ExtractExpiresAt(const JSON request, char[] buffer, int maxlen)
 {
-  return StrContains(expiresAt, "9999-") == 0;
+  buffer[0] = '\0';
+  static const char prefixes[][] = { "/", "/args/", "/payload/args/" };
+  char pointer[64];
+  for (int i = 0; i < sizeof(prefixes); i++) {
+    Format(pointer, sizeof(pointer), "%sexpiresAt", prefixes[i]);
+    int found = ClassifyExpiresAt(request, pointer, buffer, maxlen);
+    if (found != 0) {
+      return found;
+    }
+  }
+
+  static const char argPointers[][] = { "/args", "/payload/args" };
+  for (int i = 0; i < sizeof(argPointers); i++) {
+    char rawArgs[MAX_TAKARO_MESSAGE_LENGTH];
+    if (!request.PtrTryGetString(argPointers[i], rawArgs, sizeof(rawArgs))) {
+      continue;
+    }
+    JSON args = JSON.Parse(rawArgs, false, false, JSON_READ_STOP_WHEN_DONE);
+    if (args == null) {
+      continue;
+    }
+    int found = ClassifyExpiresAt(args, "/expiresAt", buffer, maxlen);
+    delete args;
+    if (found != 0) {
+      return found;
+    }
+  }
+  return 0;
 }
 
-// Minutes until an ISO 8601 UTC time (Takaro sends "...T10:50:00.000Z"); a permanent ban never runs out.
+int ClassifyExpiresAt(const JSON document, const char[] pointer, char[] buffer, int maxlen)
+{
+  if (document.PtrTryGetString(pointer, buffer, maxlen)) {
+    return 1;
+  }
+  JSON value;
+  if (!document.PtrTryGetVal(pointer, value)) {
+    return 0;
+  }
+  bool isNull = value == null || value.Type == JSON_TYPE_NULL;
+  delete value;
+  return isNull ? 0 : -1;
+}
+
+// Takaro sends a permanent ban as a far-future time (3021-01-01T00:00:00.000Z). Unix time in a
+// SourcePawn int ends in 2038, so every readable date from 2038 on counts as permanent.
+bool IsPermanentBan(const char[] expiresAt)
+{
+  int unixTime;
+  return ParseBanTime(expiresAt, unixTime) == BanTime_FarFuture;
+}
+
+// Minutes until an ISO 8601 time (Takaro sends "...T10:50:00.000Z"); a permanent ban never runs out,
+// an unreadable one is -1.
 int BanMinutesLeft(const char[] expiresAt)
 {
   if (IsPermanentBan(expiresAt)) {
@@ -2139,24 +2316,29 @@ int BanMinutesLeft(const char[] expiresAt)
   return (expiresAtUnix - GetTime() + 59) / 60;
 }
 
-// SourceMod's ParseTime reads the string as UTC (verified live: adding the local offset made a
-// 33-minute ban last 153 minutes on a UTC+2 server).
+// Unix time of an ISO 8601 time, its UTC offset applied; -1 when unreadable or from 2038 on.
 int ParseIsoUtc(const char[] iso)
 {
-  if (strlen(iso) < 19) {
+  int unixTime;
+  if (ParseBanTime(iso, unixTime) != BanTime_At) {
     return -1;
   }
-  char head[20];
-  strcopy(head, sizeof(head), iso);
-  return ParseTime(head, "%Y-%m-%dT%H:%M:%S");
+  return unixTime;
 }
 
 // The ban ledger is kept in data/takaro_tf2_bans.txt so listBans and the engine ban survive a restart
-// (banid alone only lives in memory).
-void SaveBans()
+// (banid alone only lives in memory). It is written to a temporary file that then replaces it, so a crash
+// mid-write never leaves half a ledger. False when the ledger could not be written (or must not be: see
+// g_BansUnreadable); the file then still holds the previous bans.
+bool SaveBans()
 {
+  if (g_BansUnreadable) {
+    return false;
+  }
   KeyValues kv = new KeyValues("takaro_tf2_bans");
   StringMapSnapshot snapshot = g_TakaroBans.Snapshot();
+  // First in the file, so the next load can tell a complete ledger from a cut-off one.
+  kv.SetNum("count", snapshot.Length);
   char identity[64];
   char value[256];
   for (int i = 0; i < snapshot.Length; i++) {
@@ -2171,10 +2353,76 @@ void SaveBans()
   delete snapshot;
 
   char path[PLATFORM_MAX_PATH];
+  char temp[PLATFORM_MAX_PATH];
   BuildPath(Path_SM, path, sizeof(path), "data/takaro_tf2_bans.txt");
+  FormatEx(temp, sizeof(temp), "%s.tmp", path);
   kv.Rewind();
-  kv.ExportToFile(path);
+  bool written = kv.ExportToFile(temp);
   delete kv;
+  // Windows renames onto an existing file only after it is deleted.
+  if (!written || (!RenameFile(path, temp) && (!DeleteFile(path) || !RenameFile(path, temp)))) {
+    LogError("[Takaro] Could not write the ban ledger %s; the ban change was not made", path);
+    return false;
+  }
+  return true;
+}
+
+// Takes one ban out of the in-memory ledger.
+void ForgetTakaroBan(const char[] identity)
+{
+  g_TakaroBans.Remove(identity);
+  g_TakaroBanAuthIds.Remove(identity);
+  g_TakaroBanReasons.Remove(identity);
+  g_TakaroBanExpiresAt.Remove(identity);
+  g_TakaroBanNames.Remove(identity);
+}
+
+// The answer for ban, unban and listBans while the ledger could not be read at start.
+void RespondBansUnreadable(const char[] requestId)
+{
+  char message[PLATFORM_MAX_PATH + 256];
+  FormatEx(message, sizeof(message), "The Takaro ban file could not be read at start; a copy was kept as %s. "
+    ... "Fix or remove addons/sourcemod/data/takaro_tf2_bans.txt, then restart the server.", g_BansUnreadableCopy);
+  SendErrorResponse(requestId, "game-error", message);
+}
+
+// Copies a file byte for byte (SourceMod has no copy native).
+bool CopyBanFile(const char[] from, const char[] to)
+{
+  File source = OpenFile(from, "rb");
+  if (source == null) {
+    return false;
+  }
+  File target = OpenFile(to, "wb");
+  if (target == null) {
+    delete source;
+    return false;
+  }
+  int buffer[1024];
+  int read;
+  bool ok = true;
+  while ((read = source.Read(buffer, sizeof(buffer), 1)) > 0) {
+    if (!target.Write(buffer, read, 1)) {
+      ok = false;
+      break;
+    }
+  }
+  delete source;
+  delete target;
+  return ok;
+}
+
+// A ledger that cannot be read is copied aside and never written over: ban, unban and listBans answer an
+// error until an admin fixes or removes it, so Takaro does not take the missing bans as lifted.
+void MarkBansUnreadable(const char[] path, const char[] why)
+{
+  g_BansUnreadable = true;
+  FormatEx(g_BansUnreadableCopy, sizeof(g_BansUnreadableCopy), "%s.unreadable-%d", path, GetTime());
+  if (!CopyBanFile(path, g_BansUnreadableCopy)) {
+    strcopy(g_BansUnreadableCopy, sizeof(g_BansUnreadableCopy), "(copy failed; the original is left as it was)");
+  }
+  LogError("[Takaro] The ban ledger %s could not be read (%s). It is left untouched, a copy is %s; Takaro bans, unbans and ban lists answer an error until it is fixed or removed and the server restarted.",
+    path, why, g_BansUnreadableCopy);
 }
 
 // Loads the ledger and re-applies every ban that has not run out yet.
@@ -2187,36 +2435,79 @@ void LoadAndApplyBans()
   }
 
   KeyValues kv = new KeyValues("takaro_tf2_bans");
-  if (!kv.ImportFromFile(path) || !kv.GotoFirstSubKey()) {
+  if (!kv.ImportFromFile(path)) {
     delete kv;
+    MarkBansUnreadable(path, "not a KeyValues file");
     return;
   }
+  int expected = kv.GetNum("count", -1);
 
+  StringMap authIds = new StringMap();
+  StringMap reasons = new StringMap();
+  StringMap expiries = new StringMap();
+  StringMap names = new StringMap();
   char identity[64];
   char authId[64];
   char reason[256];
   char expiresAt[64];
   char name[MAX_NAME_LENGTH];
-  do {
-    kv.GetSectionName(identity, sizeof(identity));
-    kv.GetString("authId", authId, sizeof(authId));
-    kv.GetString("reason", reason, sizeof(reason), "Banned by Takaro");
-    kv.GetString("expiresAt", expiresAt, sizeof(expiresAt), "9999-12-31T23:59:59Z");
-    kv.GetString("name", name, sizeof(name), identity);
+  char why[128];
+  int entries = 0;
+  if (kv.GotoFirstSubKey()) {
+    do {
+      entries++;
+      kv.GetSectionName(identity, sizeof(identity));
+      kv.GetString("authId", authId, sizeof(authId));
+      kv.GetString("reason", reason, sizeof(reason), "Banned by Takaro");
+      kv.GetString("expiresAt", expiresAt, sizeof(expiresAt), "9999-12-31T23:59:59Z");
+      kv.GetString("name", name, sizeof(name), identity);
+      int unixTime;
+      if (authId[0] == '\0' || ParseBanTime(expiresAt, unixTime) == BanTime_Invalid) {
+        FormatEx(why, sizeof(why), "entry %s has no authId or an unreadable expiresAt", identity);
+        break;
+      }
+      authIds.SetString(identity, authId);
+      reasons.SetString(identity, reason);
+      expiries.SetString(identity, expiresAt);
+      names.SetString(identity, name);
+    } while (kv.GotoNextKey());
+  }
+  delete kv;
+  if (why[0] == '\0' && expected >= 0 && expected != entries) {
+    FormatEx(why, sizeof(why), "it lists %d of the %d bans it was written with", entries, expected);
+  }
+  if (why[0] != '\0') {
+    delete authIds;
+    delete reasons;
+    delete expiries;
+    delete names;
+    MarkBansUnreadable(path, why);
+    return;
+  }
 
+  StringMapSnapshot snapshot = authIds.Snapshot();
+  for (int i = 0; i < snapshot.Length; i++) {
+    snapshot.GetKey(i, identity, sizeof(identity));
+    authIds.GetString(identity, authId, sizeof(authId));
+    expiries.GetString(identity, expiresAt, sizeof(expiresAt));
     int minutes = BanMinutesLeft(expiresAt);
-    if (authId[0] == '\0' || minutes <= 0) {
+    if (minutes <= 0) {
       continue;
     }
-
+    reasons.GetString(identity, reason, sizeof(reason));
+    names.GetString(identity, name, sizeof(name));
     ServerCommand("banid %d %s", IsPermanentBan(expiresAt) ? 0 : minutes, authId);
     g_TakaroBans.SetString(identity, identity);
     g_TakaroBanAuthIds.SetString(identity, authId);
     g_TakaroBanReasons.SetString(identity, reason);
     g_TakaroBanExpiresAt.SetString(identity, expiresAt);
     g_TakaroBanNames.SetString(identity, name);
-  } while (kv.GotoNextKey());
-  delete kv;
+  }
+  delete snapshot;
+  delete authIds;
+  delete reasons;
+  delete expiries;
+  delete names;
 
   SaveBans(); // drops expired entries from the file
 }
