@@ -45,6 +45,9 @@ struct OutboxState {
     // restart resends unacknowledged events under the same stream and Takaro drops the ones it already
     // handled; a new outbox gets a new stream. Empty until the bridge first assigns one.
     std::string streamId;
+    // Which Takaro account (URL, registration token, identity) these events belong to: a digest, never the tokens.
+    // Empty in an outbox written before it was recorded; the first start adopts it.
+    std::string account;
     uint64_t losses = 0;          // events dropped because the outbox was full
     uint64_t confirmedTotal = 0;
     bool legacyImported = false;  // sidecar cursor/online state adopted (or checked) once

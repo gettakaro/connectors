@@ -82,6 +82,7 @@ std::string OutboxJson(const OutboxState& o) {
         .Raw("confirmed", CursorJson(o.confirmed))
         .Raw("nextId", std::to_string(o.nextId))
         .S("streamId", o.streamId)
+        .S("account", o.account)
         .Raw("losses", std::to_string(o.losses))
         .Raw("confirmedTotal", std::to_string(o.confirmedTotal))
         .B("legacyImported", o.legacyImported)
@@ -102,6 +103,8 @@ bool ParseOutbox(const std::string& text, OutboxState& o, std::string& err) {
     U64(v.get("confirmedTotal"), n.confirmedTotal);
     const JsonValue* sid = v.get("streamId");
     if (sid && sid->type == JsonValue::String && ValidStreamId(sid->str)) n.streamId = sid->str;
+    const JsonValue* acct = v.get("account");
+    if (acct && acct->type == JsonValue::String) n.account = acct->str;
     const JsonValue* li = v.get("legacyImported");
     n.legacyImported = li && li->type == JsonValue::Bool && li->b;
     const JsonValue* pend = v.get("pending");

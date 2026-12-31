@@ -314,11 +314,18 @@ private:
     JsonValue Ban(const JsonValue& args) {
         std::string pid = ResolvePluginId(PlayerId(args));
         auto reason = Str(args.get("reason"));
-        auto expiresAt = Str(args.get("expiresAt"));
+        // Only an absent or null expiresAt is a permanent ban; anything else has to be a date.
+        const JsonValue* rawExpiry = args.get("expiresAt");
+        std::optional<std::string> expiresAt;
+        if (rawExpiry && rawExpiry->type != JsonValue::Null) {
+            expiresAt = Str(rawExpiry);
+            if (!expiresAt) Fail("banPlayer expiresAt must be an ISO-8601 date with a time zone, or null for a permanent ban");
+        }
         int64_t expiresMs = 0;
         if (expiresAt) {
             if (!ParseIsoMs(*expiresAt, expiresMs))
                 Fail("banPlayer expiresAt '" + *expiresAt + "' is not an ISO-8601 date with a time zone");
+            if (expiresMs <= nowMs_) return JObj();  // already over: nobody is banned
             if (!view_.banStoreError.empty())
                 FailCode("game_error", "banPlayer refused: a timed ban needs the timed-ban store, which is unreadable (" +
                      view_.banStoreError + ")");
@@ -337,7 +344,6 @@ private:
             if (!view_.banStoreError.empty())
                 FailCode("game_error", "banPlayer refused: the player is offline and the ban store is unreadable (" +
                                            view_.banStoreError + ")");
-            if (expiresAt && expiresMs <= nowMs_) return JObj();  // already over: nothing to enforce
             out_.ban.op = BanChange::Defer;
             out_.ban.ban.expiresAt = expiresAt.value_or("");
             out_.ban.ban.expiresAtMs = expiresAt ? expiresMs : 0;

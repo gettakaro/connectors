@@ -42,6 +42,9 @@ struct BridgeOptions {
     std::function<int64_t()> steadyMs;  // monotonic
     std::function<int64_t()> wallMs;    // Unix epoch
     std::function<std::string()> newStreamId;  // protocol 1 event stream id for a new outbox (random UUID)
+    // The bridge starts while the server already runs (a registration token was pasted later): what the plugin
+    // recorded before belongs to no Takaro account, so the ring is skipped up to now instead of sent.
+    bool skipRingBacklog = false;
     int64_t reconcileIntervalMs = 30000;
     int64_t healthIntervalMs = 15000;
     int64_t banCheckIntervalMs = 5000;
@@ -138,6 +141,7 @@ private:
     void ObserveConnection(const std::string& type, const JsonValue& data, int64_t now);
     void Reconcile(bool strict, int64_t now);
     void RefreshHealth(int64_t now);
+    std::string StoreError(const char* area) const;  // the store's last error for that area, or "unknown"
     void PollTail(int64_t now);
     void CheckTimedBans(int64_t now);
     void RecoverBanIntents();
@@ -149,6 +153,9 @@ private:
     void SchedulePositionBatch(int64_t now);
     std::string Redact(std::string text) const;
     void ApplyPendingSettings();
+    // The Takaro account the events go to changed (URL, registration token or identity): drops the unsent events,
+    // starts a new event stream and forgets cached player state, so nothing of the old account reaches the new one.
+    void ResetForAccount(const std::string& why);
 
     BridgeOptions o_;
     std::thread thread_;
@@ -173,6 +180,9 @@ private:
     int protocol_ = 0;  // negotiated protocol version of the current connection (0 until identified)
     std::string gameServerId_, clientId_;
     uint64_t lastQueuedId_ = 0;
+    std::string accountKey_;     // digest of url + registration token + identity (OutboxState::account)
+    bool collecting_ = true;     // false while the settings allow no connection (no registration token)
+    bool skipBacklog_ = false;   // read the plugin ring up to now without admitting anything
     std::deque<int64_t> logSentAt_;  // when recent log frames went out, for the log budget
     std::map<uint64_t, std::shared_ptr<Job>> inflight_;
     std::set<std::string> pendingIds_;

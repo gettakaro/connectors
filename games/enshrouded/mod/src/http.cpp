@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cctype>
 #include <cstring>
+#include <ctime>
 
 const std::string& BootId() {
     static const std::string id = [] {
@@ -222,6 +223,16 @@ bool Body(const Request& r, JsonValue& v, std::initializer_list<const char*> str
     return true;
 }
 
+bool ParseAccountId(const std::string& id, uint64_t& out) {
+    if (id.empty() || id.size() > 20) return false;
+    out = 0;
+    for (char ch : id) {
+        if (ch < '0' || ch > '9') return false;
+        out = out * 10 + (uint64_t)(ch - '0');
+    }
+    return out != 0;
+}
+
 // ---- account hash resolution ----
 // handleAccountAction takes the game's accountIdHash (HashKey64), not the SteamID64. Online players are resolved
 // from the session machine table: mgr=[server+0x10]; active copy mgr+0x48+[mgr+0x3c]*0x2578; 64 records of 0x140:
@@ -230,26 +241,65 @@ bool Body(const Request& r, JsonValue& v, std::initializer_list<const char*> str
 SrwLock g_accLock;
 std::map<std::string, uint64_t> g_accounts;  // steamId -> accountIdHash
 bool g_accLoaded = false;
+// Set when accounts.json exists but cannot be read: the file is copied aside and never overwritten, and ban, unban and
+// listBans answer an error until an operator restores or removes it (an empty cache would list every ban under the
+// game's account hash, so Takaro would drop the real players' bans).
+std::string g_accError;
 
 std::string AccountsPath() { return PluginBaseDir() + "\\takaro\\accounts.json"; }
 
+void AccountsUnreadable(const std::string& path, const std::string& why) {
+    if (!g_accError.empty()) return;  // still the same broken file: already copied aside
+    std::string aside = path + ".unreadable-" + std::to_string((long long)time(nullptr));
+    bool copied = CopyFileA(path.c_str(), aside.c_str(), TRUE) != 0;
+    std::string name = aside.substr(aside.find_last_of("\\/") + 1);
+    g_accError = "takaro\\accounts.json is unreadable (" + why + "); " +
+                 (copied ? "a copy is in takaro\\" + name : std::string("it could not be copied aside")) +
+                 ". Restore or remove it; until then ban, unban and listBans are refused";
+    PluginLog("accounts: %s", g_accError.c_str());
+}
+
+// Loads the cache once; while it is unreadable, every call looks again, so restoring or removing the file is enough.
 void LoadAccountsLocked() {
-    if (g_accLoaded) return;
+    if (g_accLoaded && g_accError.empty()) return;
     g_accLoaded = true;
-    FILE* f = fopen(AccountsPath().c_str(), "rb");
-    if (!f) return;
+    std::string path = AccountsPath();
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) {
+        if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) {  // none (any more)
+            if (!g_accError.empty()) PluginLog("accounts: takaro\\accounts.json is gone; starting an empty cache");
+            g_accError.clear();
+            return;
+        }
+        if (g_accError.empty()) {
+            g_accError = "takaro\\accounts.json exists but cannot be opened; until it can, ban, unban and listBans are refused";
+            PluginLog("accounts: %s", g_accError.c_str());
+        }
+        return;
+    }
     std::string text;
     char buf[4096];
     size_t k;
     while ((k = fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, k);
+    bool readError = ferror(f) != 0;
     fclose(f);
+    if (readError) return AccountsUnreadable(path, "read error");
     JsonValue v;
-    if (!JsonParse(text, v) || v.type != JsonValue::Object) return;
-    for (auto& kv : v.obj)
-        if (kv.second.isStr()) g_accounts[kv.first] = strtoull(kv.second.str.c_str(), nullptr, 10);
+    if (!JsonParse(text, v) || v.type != JsonValue::Object) return AccountsUnreadable(path, "not a JSON object");
+    std::map<std::string, uint64_t> accounts;
+    for (auto& kv : v.obj) {
+        uint64_t hash = 0;
+        if (!kv.second.isStr() || !ParseAccountId(kv.second.str, hash)) return AccountsUnreadable(path, "bad entry");
+        accounts[kv.first] = hash;
+    }
+    if (!g_accError.empty()) PluginLog("accounts: takaro\\accounts.json is readable again");
+    g_accError.clear();
+    g_accounts = std::move(accounts);
 }
 
-void SaveAccountsLocked() {
+// false when the cache could not be written (the caller reports it; the in-memory entry stays).
+bool SaveAccountsLocked() {
+    if (!g_accError.empty()) return false;
     std::string o = "{";
     bool first = true;
     for (auto& kv : g_accounts) {
@@ -259,10 +309,22 @@ void SaveAccountsLocked() {
     o += "}";
     std::string tmp = AccountsPath() + ".tmp";
     FILE* f = fopen(tmp.c_str(), "wb");
-    if (!f) return;
-    fwrite(o.data(), 1, o.size(), f);
-    fclose(f);
-    MoveFileExA(tmp.c_str(), AccountsPath().c_str(), MOVEFILE_REPLACE_EXISTING);
+    bool ok = f != nullptr;
+    if (f) {
+        ok = fwrite(o.data(), 1, o.size(), f) == o.size();
+        ok = fflush(f) == 0 && ok;
+        ok = fclose(f) == 0 && ok;
+    }
+    ok = ok && MoveFileExA(tmp.c_str(), AccountsPath().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    if (!ok) PluginLog("accounts: saving takaro\\accounts.json failed (error %lu)", (unsigned long)GetLastError());
+    return ok;
+}
+
+// The reason ban, unban and listBans cannot rely on the account cache, or "".
+std::string AccountsError() {
+    Guard g(g_accLock);
+    LoadAccountsLocked();
+    return g_accError;
 }
 
 bool CachedAccount(const std::string& steamId, uint64_t& hash) {
@@ -312,7 +374,8 @@ uint64_t LookupAccountHash(const std::string& machine) {
 }
 
 // Resolves (and caches) the account hash for a SteamID64: live table for online players, cache otherwise.
-bool ResolveAccount(const std::string& steamId, uint64_t& hash, std::string& how) {
+// cacheErr (optional) is set when the new hash could not be cached, which a ban or unban must not ignore.
+bool ResolveAccount(const std::string& steamId, uint64_t& hash, std::string& how, std::string* cacheErr = nullptr) {
     auto& st = PluginState::Get();
     std::string machine;
     if (st.OnlineMachine(steamId, machine)) {
@@ -320,9 +383,12 @@ bool ResolveAccount(const std::string& steamId, uint64_t& hash, std::string& how
         if (h) {
             Guard g(g_accLock);
             LoadAccountsLocked();
-            if (g_accounts[steamId] != h) {
+            if (!g_accError.empty()) {
+                if (cacheErr) *cacheErr = g_accError;
+            } else if (g_accounts[steamId] != h) {
                 g_accounts[steamId] = h;
-                SaveAccountsLocked();
+                if (!SaveAccountsLocked() && cacheErr)
+                    *cacheErr = "takaro\\accounts.json could not be saved, so this ban could not be listed or lifted later";
             }
             hash = h;
             how = "machine " + machine;
@@ -334,16 +400,6 @@ bool ResolveAccount(const std::string& steamId, uint64_t& hash, std::string& how
         return true;
     }
     return false;
-}
-
-bool ParseAccountId(const std::string& id, uint64_t& out) {
-    if (id.empty() || id.size() > 20) return false;
-    out = 0;
-    for (char ch : id) {
-        if (ch < '0' || ch > '9') return false;
-        out = out * 10 + (uint64_t)(ch - '0');
-    }
-    return out != 0;
 }
 
 // listBans: authoritative persisted ban list (bannedAccounts[] in enshrouded_server.json).
@@ -358,6 +414,8 @@ Response BansJson() {
     fclose(f);
     JsonValue root;
     if (!JsonParse(text, root)) return Err(503, "enshrouded_server.json parse failed");
+    // without the cache every ban would be listed under the game's account hash instead of the player's SteamID
+    if (std::string accErr = AccountsError(); !accErr.empty()) return Err(503, accErr);
     std::string out = "[";
     auto* arr = root.get("bannedAccounts");
     if (arr && arr->type == JsonValue::Array) {
@@ -839,8 +897,11 @@ Response Route(const Request& r) {
             std::string err, how;
             uint8_t type = p0 == "kick" ? 0 : p0 == "ban" ? 1 : 2;
             uint64_t hash = 0;
-            if (!ResolveAccount(id, hash, how))
+            std::string cacheErr = p0 == "kick" ? std::string() : AccountsError();
+            if (!cacheErr.empty()) return Err(503, cacheErr);
+            if (!ResolveAccount(id, hash, how, p0 == "kick" ? nullptr : &cacheErr))
                 return Err(p0 == "unban" ? 404 : 503, "account hash for this SteamID is unknown (player never seen online by the plugin)");
+            if (!cacheErr.empty()) return Err(503, cacheErr);
             PluginLog("moderation: %s steam=%s accountHash=%llu (%s)", p0.c_str(), id.c_str(), (unsigned long long)hash, how.c_str());
             int status = 503;
             bool bypass = false;

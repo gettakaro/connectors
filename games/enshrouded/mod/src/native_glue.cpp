@@ -193,7 +193,9 @@ void SetDisabled(const std::string& reason, const native::NativeConfig& cfg) {
                      .Done();
 }
 
-native::Bridge* StartBridge(const std::string& base, const native::NativeConfig& cfg, const native::EnvFn& env) {
+// late = the server already ran without a usable Takaro connection (a token pasted into plugin.json later).
+native::Bridge* StartBridge(const std::string& base, const native::NativeConfig& cfg, const native::EnvFn& env,
+                            bool late) {
     if (cfg.legacyHttp)
         PluginLog("native: WARNING TAKARO_LEGACY_HTTP=1 and the direct connection are both on; do not run the legacy "
                   "sidecar with the same identity at the same time");
@@ -213,6 +215,7 @@ native::Bridge* StartBridge(const std::string& base, const native::NativeConfig&
     bo.store = store;
     bo.onIdentified = OnIdentified;
     bo.onIdentifyRejected = OnIdentifyRejected;
+    bo.skipRingBacklog = late;
     auto* bridge = new native::Bridge(bo);
     PluginLog("native: starting direct Takaro connection to %s as '%s' (state %s)", cfg.url.c_str(),
               cfg.serverName.c_str(), store->Paths().dir.c_str());
@@ -253,7 +256,7 @@ void WatchLoop(std::string base, native::NativeConfig cfg, native::EnvFn env) {
                                              live.s.serverName + "\"");
         } else if (blocker.empty()) {
             ConsoleLine(DisplayPath(g_userPath) + " changed");
-            StartBridge(base, cfg, env);
+            StartBridge(base, cfg, env, true);
         }
         if (!blocker.empty()) {
             BannerBlocked(live, blocker);
@@ -302,7 +305,7 @@ void NativeStart() {
     }
     std::string blocker = native::ConnectBlocker(live.s);
     if (blocker.empty()) {
-        StartBridge(base, cfg, env);
+        StartBridge(base, cfg, env, false);
     } else {
         PluginLog("native: direct Takaro connection OFF: %s; watching %s", blocker.c_str(), g_userPath.c_str());
         BannerBlocked(live, blocker);
