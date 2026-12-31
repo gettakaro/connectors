@@ -1,6 +1,12 @@
 package dev.takaro.hytale.state;
 
+import com.google.gson.JsonElement;
+
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.Map;
@@ -17,24 +23,40 @@ public final class Bans {
     private Bans() {
     }
 
-    /** Parse Takaro's optional expiresAt. Returns null for null / blank / unparseable input. */
-    public static Instant parseExpiresAt(String value) {
-        if (value == null) {
+    /**
+     * banPlayer's expiresAt: null when absent or JSON null (a permanent ban), else the moment the
+     * ban ends. Anything else that is not an ISO 8601 date (blank text, a number, an object) is
+     * refused, never read as permanent. A date without a zone is UTC.
+     *
+     * @throws IllegalArgumentException with an {@code invalid_args} message
+     */
+    public static Instant readExpiresAt(JsonElement value) {
+        if (value == null || value.isJsonNull()) {
             return null;
         }
-        String trimmed = value.trim();
-        if (trimmed.isEmpty()) {
-            return null;
+        Instant parsed = value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
+            ? parseIso(value.getAsString().trim()) : null;
+        if (parsed == null) {
+            throw new IllegalArgumentException("invalid_args: Could not parse expiresAt: " + value);
+        }
+        return parsed;
+    }
+
+    private static Instant parseIso(String text) {
+        try {
+            return OffsetDateTime.parse(text).toInstant();
+        } catch (DateTimeParseException e) {
+            // no zone given
         }
         try {
-            return Instant.parse(trimmed);
+            return LocalDateTime.parse(text).toInstant(ZoneOffset.UTC);
         } catch (DateTimeParseException e) {
-            try {
-                // Tolerate an offset form such as 2026-09-21T20:00:00+02:00
-                return java.time.OffsetDateTime.parse(trimmed).toInstant();
-            } catch (DateTimeParseException e2) {
-                return null;
-            }
+            // not a date and time
+        }
+        try {
+            return LocalDate.parse(text).atStartOfDay(ZoneOffset.UTC).toInstant();
+        } catch (DateTimeParseException e) {
+            return null;
         }
     }
 
@@ -63,11 +85,6 @@ public final class Bans {
         String until = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'")
             .withZone(java.time.ZoneOffset.UTC).format(expiresOn);
         return "You are banned until " + until + ". Reason: " + why;
-    }
-
-    /** True when the string was non-blank but could not be parsed as a timestamp. */
-    public static boolean isUnparseableExpiry(String value) {
-        return value != null && !value.trim().isEmpty() && parseExpiresAt(value) == null;
     }
 
     /**

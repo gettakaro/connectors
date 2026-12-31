@@ -657,7 +657,8 @@ public class TakaroRequestHandler {
             return commandResult(true, "Found " + size + " named location(s) (warps).");
         }
         if (lower.equals("listbans")) {
-            return commandResult(true, formatBans(handleListBans()));
+            Object bans = handleListBans();
+            return commandResult(!(bans instanceof Map), formatBans(bans));
         }
         if (lower.equals("playerlocations") || lower.equals("locations") || lower.equals("whereis")) {
             return buildPlayerLocationsResponse();
@@ -1025,13 +1026,23 @@ public class TakaroRequestHandler {
                 return result;
             }
 
-            String rawExpiry = args.str("expiresAt");
-            if (Bans.isUnparseableExpiry(rawExpiry)) {
+            Instant expiresOn;
+            try {
+                expiresOn = Bans.readExpiresAt(args.raw().get("expiresAt"));
+            } catch (IllegalArgumentException e) {
                 result.put("success", false);
-                result.put("error", "Could not parse expiresAt: " + rawExpiry);
+                result.put("error", e.getMessage());
                 return result;
             }
-            Instant expiresOn = Bans.parseExpiresAt(rawExpiry);
+            if (expiresOn != null && !expiresOn.isAfter(Instant.now())) {
+                // To Takaro a ban past its expiry is valid but not in force: nothing to apply,
+                // and an online player is not disconnected for it.
+                result.put("success", true);
+                result.put("note", "Ban already ended at " + expiresOn + "; nothing applied");
+                plugin.getLogger().at(java.util.logging.Level.INFO).log(
+                    "banPlayer " + gameId + " expiresAt=" + expiresOn + " is in the past; nothing applied");
+                return result;
+            }
             String reason = args.nonBlank("reason", "Banned by Takaro");
 
             // Remember the name now so listBans and getPlayer can report it later.
@@ -1175,9 +1186,8 @@ public class TakaroRequestHandler {
         try {
             AccessControlModule access = AccessControlModule.get();
             if (access == null || access.getBanProvider() == null) {
-                plugin.getLogger().at(java.util.logging.Level.WARNING).log(
-                    "listBans: Hytale access control module is not available");
-                return new Object[0];
+                // An empty list would tell Takaro every ban is gone.
+                return errorResult("Hytale access control module is not available");
             }
 
             List<Map<String, Object>> bans = new ArrayList<>();
@@ -1198,13 +1208,16 @@ public class TakaroRequestHandler {
         } catch (Exception e) {
             plugin.getLogger().at(java.util.logging.Level.SEVERE).log("Error listing bans: " + e.getMessage());
             e.printStackTrace();
-            return new Object[0];
+            return errorResult("Could not read the ban list: " + e.getMessage());
         }
     }
 
     /** Human-readable ban list for the 'takaro listbans' console helper. */
     @SuppressWarnings("unchecked")
     private String formatBans(Object bans) {
+        if (bans instanceof Map<?, ?> failed) {
+            return "Could not list bans: " + failed.get("error");
+        }
         if (!(bans instanceof Collection) || ((Collection<?>) bans).isEmpty()) {
             return "No bans";
         }

@@ -50,6 +50,12 @@ public class PlayerEventListener {
         return reportedReadyPlayers.contains(gameId);
     }
 
+    /** Forgets the positions kept for departed players: they belong to the previous Takaro account. */
+    public void forgetPositions() {
+        disconnectLocationUntil.clear();
+        lastPositions.clear();
+    }
+
     public void rememberPosition(String gameId, double x, double y, double z) {
         lastPositions.put(gameId, Map.of("x", x, "y", y, "z", z));
     }

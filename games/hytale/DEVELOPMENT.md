@@ -48,7 +48,10 @@ holds for that connection; a missing value is 0, and protocol 0 answers are unch
   unknown player's `getPlayer` / `getPlayerLocation` answer `payload: null`.
 - **Events:** `protocol/EventOutbox.java`, one `streamId` per process, `seq` from 1,
   `EVENT_QUEUE_SIZE` events, drop-oldest. Events stay until an `eventAck` covers them and are resent
-  after every identify, so nothing produced during an outage is lost.
+  after every identify, so nothing produced during an outage is lost. Without a
+  `REGISTRATION_TOKEN` no events are collected. When the token, identity or URL in the config
+  changes, the buffered events and the remembered player positions are dropped and a new stream
+  starts, so nothing collected for one Takaro account reaches another.
 - **Map:** the default world is one `tiled` Dimension (256 px tiles, zoom 0 = whole world, x right,
   z down like the in-game map), drawn from the server's own world-map generator off the world
   thread and only from chunks that already exist (`map/`). When the map becomes ready or grows
