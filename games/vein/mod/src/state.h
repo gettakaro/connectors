@@ -82,6 +82,8 @@ std::string BansPath();
 uint64_t BanRevision();
 bool FlushBans(); // durable snapshot, no game-thread calls; retry after failure
 std::string BanPersistenceError();
+// bans.json exists but could not be read: nothing may change either ban list until it is fixed.
+bool BanListUnreadable();
 
 // Character names observed in the server log (`PlayerChar entered world [Account[XP:<puid>]
 // Character Name[<name>]`), used when the reflected/native getters come back empty.

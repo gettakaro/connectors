@@ -158,8 +158,9 @@ int main(int argc, char** argv) {
     setenv("TAKARO_CA_FILE", argv[2], 1);
     setenv("TAKARO_PLUGIN_DATA_DIR", argv[3], 1);
     setenv("TAKARO_STATE_DIR", argv[3], 1);
-    setenv("TAKARO_IDENTITY_TOKEN", "test-identity", 1);
-    setenv("TAKARO_REGISTRATION_TOKEN", "test-registration", 1);
+    // A test that sets these empty reads them from takaro.cfg instead.
+    setenv("TAKARO_IDENTITY_TOKEN", "test-identity", 0);
+    setenv("TAKARO_REGISTRATION_TOKEN", "test-registration", 0);
     setenv("TAKARO_CONFIG_FILE", (std::string(argv[3]) + "/takaro.cfg").c_str(), 1);
     const std::string marker = std::string(argv[3]) + "/before-rename";
     NativePersistence::TestBeforeRename([marker](const std::string& path) {

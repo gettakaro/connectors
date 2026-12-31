@@ -34,6 +34,9 @@ struct Snapshot {
     std::string derivedOnlineJson = "[]", derivedKnownJson = "[]";
     bool hasDerivedState = false;
     bool legacyBanMigrationDone = false;
+    // Fingerprint of the Takaro account (URL, identity, registration token) the pending events
+    // were collected for; empty in an outbox written before it was recorded.
+    std::string account;
 };
 struct Result { bool ok = false; std::string error; explicit operator bool() const { return ok; } };
 struct AdmitResult : Result { uint64_t outboxId = 0; };
@@ -54,6 +57,9 @@ public:
     Result Skip(SourceCursor source); // intentionally handled by log tail; no delivery loss
     Result SwitchBoot(const std::string& newBootId);
     Result MarkLegacyBanMigrationDone();
+    // Records the account the pending events belong to. dropPending forgets every pending
+    // event first: they were collected for another account and must never reach this one.
+    Result BindAccount(const std::string& account, bool dropPending);
     const Snapshot& Current() const { return snapshot_; }
     const Paths& Files() const { return paths_; }
     uint64_t ErrorCount() const { return errors_; }

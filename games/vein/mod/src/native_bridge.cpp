@@ -110,6 +110,13 @@ std::atomic<bool> pauseCompletions{false};
 #endif
 ActionHandler handler;
 std::string identity, registration, serverName;
+// Events are collected and sent only for the Takaro account (URL, identity, token) the durable
+// outbox is bound to. Without a token nothing is collected; another account drops what is pending
+// and starts a new stream. A plain reconnect to the same account keeps and resends everything.
+bool accountBound = false;
+bool accountBindAtStart = true;
+uint64_t streamGeneration = 0;
+std::string gateAccount;
 // Panel-console status: one line per state change, never a line per retry.
 bool consoleLive = false;
 std::string consoleProblem;
@@ -190,6 +197,8 @@ void BannerRefused(const std::string& why) {
     ConsoleProblemBanner("refused", lines);
 }
 
+void BindAccount();
+
 void ApplyUserConfig(const std::optional<std::string>& userText) {
     ConfigFile::Loaded user;
     user.path = configPath;
@@ -207,6 +216,8 @@ void ApplyUserConfig(const std::optional<std::string>& userText) {
     if (!BannerMissing())
         ConsoleLine("%s changed; connecting to %s as \"%s\"", configPath.c_str(), active.settings.url.c_str(),
                     serverName.c_str());
+    accountBindAtStart = false;
+    BindAccount();
     NativeTransport::Retarget(active.settings.url, CanConnect());
 }
 
@@ -413,7 +424,10 @@ Json MapEvent(const Json& e) {
 }
 
 // Version 1 events and acks name this stream: one per process, as the protocol asks.
-std::string StreamId() { return "vein-" + BootId(); }
+// A new account starts a new stream in the same process.
+std::string StreamId() {
+    return "vein-" + BootId() + (streamGeneration ? "-" + std::to_string(streamGeneration) : std::string());
+}
 
 // Version 0 keeps the free-form string; version 1 uses the standard { code, message } error.
 Json ErrorValue(const std::string& message) {
@@ -464,6 +478,56 @@ std::pair<size_t, size_t> ExternalBudget() {
     // Caller owns eventBudgetMu; rawLogLines is shared with the hook.
     std::lock_guard<std::mutex> g(mu);
     return {rawLogBytes + rawMappedBytes, rawLogLines.size() + rawMappedEvents.size()};
+}
+
+// FNV-1a over the URL, identity and registration token, so the outbox file never holds the token.
+std::string AccountKey() {
+    uint64_t h = 1469598103934665603ULL;
+    const std::string text = active.settings.url + "\n" + identity + "\n" + registration;
+    for (unsigned char c : text) { h ^= c; h *= 1099511628211ULL; }
+    char out[17];
+    snprintf(out, sizeof out, "%016llx", (unsigned long long)h);
+    return out;
+}
+
+// Bridge thread: binds the outbox to the configured account, or unbinds it while there is no
+// token. A failed write leaves it unbound (nothing collected or sent) and is retried by the loop.
+void BindAccount() {
+    accountBound = false;
+    if (!CanConnect()) return;
+    const std::string key = AccountKey();
+    if (gateMode) {
+        if (!gateAccount.empty() && gateAccount != key) { outbox.clear(); eventBytes = 0; }
+        gateAccount = key; accountBound = true;
+        return;
+    }
+    if (!durable) return;
+    const std::string& current = durable->Current().account;
+    if (current == key) { accountBound = true; return; }
+    // An outbox from before the account was recorded is adopted only by the settings it was
+    // started with; once the settings change it belongs to nobody.
+    const bool drop = !current.empty() || (!accountBindAtStart && !durable->Current().pending.empty());
+    const size_t dropped = drop ? durable->Current().pending.size() : 0;
+    NativePersistence::Result result;
+    {
+        std::lock_guard<std::mutex> budget(eventBudgetMu);
+        result = durable->BindAccount(key, drop);
+        if (result && drop) { rawMappedEvents.clear(); rawMappedBytes = 0; }
+        if (result) RefreshDurableBudget();
+    }
+    if (!result) { lastError = result.error; return; }
+    if (drop) {
+        // The connection still open belongs to the previous account; nothing more goes over it.
+        identified = false; liveEpoch = false;
+        sentEpochByOutboxId.clear();
+        highestSentSeq = 0; ackedThrough = 0; unackedSince.reset();
+        ++streamGeneration;
+        if (behavior) behavior->ForgetLocations();
+        PruneDroppedEvents();
+        PluginLog("native: Takaro account changed; %zu pending event(s) for the previous account dropped",
+                  dropped);
+    }
+    accountBound = true;
 }
 
 void HandleFrame(const NativeTransport::Notice& n) {
@@ -626,6 +690,21 @@ void PollEvents() {
             ring = Json::parse(PluginState::Get().EventsJson(scanSeq, 256), nullptr, false);
             if (!ring.is_object() || !ring.contains("events") || !ring["events"].is_array()) return;
         }
+        if (!accountBound) {
+            // No account to send to: read past the ring without keeping anything.
+            uint64_t last = 0;
+            for (const Json& e : ring["events"]) last = std::max(last, e.value("seq", uint64_t{0}));
+            if (last <= scanSeq) return;
+            NativePersistence::Result skipped;
+            {
+                std::lock_guard<std::mutex> budget(eventBudgetMu);
+                skipped = durable->Skip({boot, last});
+                if (skipped) RefreshDurableBudget();
+            }
+            if (!skipped) { lastError = skipped.error; return; }
+            scanSeq = durable->Current().scan.seq;
+            return;
+        }
         if (ring.value("truncated", false) && !ring["events"].empty()) {
             uint64_t first = ring["events"].front().value("seq", uint64_t{0});
             if (first > scanSeq + 1) {
@@ -704,6 +783,10 @@ void PollEvents() {
         if (!admitBatch()) return;
         return;
     }
+    if (!accountBound) {
+        for (const Json& e : ring["events"]) scanSeq = std::max(scanSeq, e.value("seq", uint64_t{0}));
+        return;
+    }
     if (ring.value("truncated", false)) { ++deliveryLosses; PluginLog("native: event ring truncated since %llu", (unsigned long long)scanSeq); }
     for (const Json& e : ring["events"]) {
         uint64_t seq = e.value("seq", uint64_t{0});
@@ -724,7 +807,7 @@ void PollEvents() {
 }
 
 void FlushEvents() {
-    if (!identified) return;
+    if (!identified || !accountBound) return;
     if (!gateMode) {
         if (!durable->EventOutboxDurable()) return;
         for (const auto& e : durable->Current().pending) {
@@ -762,6 +845,23 @@ bool PollRawLogs() {
     if (gateMode || !behavior || !durable) return false;
     if (!durable->EventOutboxDurable()) return false;
     std::lock_guard<std::mutex> budget(eventBudgetMu);
+    if (!accountBound) {
+        // Keep the log parser's state current, but keep none of its events.
+        rawMappedEvents.clear(); rawMappedBytes = 0;
+        std::string line;
+        {
+            std::lock_guard<std::mutex> g(mu);
+            if (!rawLogLines.empty()) {
+                line = std::move(rawLogLines.front());
+                rawLogBytes -= line.size();
+                rawLogLines.pop_front();
+            }
+        }
+        if (!line.empty()) {
+            try { behavior->OnRawLogLine(line); } catch (...) { ++rawLogLosses; }
+        }
+        return true;
+    }
     // Retry events whose parsing already advanced the log parser before reading
     // another line. Count the retried frame only once when moving it to Store.
     while (!rawMappedEvents.empty()) {
@@ -854,7 +954,7 @@ void ScheduleTimedBanExpiry() {
 }
 
 bool ApplyReconciliation(const std::string& livePlayersJson, bool final = false) {
-    if (gateMode || !behavior || !durable) return true;
+    if (gateMode || !behavior || !durable || !accountBound) return true;
     for (auto& event : behavior->ReconcileOnline(livePlayersJson, BootId(), final)) {
         if (!event.valid || !event.frame) { ++rawLogLosses; continue; }
         if (event.frame->size() > 32*1024*1024) { ++rawLogLosses; continue; }
@@ -1042,6 +1142,7 @@ void BridgeLoop() {
             }
         }
         PollConfig();
+        if (!accountBound && CanConnect()) BindAccount();
         // Confirmations only move forward, so one ConfirmThrough(highest) per batch is equivalent
         // to one per notice and saves an outbox rewrite plus two fsyncs for each.
         uint64_t confirmThrough = 0, confirmEpoch = 0;
@@ -1586,6 +1687,8 @@ bool Start() {
     PublishConfigHealth();
     consoleLive = false; consoleProblem.clear();
     BannerMissing();
+    accountBound = false; accountBindAtStart = true; streamGeneration = 0; gateAccount.clear();
+    BindAccount();
     NativeTransport::Config c;
     c.url = active.settings.url;
     c.connect = CanConnect();

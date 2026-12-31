@@ -145,6 +145,7 @@ Json ToJson(const Snapshot& s) {
             {"legacyBanMigrationDone",s.legacyBanMigrationDone},
             {"derivedOnline",Json::parse(s.derivedOnlineJson)},{"derivedKnown",Json::parse(s.derivedKnownJson)},
             {"pending",Json::array()}};
+    if(!s.account.empty())j["account"]=s.account;
     for (const auto& e:s.pending) j["pending"].push_back({{"outboxId",e.outboxId},{"source",CursorJson(e.source)},
                                                          {"frame",*e.frame}});
     return j;
@@ -166,6 +167,10 @@ bool FromJson(const Json& j, Snapshot& s, std::string& error) {
             if(!j["legacyBanMigrationDone"].is_boolean())throw std::runtime_error("invalid legacy ban migration marker");
             s.legacyBanMigrationDone=j["legacyBanMigrationDone"].get<bool>();
         }else s.legacyBanMigrationDone=true;
+        if(j.contains("account")){
+            if(!j["account"].is_string())throw std::runtime_error("invalid account marker");
+            s.account=j["account"].get<std::string>();
+        }
         if(j.contains("derivedOnline")||j.contains("derivedKnown")){
             if(!j.value("derivedOnline",Json()).is_array()||!j.value("derivedKnown",Json()).is_array())throw std::runtime_error("invalid derived players");
             if(j["derivedOnline"].size()>500||j["derivedKnown"].size()>500||
@@ -338,6 +343,12 @@ Result Store::RecordLoss(SourceCursor source,const std::string& reason,uint64_t 
 Result Store::SwitchBoot(const std::string& bootId) {
     if (snapshot_.scan.bootId==bootId) return {true,{}};
     Snapshot n=snapshot_; n.scan={bootId,0}; n.confirmed={bootId,0}; return Commit(std::move(n));
+}
+Result Store::BindAccount(const std::string& account,bool dropPending) {
+    if(snapshot_.account==account&&(!dropPending||snapshot_.pending.empty()))return {true,{}};
+    Snapshot n=snapshot_;n.account=account;
+    if(dropPending){n.pending.clear();n.confirmed=n.scan;}
+    return Commit(std::move(n));
 }
 Result Store::MarkLegacyBanMigrationDone() {
     if(snapshot_.legacyBanMigrationDone)return {true,{}};

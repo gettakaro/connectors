@@ -22,6 +22,10 @@ One file: `takaro.cfg` next to `libtakaro-vein.so` (`TAKARO_CONFIG_FILE` overrid
 
 Without a registration token or identity the connector does not dial at all (emptying the token while running disconnects) and prints a `*` banner naming the file; a refused identify prints one too (error name, message and HTTP status only), and the reconnect keeps its backoff until the file changes. `/health` shows the sources under `config`. Tests: `TestConfigResolve` (unit) and `config_reload` in `tests/native_bridge_adversarial.py`.
 
+Events are collected only while the durable outbox is bound to the configured account (`BindAccount` in `native_bridge.cpp`, an FNV-1a hash of URL, identity and token stored as `account` in `event-outbox.json`). Without a token the bridge reads past the ring and the raw log without keeping anything. Another account drops the pending events, starts a new `streamId` and stops using the old connection; an outbox written before the hash existed is adopted only by the settings it started with. Test: `account_change` in `tests/native_full_bridge.py`.
+
+`banPlayer`'s `expiresAt` is permanent only when absent or null. Anything else must be an ISO 8601 date and time (its UTC offset applied) or positive epoch milliseconds, or the request fails with `invalid_args` before anything is journaled; a time already past answers success and bans nobody. A `bans.json` row that cannot be read is treated like a corrupt file: the file is kept as it is and ban, unban and `listBans` answer errors until it is fixed.
+
 ## Build, test and deploy
 
 ```bash
