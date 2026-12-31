@@ -596,20 +596,129 @@ namespace TakaroEmpyrion.Game
         async Task<JToken> Ban(Args a)
         {
             string gameId = a.RequirePlayerGameId();
+            DateTime? expires = ReadBanExpiry(a.Raw["expiresAt"]);
             PlayerRecord r = _players.Resolve(gameId);
             string steam = r != null ? r.SteamId : gameId;
             if (!PlayerRegistry.IsPlayerId(steam)) throw new ActionFailure("cannot ban '" + gameId + "': no player id known");
+            DateTime now = DateTime.UtcNow;
+            if (expires != null && expires.Value <= now)
+            {
+                // To Takaro a ban whose expiry has passed is valid but no longer in force: nothing to apply.
+                _log.Info("ban: " + steam + " already ended at " + expires.Value.ToString("o", CultureInfo.InvariantCulture) + "; nothing applied");
+                return JValue.CreateNull();
+            }
             string reason = a.Str("reason");
-            DateTime? expires = ParseIso(a.Str("expiresAt"));
-            string duration = BanDuration(expires, DateTime.UtcNow);
-            string outp = await RunConsole("ban " + steam + " " + duration);
-            CheckConsoleFailure(outp, "ban");
-            _banReasons.Set(steam, reason, expires);
+            string duration = BanDuration(expires, now);
+            // The game's own ban drops the player's role (Elevated list); it is put back right after the ban.
+            string adminConfig = AdminConfigPath();
+            int role = ReadRole(adminConfig, steam);
+            // Reason and the permanent marker are saved before the game ban, so a failed save bans nobody.
+            BanReasons.Entry before = _banReasons.Set(steam, reason, expires);
+            try
+            {
+                string outp = await RunConsole("ban " + steam + " " + duration);
+                CheckConsoleFailure(outp, "ban");
+            }
+            catch (Exception)
+            {
+                try { _banReasons.Restore(steam, before); } catch (Exception e) { _log.Warn("ban: could not undo the saved ban entry: " + e.Message); }
+                throw;
+            }
+            if (role > 0) await RestoreRole(adminConfig, steam, role);
             if (r != null && r.Online)
             {
                 try { await RunConsole("kick " + steam + " '" + Sanitize(reason ?? "Banned") + "'"); } catch (Exception) { }
             }
             return JValue.CreateNull();
+        }
+
+        /// <summary>Saves/adminconfig.yaml, next to the save game's Games folder; null when the save game is unknown.</summary>
+        string AdminConfigPath()
+        {
+            string save = _v2.SaveGameDir();
+            if (string.IsNullOrEmpty(save)) return null;
+            DirectoryInfo games = Directory.GetParent(save.TrimEnd('/', '\\'));
+            return games?.Parent == null ? null : Path.Combine(games.Parent.FullName, "adminconfig.yaml");
+        }
+
+        /// <summary>The player's Permission in the Elevated list (3 GameMaster, 6 Moderator, 9 Admin), 0 for none.</summary>
+        int ReadRole(string adminConfig, string steam)
+        {
+            if (adminConfig == null || !File.Exists(adminConfig)) return 0;
+            try { return ParseRole(File.ReadAllText(adminConfig), steam); }
+            catch (IOException e) { throw new ActionFailure("cannot read " + adminConfig + " to keep the player's role: " + e.Message); }
+        }
+
+        public static int ParseRole(string yaml, string steam)
+        {
+            bool elevated = false;
+            string id = null, perm = null;
+            int found = 0;
+            Action close = () =>
+            {
+                if (id == steam && int.TryParse(perm, out int p)) found = p;
+                id = null; perm = null;
+            };
+            foreach (string raw in yaml.Replace("\r", "").Split('\n'))
+            {
+                string line = Regex.Replace(raw, @"\s+#.*$", "");
+                if (line.Trim().Length == 0 || line.TrimStart().StartsWith("#")) continue;
+                if (!char.IsWhiteSpace(line[0]) && !line.StartsWith("-"))
+                {
+                    if (elevated) close();
+                    elevated = line.StartsWith("Elevated:");
+                    continue;
+                }
+                if (!elevated) continue;
+                Match m = Regex.Match(line, @"^\s*(-\s*)?(\w+)\s*:\s*['""]?([^'""]*?)['""]?\s*$");
+                if (!m.Success) continue;
+                if (m.Groups[1].Length > 0) close();
+                if (m.Groups[2].Value == "Id") id = m.Groups[3].Value;
+                else if (m.Groups[2].Value == "Permission") perm = m.Groups[3].Value;
+            }
+            if (elevated) close();
+            return found;
+        }
+
+        static string RoleName(int permission) { return permission >= 9 ? "admin" : permission >= 6 ? "moderator" : "gm"; }
+
+        async Task RestoreRole(string adminConfig, string steam, int role)
+        {
+            string outp = await RunConsole("setrole " + steam + " " + RoleName(role));
+            for (int i = 0; i < 20; i++)
+            {
+                if (ReadRole(adminConfig, steam) == role) { _log.Info("ban: kept " + steam + "'s role " + RoleName(role)); return; }
+                await Task.Delay(250);
+            }
+            throw new ActionFailure("banned " + steam + ", but the game removed the player's " + RoleName(role) +
+                                    " role and 'setrole' did not put it back" + (string.IsNullOrEmpty(outp) ? "" : ": " + outp.Trim()));
+        }
+
+        static readonly Regex Iso8601Shape = new Regex(
+            @"^\d{4}-\d{2}-\d{2}([Tt ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}(:?\d{2})?)?)?$");
+
+        /// <summary>
+        /// banPlayer's expiresAt: null when absent or null (permanent), else the moment the ban ends in UTC.
+        /// Anything else (not ISO 8601, a number, empty) is invalid args, never a permanent ban.
+        /// </summary>
+        public static DateTime? ReadBanExpiry(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null || token.Type == JTokenType.Undefined) return null;
+            if (token.Type == JTokenType.Date)
+            {
+                object v = ((JValue)token).Value;
+                if (v is DateTimeOffset dto) return dto.UtcDateTime;
+                var t = (DateTime)v;
+                return t.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : t.ToUniversalTime();
+            }
+            if (token.Type == JTokenType.String)
+            {
+                string s = ((string)token).Trim();
+                if (Iso8601Shape.IsMatch(s) && DateTimeOffset.TryParse(s, CultureInfo.InvariantCulture,
+                        DateTimeStyles.AssumeUniversal, out DateTimeOffset d))
+                    return d.UtcDateTime;
+            }
+            throw new ArgsException("expiresAt is not an ISO 8601 date");
         }
 
         /// <summary>The console takes hours/days ('2h', '14d'); no expiry is the longest the game accepts.</summary>
@@ -628,6 +737,7 @@ namespace TakaroEmpyrion.Game
         {
             PlayerRecord r = _players.Resolve(gameId);
             string steam = r != null ? r.SteamId : gameId;
+            _banReasons.RequireLoaded();
             string outp = await RunConsole("unban " + steam);
             CheckConsoleFailure(outp, "unban");
             _banReasons.Remove(steam);
@@ -636,6 +746,7 @@ namespace TakaroEmpyrion.Game
 
         async Task<JToken> ListBans()
         {
+            _banReasons.RequireLoaded();
             var data = (BannedPlayerData)await _game.Request(CmdId.Request_GetBannedPlayers, null);
             var arr = new JArray();
             foreach (BannedPlayerData.BanEntry e in data?.BannedPlayers ?? new List<BannedPlayerData.BanEntry>())
@@ -663,13 +774,6 @@ namespace TakaroEmpyrion.Game
         }
 
         static string Sanitize(string s) { return Regex.Replace(s ?? "", "['\"\\r\\n]", " ").Trim(); }
-
-        static DateTime? ParseIso(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return null;
-            return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime d)
-                ? d : (DateTime?)null;
-        }
     }
 
     public sealed class UnknownActionException : Exception
@@ -702,31 +806,124 @@ namespace TakaroEmpyrion.Game
         }
     }
 
-    /// <summary>The game's ban store keeps only SteamID + end time; reasons and "permanent" are kept here.</summary>
+    /// <summary>
+    /// The game's ban store keeps only SteamID + end time; reasons and "permanent" are kept here, in bans.json.
+    /// An unreadable file is copied aside and never overwritten: ban, unban and listBans answer an error until it
+    /// reads again (fixed or removed). A failed save is an error, never a silent success.
+    /// </summary>
     public sealed class BanReasons
     {
         public sealed class Entry { public string Reason; public DateTime? ExpiresUtc; }
 
         readonly string _path;
-        readonly Dictionary<string, Entry> _map;
+        Dictionary<string, Entry> _map = new Dictionary<string, Entry>();
+        string _loadError;
         readonly object _lock = new object();
 
         public BanReasons(string path)
         {
             _path = path;
-            try { _map = path != null && File.Exists(path) ? Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, Entry>>(File.ReadAllText(path)) : null; }
-            catch (Exception) { _map = null; }
-            if (_map == null) _map = new Dictionary<string, Entry>();
+            lock (_lock) Load();
         }
 
-        public void Set(string steam, string reason, DateTime? expires) { lock (_lock) { _map[steam] = new Entry { Reason = reason, ExpiresUtc = expires }; Save(); } }
-        public void Remove(string steam) { lock (_lock) { if (_map.Remove(steam)) Save(); } }
+        /// <summary>Why bans.json could not be read, or null when it is in use.</summary>
+        public string LoadError { get { lock (_lock) return _loadError; } }
+
+        void Load()
+        {
+            _loadError = null;
+            if (_path == null || !File.Exists(_path)) { _map = new Dictionary<string, Entry>(); return; }
+            byte[] raw;
+            try { raw = File.ReadAllBytes(_path); }
+            catch (Exception e) { _loadError = "cannot read " + _path + ": " + e.Message; return; }
+            try
+            {
+                var map = Newtonsoft.Json.JsonConvert.DeserializeObject<Dictionary<string, Entry>>(System.Text.Encoding.UTF8.GetString(raw));
+                if (map == null) throw new InvalidDataException("no ban entries object");
+                _map = map;
+            }
+            catch (Exception e)
+            {
+                string aside = CopyAside(raw);
+                _loadError = _path + " is unreadable (" + e.Message + "); kept a copy at " + aside +
+                             ". Fix or remove the file; bans are refused until then";
+            }
+        }
+
+        string CopyAside(byte[] raw)
+        {
+            string hash;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                hash = BitConverter.ToString(sha.ComputeHash(raw)).Replace("-", "").Substring(0, 12).ToLowerInvariant();
+            string aside = Path.Combine(Path.GetDirectoryName(_path) ?? ".", "bans.unreadable-" + hash + ".json");
+            try { if (!File.Exists(aside)) File.WriteAllBytes(aside, raw); }
+            catch (Exception e) { return "(copy failed: " + e.Message + ")"; }
+            return aside;
+        }
+
+        /// <summary>Throws while bans.json is unreadable; retries the read first, so a fixed file works without a restart.</summary>
+        public void RequireLoaded()
+        {
+            lock (_lock)
+            {
+                if (_loadError == null) return;
+                Load();
+                if (_loadError != null) throw new ActionFailure(_loadError);
+            }
+        }
+
+        /// <summary>Saves the entry; returns the one it replaced. Throws (and keeps the old entry) when it cannot be saved.</summary>
+        public Entry Set(string steam, string reason, DateTime? expires)
+        {
+            lock (_lock)
+            {
+                RequireLoaded();
+                _map.TryGetValue(steam, out Entry before);
+                _map[steam] = new Entry { Reason = reason, ExpiresUtc = expires };
+                try { Save(); }
+                catch (Exception) { Put(steam, before); throw; }
+                return before;
+            }
+        }
+
+        /// <summary>Puts back an earlier entry (null = none) after the game refused the ban.</summary>
+        public void Restore(string steam, Entry before)
+        {
+            lock (_lock) { Put(steam, before); Save(); }
+        }
+
+        public void Remove(string steam)
+        {
+            lock (_lock)
+            {
+                RequireLoaded();
+                if (!_map.TryGetValue(steam, out Entry before)) return;
+                _map.Remove(steam);
+                try { Save(); }
+                catch (Exception) { _map[steam] = before; throw; }
+            }
+        }
+
         public Entry Get(string steam) { lock (_lock) return _map.TryGetValue(steam, out Entry e) ? e : null; }
 
+        void Put(string steam, Entry e) { if (e == null) _map.Remove(steam); else _map[steam] = e; }
+
+        /// <summary>Writes a temp file and swaps it in, so a crash mid-write never leaves a truncated bans.json.</summary>
         void Save()
         {
             if (_path == null) return;
-            try { File.WriteAllText(_path, Newtonsoft.Json.JsonConvert.SerializeObject(_map, Newtonsoft.Json.Formatting.Indented)); } catch (Exception) { }
+            string tmp = _path + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, Newtonsoft.Json.JsonConvert.SerializeObject(_map, Newtonsoft.Json.Formatting.Indented));
+                if (File.Exists(_path)) File.Replace(tmp, _path, null);
+                else File.Move(tmp, _path);
+            }
+            catch (Exception e)
+            {
+                try { File.Delete(tmp); } catch (Exception) { }
+                throw new ActionFailure("could not save " + _path + ": " + e.Message);
+            }
         }
     }
 }
