@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/gettakaro/connectors/compare/rust-v0.8.2...rust-v0.8.3) (2026-12-31)
+
+
+### Bug Fixes
+
+* **rust:** keep staff status, bans and player events safe ([#1457](https://github.com/gettakaro/connectors/issues/1457)) ([75e650e](https://github.com/gettakaro/connectors/commit/75e650eb5b5b6e0c42be3c52d50b4bf3e6ef49f9))
+
 ## [0.8.2](https://github.com/gettakaro/connectors/compare/rust-v0.8.1...rust-v0.8.2) (2026-12-25)
 
 
