@@ -1,3 +1,4 @@
+using System.Globalization;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -140,7 +141,7 @@ public sealed partial class Cs2ServerAdapter
             DateTimeOffset? expiry = null;
             if (expiresAt is not null)
             {
-                if (!DateTimeOffset.TryParse(expiresAt, out var parsed) || parsed <= DateTimeOffset.UtcNow)
+                if (!DateTimeOffset.TryParse(expiresAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed) || parsed <= DateTimeOffset.UtcNow)
                     return TakaroActionResult.Fail("invalid_expiry", "expiresAt must be a future ISO timestamp.");
                 expiry = parsed;
             }

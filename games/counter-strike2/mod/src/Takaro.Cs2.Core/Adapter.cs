@@ -73,7 +73,7 @@ public sealed class TakaroRequestDispatcher
                 "executeConsoleCommand" => await adapter.ExecuteConsoleCommandAsync(RequiredString(request.Args, "command"), cancellationToken),
                 "teleportPlayer" => await adapter.TeleportPlayerAsync(RequiredIdentifier(request.Args), RequiredPosition(request.Args), cancellationToken),
                 "kickPlayer" => await adapter.KickPlayerAsync(RequiredIdentifier(request.Args), OptionalString(request.Args, "reason"), cancellationToken),
-                "banPlayer" => await adapter.BanPlayerAsync(RequiredIdentifier(request.Args), OptionalString(request.Args, "reason"), OptionalString(request.Args, "expiresAt"), cancellationToken),
+                "banPlayer" => await adapter.BanPlayerAsync(RequiredIdentifier(request.Args), OptionalString(request.Args, "reason"), OptionalExpiresAt(request.Args), cancellationToken),
                 "unbanPlayer" => await adapter.UnbanPlayerAsync(RequiredIdentifier(request.Args), cancellationToken),
                 "listBans" => await adapter.ListBansAsync(cancellationToken),
                 "shutdown" => await adapter.ShutdownAsync(cancellationToken),
@@ -144,6 +144,23 @@ public sealed class TakaroRequestDispatcher
     {
         value = default;
         return args.ValueKind == JsonValueKind.Object && args.TryGetProperty(key, out value) && value.ValueKind == JsonValueKind.Object;
+    }
+
+    /// <summary>
+    /// Only an absent or null expiresAt means a permanent ban. Any other value that is not a timestamp
+    /// string (a number, an object, an empty string) is refused, so a bad date never becomes permanent.
+    /// </summary>
+    private static string? OptionalExpiresAt(JsonElement args)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty("expiresAt", out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        var text = value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() : null;
+        return string.IsNullOrEmpty(text)
+            ? throw new ArgumentException("expiresAt must be an ISO timestamp, or null for a permanent ban.")
+            : text;
     }
 
     private static string RequiredString(JsonElement args, string property) =>
