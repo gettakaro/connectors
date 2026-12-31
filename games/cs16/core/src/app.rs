@@ -54,7 +54,7 @@ impl App {
         let file = |name: &str| data.as_ref().map(|d| d.join(name));
         let log = Arc::new(Log::new(file("logs/takaro.log"), cfg.debug));
         let app = Arc::new(App {
-            players: Registry::new(file("players.json")),
+            players: Registry::new(file("players.json"), &crate::players::account_key(&cfg.ws_url, &cfg.identity_token, &cfg.registration_token)),
             bans: Bans::new(file("bans.json")),
             deliveries: Deliveries::new(file("deliveries.json")),
             overview: Map::new(game_dir),
@@ -73,7 +73,9 @@ impl App {
         });
         let _ = app.me.set(Arc::downgrade(&app));
         if let Some(file) = &app.bans.put_aside {
-            app.tell_console(&format!("the saved bans cannot be read, so nobody is banned; the file is now {}", file.display()));
+            app.tell_console(&format!("some saved bans cannot be read and are not enforced; they are copied to {}. Takaro cannot sync bans until you add them back to bans.json and delete the copy", file.display()));
+        } else if let Err(e) = app.bans.list(crate::time::now_ms()) {
+            app.tell_console(&e.0);
         }
         app
     }

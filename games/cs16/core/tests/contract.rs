@@ -261,7 +261,10 @@ fn failures_are_errors_never_fake_success() {
     assert_eq!(s.code("sendMessage", json!({"message": "x", "opts": {"recipient": {"gameId": BO}}})), "not_found");
     assert_eq!(s.code("kickPlayer", json!({"gameId": BO})), "not_found");
     assert_eq!(s.code("shutdown", json!({})), "game_error");
-    assert_eq!(s.code("banPlayer", json!({"gameId": AL, "expiresAt": "soon"})), "invalid_args");
+    for bad in [json!("soon"), json!(""), json!({}), json!([]), json!(1798761600000_i64), json!(true)] {
+        assert_eq!(s.code("banPlayer", json!({"gameId": AL, "expiresAt": bad})), "invalid_args", "{bad}");
+    }
+    assert_eq!(s.ok("listBans", json!([])), json!([]), "no bad date became a ban");
     assert_eq!(s.code("teleportPlayer", json!({"gameId": AL, "x": 0, "y": 0, "z": 0, "dimension": "de_nuke"})), "invalid_args");
     assert_eq!(s.code("teleportPlayer", json!({"gameId": AL, "x": 1e100, "y": 0, "z": 0})), "invalid_args");
     let v = s.ask("teleportPlayer", json!({"gameId": AL, "x": 666, "y": 0, "z": 0}));

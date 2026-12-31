@@ -17,38 +17,63 @@ pub struct Ban {
 #[derive(Debug)]
 pub struct SaveFailed;
 
+/// Why the list cannot be given to Takaro: Takaro deletes its own record of a ban that a list leaves out.
+#[derive(Debug)]
+pub struct Incomplete(pub String);
+
 pub struct Bans {
     path: Option<PathBuf>,
     rows: Mutex<BTreeMap<String, Ban>>,
-    /// Where an unreadable ban file was put aside.
+    /// Where bans that could not be read were copied to, this start.
     pub put_aside: Option<PathBuf>,
+    /// The file is there but could not be read or copied aside, so it must not be written.
+    blocked: bool,
 }
 
 impl Bans {
     pub fn new(path: Option<PathBuf>) -> Self {
         let mut rows = BTreeMap::new();
         let mut put_aside = None;
-        let saved = path.as_ref().filter(|p| p.exists()).map(|p| std::fs::read_to_string(p).ok().and_then(|t| serde_json::from_str(&t).ok()));
-        if let (Some(p), Some(None | Some(Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_)))) = (&path, &saved) {
-            // The next ban would overwrite it, and the owner may still repair it by hand.
-            let aside = p.with_extension("json.unreadable");
-            let _ = std::fs::rename(p, &aside);
-            put_aside = Some(aside);
-        }
-        if let Some(Some(Value::Array(list))) = saved {
+        let mut blocked = false;
+        let Some(p) = path.as_ref().filter(|p| p.exists()) else {
+            return Bans { path, rows: Mutex::new(rows), put_aside, blocked };
+        };
+        let Ok(bytes) = std::fs::read(p) else {
+            return Bans { path, rows: Mutex::new(rows), put_aside, blocked: true };
+        };
+        let mut complete = false;
+        if let Ok(Value::Array(list)) = serde_json::from_slice::<Value>(&bytes) {
+            complete = true;
             for b in list {
                 let id = b["steamId"].as_str().unwrap_or("");
-                // An expiry that cannot be read must not turn a timed ban into a permanent one.
                 let expires = match &b["expiresAt"] {
-                    Value::Null => None,
-                    v => Some(v.as_str().and_then(crate::time::parse_iso).unwrap_or(0)),
+                    Value::Null => Some(None),
+                    v => v.as_str().and_then(crate::time::parse_iso).map(Some),
                 };
-                if is_steam_id(id) {
-                    rows.insert(id.into(), Ban { name: b["name"].as_str().unwrap_or("").into(), reason: b["reason"].as_str().unwrap_or("").into(), expires });
+                // A row that cannot be read is kept in the copy: dropping it, or reading it as permanent, changes a ban.
+                match expires.filter(|_| is_steam_id(id)) {
+                    Some(expires) => {
+                        rows.insert(id.into(), Ban { name: b["name"].as_str().unwrap_or("").into(), reason: b["reason"].as_str().unwrap_or("").into(), expires });
+                    }
+                    None => complete = false,
                 }
             }
         }
-        Bans { path, rows: Mutex::new(rows), put_aside }
+        if !complete {
+            // The next ban would overwrite it, and the owner may still repair it by hand.
+            match copy_aside(p, &bytes) {
+                Some(aside) => put_aside = Some(aside),
+                None => blocked = true,
+            }
+        }
+        Bans { path, rows: Mutex::new(rows), put_aside, blocked }
+    }
+
+    /// A copy of unreadable bans that the owner has not restored or deleted yet.
+    pub fn unrestored(&self) -> Option<PathBuf> {
+        let path = self.path.as_ref()?;
+        let prefix = format!("{}.unreadable", path.file_name()?.to_string_lossy());
+        std::fs::read_dir(path.parent()?).ok()?.flatten().map(|e| e.path()).find(|f| f.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&prefix)))
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Ban>> {
@@ -57,6 +82,9 @@ impl Bans {
 
     fn save(&self, rows: &BTreeMap<String, Ban>) -> bool {
         let Some(path) = &self.path else { return true };
+        if self.blocked {
+            return false;
+        }
         let list: Vec<Value> = rows
             .iter()
             .map(|(id, b)| json!({"steamId": id, "name": b.name, "reason": b.reason, "expiresAt": b.expires.map(crate::time::iso)}))
@@ -95,14 +123,22 @@ impl Bans {
         self.lock().get(steam_id).filter(|b| b.expires.is_none_or(|e| e > now_ms)).cloned()
     }
 
-    pub fn list(&self, now_ms: i64) -> Value {
+    pub fn list(&self, now_ms: i64) -> Result<Value, Incomplete> {
+        if self.blocked {
+            return Err(Incomplete("bans.json could not be read; nothing is saved until the server restarts with a readable file".into()));
+        }
+        if let Some(copy) = self.unrestored() {
+            let name = copy.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            return Err(Incomplete(format!("some saved bans could not be read; add them back to bans.json from {name}, then delete {name}")));
+        }
         let mut rows = self.lock();
         let before = rows.len();
         rows.retain(|_, b| b.expires.is_none_or(|e| e > now_ms));
         if rows.len() != before {
             self.save(&rows);
         }
-        rows.iter()
+        Ok(rows
+            .iter()
             .map(|(id, b)| {
                 json!({
                     "player": identity(id, Some(&b.name)),
@@ -110,8 +146,24 @@ impl Bans {
                     "expiresAt": b.expires.map(crate::time::iso),
                 })
             })
-            .collect()
+            .collect::<Vec<_>>()
+            .into())
     }
+}
+
+/// Copies the file to `bans.json.unreadable`, or with a number when that holds other bytes: an older copy may still
+/// hold bans. A copy of the same bytes from an earlier start is used again.
+fn copy_aside(path: &std::path::Path, bytes: &[u8]) -> Option<PathBuf> {
+    let names = std::iter::once(path.with_extension("json.unreadable")).chain((1..1000).map(|i| path.with_extension(format!("json.unreadable.{i}"))));
+    for aside in names {
+        match std::fs::read(&aside) {
+            Ok(old) if old == bytes => return Some(aside),
+            Ok(_) => continue,
+            Err(_) if aside.exists() => continue,
+            Err(_) => return std::fs::write(&aside, bytes).is_ok().then_some(aside),
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -129,18 +181,39 @@ mod tests {
         let again = Bans::new(Some(path));
         assert!(again.active(a, 1999).is_some());
         assert!(again.active(a, 2000).is_none());
-        assert_eq!(again.list(3000).as_array().unwrap().len(), 1);
-        assert_eq!(again.list(3000)[0]["player"]["name"], b);
+        assert_eq!(again.list(3000).unwrap().as_array().unwrap().len(), 1);
+        assert_eq!(again.list(3000).unwrap()[0]["player"]["name"], b);
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::write(&dir, "a file where the folder was").unwrap();
         assert!(again.remove(b).is_err() && again.active(b, 0).is_some(), "not saved, so still banned");
         std::fs::remove_file(&dir).unwrap();
         assert_eq!((again.remove(b).unwrap(), again.remove(b).unwrap()), (true, false));
-        for broken in ["[{\"steamId\":", "{}"] {
-            std::fs::write(dir.join("bans.json"), broken).unwrap();
-            let aside = Bans::new(Some(dir.join("bans.json"))).put_aside.expect("not read as an empty list");
-            assert_eq!(std::fs::read_to_string(aside).unwrap(), broken);
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("bans.json");
+        for (n, broken) in ["[{\"steamId\":", "{}"].into_iter().enumerate() {
+            std::fs::write(&file, broken).unwrap();
+            let bans = Bans::new(Some(file.clone()));
+            let aside = bans.put_aside.clone().expect("not read as an empty list");
+            assert_eq!(std::fs::read_to_string(&aside).unwrap(), broken);
+            assert_eq!(aside.file_name().unwrap().to_string_lossy(), ["bans.json.unreadable", "bans.json.unreadable.1"][n], "an older copy is kept");
+            assert!(bans.list(0).is_err(), "a short list would make Takaro forget bans");
+            bans.add(a, Ban { name: String::new(), reason: String::new(), expires: None }).unwrap();
+            assert!(Bans::new(Some(file.clone())).list(0).is_err(), "also after a restart");
         }
+        // One row with an end date that cannot be read: the others are enforced, the file is copied, nothing is dropped.
+        for f in std::fs::read_dir(&dir).unwrap() {
+            std::fs::remove_file(f.unwrap().path()).unwrap();
+        }
+        let text = format!("[{{\"steamId\":\"{a}\",\"expiresAt\":\"later\"}},{{\"steamId\":\"{b}\",\"expiresAt\":null}}]");
+        std::fs::write(&file, &text).unwrap();
+        let bans = Bans::new(Some(file.clone()));
+        assert!(bans.active(b, 0).is_some() && bans.active(a, 0).is_none());
+        assert_eq!(std::fs::read_to_string(bans.put_aside.as_ref().unwrap()).unwrap(), text);
+        assert!(bans.list(0).is_err());
+        assert_eq!(Bans::new(Some(file.clone())).put_aside, bans.put_aside, "the same copy is used again");
+        std::fs::remove_file(bans.put_aside.as_ref().unwrap()).unwrap();
+        assert_eq!(bans.list(0).unwrap().as_array().unwrap().len(), 1, "the owner deleted the copy");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

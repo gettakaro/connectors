@@ -53,7 +53,12 @@ Everything runs in the image of `Dockerfile.builder`; no game files or SDK are n
 - **Console.** A command runs between two marker commands of the plugin, at the point where the server runs its command
   queue. Running it inside a frame would let `changelevel` free the map under the game.
 - **Bans.** The game's ban list has no reason and no end date, so bans live in `bans.json`. A banned player is refused in
-  `ClientConnect`, with the reason.
+  `ClientConnect`, with the reason. A file that cannot be read in full is copied to `bans.json.unreadable` (a number is
+  added when that name holds other bytes), and `listBans` answers an error while such a copy exists: Takaro deletes its
+  own record of a ban that a list leaves out.
+- **Account.** `players.json` notes which Takaro account (URL, identity and registration token, as a short hash) its
+  online flags and positions belong to. After a change of any of them, players left online by a crash are not reported
+  as leaving the new account.
 - **Map.** `overviews/<map>.txt` and its picture are what the spectator view uses. The picture is turned north-up (the
   file says whether it lies on its side) and cut into tiles.
 - **Stack alignment.** The engine calls plugins with a stack aligned to 4 bytes, so the C++ part is built to realign it
