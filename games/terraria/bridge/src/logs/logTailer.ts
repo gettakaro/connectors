@@ -68,6 +68,16 @@ export class LogTailer {
     this.timer = null;
   }
 
+  /**
+   * Forgets the read position, so the next start begins at the end of the newest log like a
+   * first start. Lines written meanwhile are never read: they belong to the game server the
+   * bridge was connected to before, not to the one it reports to next.
+   */
+  skipToEnd(): void {
+    this.active = null;
+    this.started = false;
+  }
+
   /** The file currently being followed, or null before the first successful resolve. */
   currentFile(): string | null {
     return this.active?.path ?? null;

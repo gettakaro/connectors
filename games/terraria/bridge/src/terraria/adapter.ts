@@ -295,8 +295,12 @@ export class TerrariaAdapter {
     const player = identifierName(args);
     const reason = optionalString(args, ['reason', 'message']) || 'Banned by Takaro';
     // Takaro never lifts a ban itself when it runs out, so the expiry has to reach TShock.
-    const expiresAt = banExpiry(args.expiresAt);
-    const until = expiresAt ? ` until=${Math.floor(expiresAt.getTime() / 1000)}` : '';
+    const expiry = readBanExpiry(args.expiresAt);
+    if (expiry === 'past') {
+      // To Takaro a ban whose end has passed is valid but no longer in force.
+      return { success: true, rawResult: `Ban for ${player} already ended; nothing to apply` };
+    }
+    const until = expiry ? ` until=${Math.floor(expiry.getTime() / 1000)}` : '';
 
     let result: CommandResult;
     try {
@@ -307,6 +311,8 @@ export class TerrariaAdapter {
 
     const parsed = parseMarker(result.rawResult, 'TAKARO_BAN');
     if (!parsed) {
+      // A REST name ban has no end date, so a timed ban there would never lift.
+      if (expiry) return { error: `Failed to ban ${player}: a timed ban needs the TakaroTerrariaEvents plugin` };
       logger.info(`banPlayer: plugin marker absent, falling back to a REST name ban for ${player}`);
       return this.tshock.createBan({ name: player, reason });
     }
@@ -335,6 +341,11 @@ export class TerrariaAdapter {
     if (!parsed) {
       logger.info(`unbanPlayer: plugin marker absent, falling back to a REST ticket unban for ${player}`);
       return this.tshock.destroyBan({ user: player, type: 'user' });
+    }
+
+    if (parsed.success === false) {
+      const detail = typeof parsed.reason === 'string' && parsed.reason.trim() ? parsed.reason : result.rawResult;
+      return { error: `Failed to unban ${player}: ${detail}` };
     }
 
     const count = typeof parsed.count === 'number' ? parsed.count : 0;
@@ -575,12 +586,37 @@ const TICKS_AT_UNIX_EPOCH = 621355968000000000n;
 const PERMANENT_BAN_YEAR = 3000;
 const TAKARO_BAN_TAG = /\s*\[takaro:([^\]]+)\]/;
 
-/** The ban's end as a Date, or undefined when Takaro sent none, it is already past or it means "permanent". */
-function banExpiry(value: unknown): Date | undefined {
-  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now()) return undefined;
-  return date.getUTCFullYear() < PERMANENT_BAN_YEAR ? date : undefined;
+const ISO_8601 = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/i;
+
+/**
+ * banPlayer's expiresAt: null when absent or null (a permanent ban) or when it lies so far
+ * ahead that it means permanent, 'past' when it has already passed, else the moment the
+ * ban ends. Anything else is invalid_args, never a permanent ban. A time without an offset
+ * is UTC, as Takaro sends it.
+ */
+export function readBanExpiry(value: unknown, now = Date.now()): Date | 'past' | null {
+  if (value === undefined || value === null) return null;
+  const text = typeof value === 'string' ? value.trim() : '';
+  const match = ISO_8601.exec(text);
+  if (!match) throw new ActionError('invalid_args', `expiresAt is not an ISO 8601 date: ${JSON.stringify(value)}`);
+  const [, year, month, day, hour = '00', minute = '00', second = '00', zone] = match;
+  const offset = !zone || zone.toUpperCase() === 'Z' ? 'Z' : `${zone.slice(0, 3)}:${zone.slice(-2)}`;
+  const date = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}${text.match(/\.\d+/)?.[0] ?? ''}${offset}`);
+  // Date also rolls 2027-02-30 over into March; only a real calendar day is accepted.
+  const calendar = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (Number.isNaN(date.getTime()) || calendar.getUTCMonth() !== Number(month) - 1 || calendar.getUTCDate() !== Number(day)
+    || Number(hour) > 23 || Number(minute) > 59 || Number(second) > 59) {
+    throw new ActionError('invalid_args', `expiresAt is not a valid date: ${JSON.stringify(value)}`);
+  }
+  if (date.getTime() <= now) return 'past';
+  return date.getUTCFullYear() < PERMANENT_BAN_YEAR ? date : null;
+}
+
+/** A failed action whose protocol error code is not the default game_error. */
+export class ActionError extends Error {
+  constructor(readonly code: 'invalid_args' | 'not_found' | 'game_error', message: string) {
+    super(message);
+  }
 }
 
 function ticksToDate(ticks: unknown): Date | undefined {

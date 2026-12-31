@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TerrariaAdapter, type TShockApi } from '../terraria/adapter.js';
+import { ActionError, readBanExpiry, TerrariaAdapter, type TShockApi } from '../terraria/adapter.js';
 import type { TShockBan } from '../tshock/client.js';
 
 class FakeTShock implements TShockApi {
@@ -689,14 +689,74 @@ test('banPlayer passes a timed ban to the plugin as until=<unix seconds>', async
   assert.equal(tshock.rawCommands.at(-1), `/takaroban "Bad Player" until=${Math.floor(expiresAt.getTime() / 1000)} one hour`);
 });
 
-test('banPlayer stays permanent without an expiry, with a past one and with Takaro\'s far-future permanent date', async () => {
+test('banPlayer stays permanent without an expiry and with Takaro\'s far-future permanent date', async () => {
   const tshock = new PluginBanTShock();
   const adapter = new TerrariaAdapter(tshock, { commandAllowlistExact: ['help'], commandAllowlistPrefixes: ['say'], enableShutdown: false });
 
-  for (const expiresAt of [undefined, null, '2001-01-01T00:00:00.000Z', '3021-01-01T00:00:00.000Z', 'not a date']) {
+  for (const expiresAt of [undefined, null, '3021-01-01T00:00:00.000Z']) {
     await adapter.handleAction('banPlayer', { player: { name: 'BadPlayer' }, reason: 'forever', expiresAt });
     assert.equal(tshock.rawCommands.at(-1), '/takaroban "BadPlayer" forever');
   }
+});
+
+test('banPlayer refuses an expiry it cannot read instead of banning for good', async () => {
+  const tshock = new PluginBanTShock();
+  const adapter = new TerrariaAdapter(tshock, { commandAllowlistExact: ['help'], commandAllowlistPrefixes: ['say'], enableShutdown: false });
+
+  for (const expiresAt of ['not a date', '', '2027-13-45T00:00:00Z', '2027-02-30T00:00:00Z', 'Jan 5 2027', 1893456000, 1893456000000, {}]) {
+    await assert.rejects(
+      async () => adapter.handleAction('banPlayer', { player: { name: 'BadPlayer' }, reason: 'bad', expiresAt }),
+      (err: unknown) => err instanceof ActionError && err.code === 'invalid_args',
+      `expiresAt ${JSON.stringify(expiresAt)}`,
+    );
+  }
+  assert.deepEqual(tshock.rawCommands, []);
+});
+
+test('banPlayer with an expiry that has passed bans no one', async () => {
+  const tshock = new PluginBanTShock();
+  const adapter = new TerrariaAdapter(tshock, { commandAllowlistExact: ['help'], commandAllowlistPrefixes: ['say'], enableShutdown: false });
+
+  const result = await adapter.handleAction('banPlayer', { player: { name: 'BadPlayer' }, expiresAt: '2001-01-01T00:00:00.000Z' }) as { success: boolean; rawResult: string };
+
+  assert.equal(result.success, true);
+  assert.match(result.rawResult, /already ended/);
+  assert.deepEqual(tshock.rawCommands, []);
+});
+
+test('readBanExpiry honours UTC offsets and reads a time without one as UTC', () => {
+  const now = Date.parse('2026-06-01T00:00:00Z');
+  assert.equal((readBanExpiry('2027-01-01T12:00:00+02:00', now) as Date).toISOString(), '2027-01-01T10:00:00.000Z');
+  assert.equal((readBanExpiry('2027-01-01T12:00:00-0130', now) as Date).toISOString(), '2027-01-01T13:30:00.000Z');
+  assert.equal((readBanExpiry('2027-01-01T12:00:00', now) as Date).toISOString(), '2027-01-01T12:00:00.000Z');
+  assert.equal((readBanExpiry('2027-01-01 12:00:00.250Z', now) as Date).toISOString(), '2027-01-01T12:00:00.250Z');
+  assert.equal((readBanExpiry('2027-01-01', now) as Date).toISOString(), '2027-01-01T00:00:00.000Z');
+  assert.equal(readBanExpiry('2026-05-31T23:59:59Z', now), 'past');
+  assert.equal(readBanExpiry('3021-01-01T00:00:00.000Z', now), null);
+});
+
+test('banPlayer refuses a timed ban when only the REST name ban is available', async () => {
+  // A REST name ban has no end date: the player would stay banned for good.
+  const tshock = new FakeTShock();
+  const adapter = new TerrariaAdapter(tshock, { commandAllowlistExact: ['help'], commandAllowlistPrefixes: ['say'], enableShutdown: false });
+
+  const result = await adapter.handleAction('banPlayer', { player: { name: 'BadPlayer' }, expiresAt: new Date(Date.now() + 3_600_000).toISOString() }) as { error: string };
+
+  assert.match(result.error, /timed ban needs the TakaroTerrariaEvents plugin/);
+  assert.equal(tshock.bans.length, 1);
+});
+
+test('unbanPlayer reports a ban the plugin could not lift as an error', async () => {
+  const tshock = new PluginBanTShock();
+  tshock.rawCommand = async (command: string) => {
+    tshock.rawCommands.push(command);
+    return { success: true, rawResult: 'TAKARO_UNBAN {"success":false,"player":"BadPlayer","removed":[],"reason":"Could not lift database is locked"}' };
+  };
+  const adapter = new TerrariaAdapter(tshock, { commandAllowlistExact: ['help'], commandAllowlistPrefixes: ['say'], enableShutdown: false });
+
+  const result = await adapter.handleAction('unbanPlayer', { player: { name: 'BadPlayer' } }) as { error: string };
+
+  assert.match(result.error, /database is locked/);
 });
 
 const TICKS_AT_UNIX_EPOCH = 621355968000000000n;

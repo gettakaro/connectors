@@ -341,7 +341,13 @@ public sealed class TakaroTerrariaEventsPlugin : TerrariaPlugin
                 // Tag the ban with the player name so TakaroUnban can find it later: a
                 // banned player is offline by definition, so the UUID cannot be re-derived
                 // from a live TSPlayer at unban time.
-                TShock.Bans.InsertBan(identifier, $"{reason} {BanNameTag(target.Name)}", "takaro", DateTime.UtcNow, expires);
+                var added = TShock.Bans.InsertBan(identifier, $"{reason} {BanNameTag(target.Name)}", "takaro", DateTime.UtcNow, expires);
+                if (added.Ban == null)
+                {
+                    TShock.Log.ConsoleError($"Takaro ban on {identifier} was not recorded: {added.Message}");
+                    continue;
+                }
+
                 applied.Add(identifier);
             }
             catch (Exception ex)
@@ -388,6 +394,15 @@ public sealed class TakaroTerrariaEventsPlugin : TerrariaPlugin
 
         var name = args.Parameters[0];
         var removed = new List<string>();
+        var failed = new List<string>();
+
+        // A ban that could not be lifted is reported, never counted as lifted: Takaro would
+        // otherwise show the player as unbanned while TShock still turns them away.
+        void Remove(TShockAPI.DB.Ban ban)
+        {
+            if (TShock.Bans.RemoveBan(ban.TicketNumber, true)) removed.Add($"#{ban.TicketNumber} {ban.Identifier}");
+            else failed.Add($"#{ban.TicketNumber} {ban.Identifier}");
+        }
 
         try
         {
@@ -408,8 +423,7 @@ public sealed class TakaroTerrariaEventsPlugin : TerrariaPlugin
                     continue;
                 }
 
-                TShock.Bans.RemoveBan(ban.TicketNumber, true);
-                removed.Add($"#{ban.TicketNumber} {identifier}");
+                Remove(ban);
             }
 
             // An online player can also be matched directly, which covers a ban recorded
@@ -421,8 +435,7 @@ public sealed class TakaroTerrariaEventsPlugin : TerrariaPlugin
                 {
                     foreach (var ban in TShock.Bans.RetrieveBansByIdentifier(identifier))
                     {
-                        TShock.Bans.RemoveBan(ban.TicketNumber, true);
-                        removed.Add($"#{ban.TicketNumber} {identifier}");
+                        Remove(ban);
                     }
                 }
             }
@@ -430,15 +443,24 @@ public sealed class TakaroTerrariaEventsPlugin : TerrariaPlugin
         catch (Exception ex)
         {
             TShock.Log.ConsoleError($"Takaro unban for {name} failed: {ex.Message}");
+            failed.Add(ex.Message);
         }
 
-        var json = JsonSerializer.Serialize(new
-        {
-            success = true,
-            player = name,
-            removed,
-            count = removed.Count
-        });
+        var json = failed.Count > 0
+            ? JsonSerializer.Serialize(new
+            {
+                success = false,
+                player = name,
+                removed,
+                reason = $"Could not lift {string.Join(", ", failed)}"
+            })
+            : JsonSerializer.Serialize(new
+            {
+                success = true,
+                player = name,
+                removed,
+                count = removed.Count
+            });
         args.Player.SendInfoMessage($"TAKARO_UNBAN {json}");
     }
 
