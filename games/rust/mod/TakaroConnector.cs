@@ -975,12 +975,13 @@ namespace Oxide.Plugins
         /// <summary>
         /// The game events of this process as one v1 stream: numbered from 1 under a streamId
         /// made at load, buffered until Takaro acks them, the oldest dropped past Capacity.
+        /// Reset starts a new stream when the server moves to another Takaro account.
         /// Thread-safe; Add runs on the game thread and never blocks on the network.
         /// </summary>
         internal sealed class EventStream
         {
             public const int Capacity = 2000;
-            public readonly string StreamId;
+            public string StreamId { get; private set; }
             private readonly LinkedList<KeyValuePair<long, JObject>> _pending = new LinkedList<KeyValuePair<long, JObject>>();
             private readonly object _lock = new object();
             private long _nextSeq = 1;
@@ -1038,6 +1039,18 @@ namespace Oxide.Plugins
             }
 
             public int PendingCount { get { lock (_lock) return _pending.Count; } }
+
+            /// <summary>Forgets every buffered event and starts a new stream at seq 1.</summary>
+            public void Reset(string streamId)
+            {
+                lock (_lock)
+                {
+                    StreamId = streamId;
+                    _pending.Clear();
+                    _nextSeq = 1;
+                    Dropped = 0;
+                }
+            }
 
             /// <summary>A v0 connection has no acks: what is buffered is sent once and forgotten.</summary>
             public List<JObject> TakeAll()
@@ -1204,7 +1217,8 @@ namespace Oxide.Plugins
         // Takaro in seq order, or its high-water mark drops the overtaken ones as duplicates.
         private readonly Queue<OutgoingFrame> _sendQueue = new Queue<OutgoingFrame>();
         private bool _sendDraining;
-        // One event stream per process: a reload or restart is a new streamId starting at 1.
+        // One event stream per process and account: a reload, a restart or a change of token,
+        // identity or URL is a new streamId starting at 1.
         private readonly EventStream _events = new EventStream(Guid.NewGuid().ToString());
         private readonly PositionPacer _positions = new PositionPacer(System.Diagnostics.Stopwatch.Frequency);
         // The map capability, set on the main thread once the raster is ready.
@@ -1229,32 +1243,8 @@ namespace Oxide.Plugins
         }
         private readonly Dictionary<string, Vector3> _lastPosition = new Dictionary<string, Vector3>();
 
-        // --- Timed Bans ---
-        //
-        // Rust's native ban list (ServerUsers) has no expiry, so timed bans are kept
-        // in the plugin's own data file and enforced on login. Permanent bans still
-        // go through the native ban list.
-
-        private const string BanDataFile = "TakaroConnector_bans";
         private const float BanSweepInterval = 60f;
-
-        private readonly Dictionary<ulong, TimedBan> _timedBans = new Dictionary<ulong, TimedBan>();
         private Timer _banSweepTimer;
-
-        private class TimedBan
-        {
-            [JsonProperty("steamId")]
-            public string SteamId { get; set; }
-
-            [JsonProperty("name")]
-            public string Name { get; set; }
-
-            [JsonProperty("reason")]
-            public string Reason { get; set; }
-
-            [JsonProperty("expiresAt")]
-            public string ExpiresAt { get; set; }
-        }
 
         // --- Lifecycle ---
 
@@ -1431,6 +1421,10 @@ namespace Oxide.Plugins
             }
         }
 
+        // takaro:account-begin
+        // Without a registration token there is no Takaro account to collect player data for.
+        private bool CollectsPlayerData { get { return !string.IsNullOrEmpty(_settings.RegistrationToken); } }
+
         // Compares the whole text: a timestamp can miss a same-length edit. A file that is
         // missing, empty or unparseable mid-save keeps the current settings until next time.
         private void CheckConfig()
@@ -1462,17 +1456,26 @@ namespace Oxide.Plugins
             Reconnect();
         }
 
-        // Drops the current socket and connects afresh, skipping whatever backoff a rejected
-        // token had built up.
+        // The token, identity or URL changed: drops the current socket and what was collected
+        // for the previous account, then connects afresh, skipping whatever backoff a rejected
+        // token had built up. A dropped connection never comes through here, so its unacked
+        // events are resent.
         private void Reconnect()
         {
-            Interlocked.Increment(ref _generation);
+            // In one step for the identify reply, which checks the generation under this lock: a
+            // late one can neither mark the old connection as connected nor send it the backlog.
+            lock (_events.Lock)
+            {
+                Interlocked.Increment(ref _generation);
+                _connected = false;
+                _protocolVersion = -1;
+                _events.Reset(Guid.NewGuid().ToString());
+            }
             Interlocked.Exchange(ref _pendingReconnect, null);
-            _connected = false;
-            _protocolVersion = -1;
             _cts?.Cancel();
             try { _ws?.Dispose(); } catch { }
             _ws = null;
+            _lastPosition.Clear();
             _reconnect.Reset();
             _shouldReconnect = true;
 
@@ -1484,6 +1487,7 @@ namespace Oxide.Plugins
             LogInfo($"Connecting to {_settings.WsUrl}");
             StartConnection();
         }
+        // takaro:account-end
 
         // Config problems stop the connection outright, so they must stand out in a busy
         // server console.
@@ -2044,9 +2048,11 @@ namespace Oxide.Plugins
             WsSendOn(ws, ResponseFrame(protocolVersion, requestId, payload, error).ToString(Formatting.None));
         }
 
+        // takaro:events-begin
         // Game thread. Never touches the network itself: the frame is queued for the sender.
         private void SendGameEvent(string eventType, JObject data)
         {
+            if (!CollectsPlayerData) return;
             lock (_events.Lock)
             {
                 if (!_connected)
@@ -2063,6 +2069,7 @@ namespace Oxide.Plugins
                 WsSend((v1 ? frame : V0EventFrame(frame)).ToString(Formatting.None));
             }
         }
+        // takaro:events-end
 
         // --- Request Handling ---
 
@@ -2919,41 +2926,340 @@ namespace Oxide.Plugins
             player.Kick(reason);
         }
 
+        // takaro:bans-begin
+        //
+        // Permanent bans go into Rust's own list (ServerUsers). That list holds one entry per
+        // player, so a ban there replaces an Owner, Moderator or SkipQueue entry and the later
+        // unban deletes it. Timed bans, and permanent bans of such players, are therefore kept
+        // in the plugin's own data file and enforced on login. tests/state runs this region.
+
+        private const string BanDataFile = "TakaroConnector_bans.json";
+
+        private BanStore _banStore;
+
+        internal sealed class TimedBan
+        {
+            [JsonProperty("steamId")]
+            public string SteamId { get; set; }
+
+            [JsonProperty("name")]
+            public string Name { get; set; }
+
+            [JsonProperty("reason")]
+            public string Reason { get; set; }
+
+            // ISO 8601; null for a permanent ban.
+            [JsonProperty("expiresAt")]
+            public string ExpiresAt { get; set; }
+
+            // Said outright, so an entry that lost its expiry is never taken for a permanent ban.
+            [JsonProperty("permanent", DefaultValueHandling = DefaultValueHandling.Ignore)]
+            public bool Permanent { get; set; }
+
+            public bool IsReadable()
+            {
+                DateTimeOffset expiry;
+                return Permanent || TryParseIso8601(ExpiresAt, out expiry);
+            }
+
+            public bool IsActive(DateTimeOffset now)
+            {
+                DateTimeOffset expiry;
+                return Permanent || (TryParseIso8601(ExpiresAt, out expiry) && expiry > now);
+            }
+        }
+
+        /// <summary>
+        /// The bans in the plugin's data file. A ban or unban is on disk or it did not happen: a
+        /// failed save undoes it and throws. The file is never written while it holds bans
+        /// that could not be read and have not been copied aside.
+        /// </summary>
+        internal sealed class BanStore
+        {
+            private readonly string _path;
+            private readonly Action<string> _warn;
+            private readonly Dictionary<ulong, TimedBan> _bans = new Dictionary<ulong, TimedBan>();
+            private bool _loaded;
+            private string _loadProblem;
+
+            public BanStore(string path, Action<string> warn)
+            {
+                _path = path;
+                _warn = warn;
+            }
+
+            public IEnumerable<TimedBan> All { get { return _bans.Values; } }
+
+            /// <summary>The player's ban if it is in force; answers from memory.</summary>
+            public TimedBan Active(ulong steamId, DateTimeOffset now)
+            {
+                TimedBan ban;
+                return _bans.TryGetValue(steamId, out ban) && ban.IsActive(now) ? ban : null;
+            }
+
+            /// <summary>
+            /// Reads the file unless that already worked. While it returns false, the bans that
+            /// could be read are enforced but nothing may be saved; every call tries again.
+            /// </summary>
+            public bool EnsureLoaded()
+            {
+                if (_loaded) return true;
+                try
+                {
+                    byte[] bytes = null;
+                    try { bytes = File.ReadAllBytes(_path); }
+                    catch (FileNotFoundException) { }
+                    catch (DirectoryNotFoundException) { }
+
+                    _bans.Clear();
+                    if (bytes != null)
+                    {
+                        var problem = Parse(bytes);
+                        if (problem != null)
+                        {
+                            KeepCopy(bytes);
+                            _warn($"{_path}: {problem}");
+                        }
+                    }
+                    var copy = UnrestoredCopy();
+                    if (copy != null)
+                        _warn($"The bans that could not be read are in {copy} and are not enforced, and Takaro cannot sync " +
+                              $"bans. Unload the plugin, add those bans to {_path}, delete the copy and load the plugin");
+                    _loaded = true;
+                    _loadProblem = null;
+                }
+                catch (Exception ex)
+                {
+                    if (_loadProblem != ex.Message)
+                        _warn($"Could not load the bans in {_path} ({ex.Message}); trying again, no ban is saved until it works");
+                    _loadProblem = ex.Message;
+                }
+                return _loaded;
+            }
+
+            public void RequireLoaded()
+            {
+                if (!EnsureLoaded())
+                    throw new ProtocolError(ErrorGameError, $"The stored bans could not be loaded: {_loadProblem}");
+            }
+
+            /// <summary>
+            /// Throws while the list is known to be short: Takaro deletes its own record of a ban
+            /// that a list leaves out. Someone has to restore or delete the copy first.
+            /// </summary>
+            public void RequireComplete()
+            {
+                RequireLoaded();
+                var copy = UnrestoredCopy();
+                if (copy != null)
+                    throw new ProtocolError(ErrorGameError, $"Some stored bans could not be read; see {Path.GetFileName(copy)} in the plugin's data folder");
+            }
+
+            public void Put(ulong steamId, TimedBan ban)
+            {
+                Change(steamId, ban);
+            }
+
+            public void Remove(ulong steamId)
+            {
+                RequireLoaded();
+                if (_bans.ContainsKey(steamId)) Change(steamId, null);
+            }
+
+            /// <summary>Drops the bans that have ended and returns their steam ids.</summary>
+            public List<ulong> Prune(DateTimeOffset now)
+            {
+                var ended = new List<ulong>();
+                if (!EnsureLoaded()) return ended;
+                foreach (var entry in _bans)
+                    if (!entry.Value.IsActive(now)) ended.Add(entry.Key);
+                if (ended.Count == 0) return ended;
+
+                foreach (var steamId in ended) _bans.Remove(steamId);
+                // An ended ban left in the file does no harm: it is dropped again on the next load.
+                try { Save(); }
+                catch (Exception ex) { _warn($"Could not save {_path} after bans ended: {ex.Message}"); }
+                return ended;
+            }
+
+            private void Change(ulong steamId, TimedBan ban)
+            {
+                RequireLoaded();
+                TimedBan previous;
+                _bans.TryGetValue(steamId, out previous);
+                Assign(steamId, ban);
+                try { Save(); }
+                catch (Exception ex)
+                {
+                    Assign(steamId, previous);
+                    throw new ProtocolError(ErrorGameError, $"The ban list could not be saved: {ex.Message}");
+                }
+            }
+
+            private void Assign(ulong steamId, TimedBan ban)
+            {
+                if (ban == null) _bans.Remove(steamId);
+                else _bans[steamId] = ban;
+            }
+
+            // Takes in every ban it can read; returns what was wrong, or null.
+            private string Parse(byte[] bytes)
+            {
+                JObject stored;
+                try
+                {
+                    string text;
+                    using (var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8))
+                        text = reader.ReadToEnd();
+                    stored = JsonConvert.DeserializeObject<JObject>(text,
+                        new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
+                }
+                catch (JsonException ex) { return $"not a readable ban list ({ex.Message})"; }
+                if (stored == null) return "the ban list is empty or cut off";
+
+                var unreadable = 0;
+                foreach (var entry in stored)
+                {
+                    ulong steamId;
+                    TimedBan ban = null;
+                    try { ban = entry.Value.ToObject<TimedBan>(); }
+                    catch (Exception) { }
+                    if (ban == null || !ban.IsReadable() || !ulong.TryParse(entry.Key, out steamId))
+                    {
+                        unreadable++;
+                        continue;
+                    }
+                    if (string.IsNullOrEmpty(ban.SteamId)) ban.SteamId = entry.Key;
+                    _bans[steamId] = ban;
+                }
+                return unreadable == 0 ? null : $"{unreadable} of {stored.Count} stored bans could not be read";
+            }
+
+            private string UnrestoredCopy()
+            {
+                var folder = Path.GetDirectoryName(_path);
+                return Directory.Exists(folder)
+                    ? Directory.GetFiles(folder, Path.GetFileNameWithoutExtension(_path) + ".unreadable-*.json").FirstOrDefault()
+                    : null;
+            }
+
+            // Named after the content, so reloading with the same broken file keeps one copy.
+            private void KeepCopy(byte[] bytes)
+            {
+                string hash;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").Substring(0, 12).ToLowerInvariant();
+                var copy = Path.ChangeExtension(_path, $".unreadable-{hash}.json");
+                if (!File.Exists(copy)) WriteInOneStep(copy, bytes);
+            }
+
+            private void Save()
+            {
+                var toStore = new Dictionary<string, TimedBan>();
+                foreach (var entry in _bans) toStore[entry.Key.ToString()] = entry.Value;
+                WriteInOneStep(_path, new UTF8Encoding(false).GetBytes(JsonConvert.SerializeObject(toStore, Formatting.Indented)));
+            }
+
+            // A failed write leaves the previous file, never half of the new one.
+            private static void WriteInOneStep(string path, byte[] bytes)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var tmp = path + ".tmp";
+                File.WriteAllBytes(tmp, bytes);
+                if (File.Exists(path)) File.Replace(tmp, path, null);
+                else File.Move(tmp, path);
+            }
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex Iso8601Shape = new System.Text.RegularExpressions.Regex(
+            @"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$");
+
+        // Only the ISO shape: DateTimeOffset.TryParse alone also takes "10:00" or "Jan 5".
+        internal static bool TryParseIso8601(string text, out DateTimeOffset value)
+        {
+            value = default(DateTimeOffset);
+            return text != null && Iso8601Shape.IsMatch(text)
+                && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
+        }
+
+        /// <summary>
+        /// banPlayer's expiresAt: null when absent or null (permanent), else the moment the ban
+        /// ends. Anything unreadable is invalid_args, never a permanent ban.
+        /// </summary>
+        internal static DateTimeOffset? ReadBanExpiry(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) return null;
+
+            // Newtonsoft has already turned an ISO string into a date here. Reading that back as
+            // a string drops its time zone, so the date itself is used.
+            if (token.Type == JTokenType.Date)
+            {
+                var date = ((JValue)token).Value;
+                if (date is DateTimeOffset) return ((DateTimeOffset)date).ToUniversalTime();
+                var time = (DateTime)date;
+                return new DateTimeOffset(time.Kind == DateTimeKind.Unspecified
+                    ? DateTime.SpecifyKind(time, DateTimeKind.Utc) : time.ToUniversalTime());
+            }
+
+            DateTimeOffset parsed;
+            if (token.Type == JTokenType.String && TryParseIso8601(token.Value<string>(), out parsed))
+                return parsed.ToUniversalTime();
+            throw new ProtocolError(ErrorInvalidArgs, "expiresAt is not an ISO 8601 date");
+        }
+
+        private static string ToIso8601(DateTimeOffset value) =>
+            value.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
+
+        private static ulong SteamIdFrom(string gameId)
+        {
+            if (string.IsNullOrEmpty(gameId)) throw new ProtocolError(ErrorInvalidArgs, "gameId required");
+            if (!ulong.TryParse(gameId, out var steamId)) throw new ProtocolError(ErrorInvalidArgs, "Invalid gameId");
+            return steamId;
+        }
+
         private void HandleBanPlayer(JObject args)
         {
             var gameId = GameIdFrom(args);
             var reason = args.Value<string>("reason") ?? "";
-            var expiresAt = args.Value<string>("expiresAt");
+            var steamId = SteamIdFrom(gameId);
+            var expiry = ReadBanExpiry(args["expiresAt"]);
 
-            if (string.IsNullOrEmpty(gameId)) throw new ProtocolError(ErrorInvalidArgs, "gameId required");
-            if (!ulong.TryParse(gameId, out var steamId)) throw new ProtocolError(ErrorInvalidArgs, "Invalid gameId");
+            if (expiry.HasValue && expiry.Value <= DateTimeOffset.UtcNow)
+            {
+                // To Takaro a ban past its expiry is valid but not in force, so this is a success.
+                LogInfo($"Ban for {gameId} already ended at {ToIso8601(expiry.Value)}; nothing to apply");
+                return;
+            }
 
+            _banStore.RequireLoaded();
             var player = FindPlayerByGameId(gameId);
             var name = player?.displayName ?? KnownPlayerName(steamId) ?? gameId;
+            var native = ServerUsers.Get(steamId);
+            var holdsStatus = native != null && native.group != ServerUsers.UserGroup.Banned
+                && native.group != ServerUsers.UserGroup.None;
 
-            DateTimeOffset expiry;
-            if (TryParseExpiry(expiresAt, out expiry))
+            if (expiry.HasValue || holdsStatus)
             {
-                // Timed ban: keep it in our own data file, native ban list has no expiry.
-                ServerUsers.Remove(steamId);
-                ServerUsers.Save();
-
-                _timedBans[steamId] = new TimedBan
+                // A permanent native ban would outlast the timed one that replaces it.
+                ChangeBan(steamId, RemoveNativeBan, () => _banStore.Put(steamId, new TimedBan
                 {
                     SteamId = gameId,
                     Name = name,
                     Reason = reason,
-                    ExpiresAt = ToIso8601(expiry)
-                };
-                SaveTimedBans();
-                LogInfo($"Timed ban for {gameId} until {ToIso8601(expiry)}");
+                    ExpiresAt = expiry.HasValue ? ToIso8601(expiry.Value) : null,
+                    Permanent = !expiry.HasValue
+                }));
+                LogInfo(expiry.HasValue
+                    ? $"Timed ban for {gameId} until {ToIso8601(expiry.Value)}"
+                    : $"Permanent ban for {gameId}, kept by the plugin so their {native.group} status survives an unban");
             }
             else
             {
-                if (_timedBans.Remove(steamId)) SaveTimedBans();
-
-                ServerUsers.Set(steamId, ServerUsers.UserGroup.Banned, name, reason);
-                ServerUsers.Save();
+                ChangeBan(steamId, id =>
+                {
+                    ServerUsers.Set(id, ServerUsers.UserGroup.Banned, name, reason);
+                    return true;
+                }, () => _banStore.Remove(steamId));
             }
 
             player?.Kick($"Banned: {reason}");
@@ -2961,14 +3267,44 @@ namespace Oxide.Plugins
 
         private void HandleUnbanPlayer(JObject args)
         {
-            var gameId = GameIdFrom(args);
-            if (string.IsNullOrEmpty(gameId)) throw new ProtocolError(ErrorInvalidArgs, "gameId required");
-            if (!ulong.TryParse(gameId, out var steamId)) throw new ProtocolError(ErrorInvalidArgs, "Invalid gameId");
+            var steamId = SteamIdFrom(GameIdFrom(args));
+            _banStore.RequireLoaded();
+            ChangeBan(steamId, RemoveNativeBan, () => _banStore.Remove(steamId));
+        }
 
-            if (_timedBans.Remove(steamId)) SaveTimedBans();
-
+        // Only a ban: an Owner, Moderator or SkipQueue entry is not Takaro's to remove.
+        private static bool RemoveNativeBan(ulong steamId)
+        {
+            if (!ServerUsers.Is(steamId, ServerUsers.UserGroup.Banned)) return false;
             ServerUsers.Remove(steamId);
-            ServerUsers.Save();
+            return true;
+        }
+
+        // Changes Rust's list (`native` says whether it did) and the plugin's file together: if
+        // either cannot be saved, both are as before and Takaro gets the error.
+        private void ChangeBan(ulong steamId, Func<ulong, bool> native, Action stored)
+        {
+            var previous = ServerUsers.Get(steamId);
+            var changed = native(steamId);
+            var saved = false;
+            try
+            {
+                if (changed) ServerUsers.Save();
+                saved = true;
+                stored();
+            }
+            catch (Exception ex)
+            {
+                if (changed)
+                {
+                    if (previous == null) ServerUsers.Remove(steamId);
+                    else ServerUsers.Set(steamId, previous.group, previous.username, previous.notes, previous.expiry);
+                }
+                if (!saved) throw new ProtocolError(ErrorGameError, $"Rust's ban list could not be saved: {ex.Message}");
+                try { if (changed) ServerUsers.Save(); }
+                catch (Exception undo) { LogWarning($"Could not save Rust's ban list again: {undo.Message}"); }
+                throw;
+            }
         }
 
         // Takaro resolves every listed ban to a player through the same platform-id match as
@@ -3001,6 +3337,7 @@ namespace Oxide.Plugins
 
         private JToken HandleListBans()
         {
+            _banStore.RequireComplete();
             PruneExpiredBans();
 
             var arr = new JArray();
@@ -3015,7 +3352,7 @@ namespace Oxide.Plugins
                 });
             }
 
-            foreach (var ban in _timedBans.Values)
+            foreach (var ban in _banStore.All)
             {
                 arr.Add(new JObject
                 {
@@ -3028,99 +3365,16 @@ namespace Oxide.Plugins
             return arr;
         }
 
-        // --- Timed Ban Storage & Enforcement ---
-
-        private static bool TryParseExpiry(string expiresAt, out DateTimeOffset expiry)
-        {
-            expiry = default(DateTimeOffset);
-            if (string.IsNullOrEmpty(expiresAt)) return false;
-
-            DateTimeOffset parsed;
-            if (!DateTimeOffset.TryParse(
-                    expiresAt,
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal,
-                    out parsed))
-            {
-                return false;
-            }
-
-            expiry = parsed.ToUniversalTime();
-            return expiry > DateTimeOffset.UtcNow;
-        }
-
-        private static string ToIso8601(DateTimeOffset value) =>
-            value.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture);
-
         private void LoadTimedBans()
         {
-            _timedBans.Clear();
-            try
-            {
-                var stored = Interface.Oxide.DataFileSystem
-                    .ReadObject<Dictionary<string, TimedBan>>(BanDataFile);
-                if (stored == null) return;
-
-                foreach (var entry in stored)
-                {
-                    ulong steamId;
-                    if (entry.Value == null || !ulong.TryParse(entry.Key, out steamId)) continue;
-                    if (string.IsNullOrEmpty(entry.Value.SteamId)) entry.Value.SteamId = entry.Key;
-                    _timedBans[steamId] = entry.Value;
-                }
-            }
-            catch (Exception ex)
-            {
-                LogWarning($"Could not read timed ban data: {ex.Message}");
-            }
-
+            _banStore = new BanStore(Path.Combine(Interface.Oxide.DataDirectory, BanDataFile), LogWarning);
             PruneExpiredBans();
         }
 
-        private void SaveTimedBans()
+        private void PruneExpiredBans()
         {
-            try
-            {
-                var toStore = new Dictionary<string, TimedBan>();
-                foreach (var entry in _timedBans) toStore[entry.Key.ToString()] = entry.Value;
-                Interface.Oxide.DataFileSystem.WriteObject(BanDataFile, toStore);
-            }
-            catch (Exception ex)
-            {
-                LogWarning($"Could not write timed ban data: {ex.Message}");
-            }
-        }
-
-        /// <summary>Drops timed bans whose expiry has passed. Returns true if anything changed.</summary>
-        private bool PruneExpiredBans()
-        {
-            if (_timedBans.Count == 0) return false;
-
-            var now = DateTimeOffset.UtcNow;
-            var expired = new List<ulong>();
-            foreach (var entry in _timedBans)
-            {
-                DateTimeOffset expiry = default(DateTimeOffset);
-                var parseable = !string.IsNullOrEmpty(entry.Value?.ExpiresAt)
-                    && DateTimeOffset.TryParse(
-                        entry.Value.ExpiresAt,
-                        CultureInfo.InvariantCulture,
-                        DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.AssumeUniversal,
-                        out expiry);
-
-                // An unreadable expiry would never lift, so drop it rather than ban forever.
-                if (!parseable || expiry.ToUniversalTime() <= now) expired.Add(entry.Key);
-            }
-
-            if (expired.Count == 0) return false;
-
-            foreach (var steamId in expired)
-            {
-                _timedBans.Remove(steamId);
+            foreach (var steamId in _banStore.Prune(DateTimeOffset.UtcNow))
                 LogInfo($"Timed ban for {steamId} expired, lifted");
-            }
-            SaveTimedBans();
-            return true;
         }
 
         private object CanUserLogin(string name, string id, string ip)
@@ -3128,14 +3382,11 @@ namespace Oxide.Plugins
             ulong steamId;
             if (!ulong.TryParse(id, out steamId)) return null;
 
-            TimedBan ban;
-            if (!_timedBans.TryGetValue(steamId, out ban)) return null;
-
-            PruneExpiredBans();
-            if (!_timedBans.TryGetValue(steamId, out ban)) return null;
-
+            var ban = _banStore.Active(steamId, DateTimeOffset.UtcNow);
+            if (ban == null) return null;
             return string.IsNullOrEmpty(ban.Reason) ? "Banned" : $"Banned: {ban.Reason}";
         }
+        // takaro:bans-end
 
         // The response is sent after this returns, so quitting here would kill the
         // process before Takaro hears back. Quit a moment later instead.
@@ -3148,7 +3399,7 @@ namespace Oxide.Plugins
 
         private void OnPlayerConnected(BasePlayer player)
         {
-            if (!IsRealPlayer(player)) return;
+            if (!CollectsPlayerData || !IsRealPlayer(player)) return;
 
             _lastPosition[player.UserIDString] = player.transform.position;
 
@@ -3161,7 +3412,7 @@ namespace Oxide.Plugins
 
         private void OnPlayerDisconnected(BasePlayer player, string reason)
         {
-            if (!IsRealPlayer(player)) return;
+            if (!CollectsPlayerData || !IsRealPlayer(player)) return;
 
             _lastPosition[player.UserIDString] = player.transform.position;
 
