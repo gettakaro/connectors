@@ -243,6 +243,8 @@ t.test("always respond: every action answers with a stub adapter, in the shape T
       t.eq(frame.text:match('"payload":(....)'), "null", "an unknown player is null, never an error")
     elseif action == "getPlayerInventory" then
       t.ok(type(p.error) == "string", "getPlayerInventory: a failing adapter answers { error }, Takaro keeps the last inventory")
+    elseif action == "listBans" then
+      t.ok(p.errorMessage:find("^game_error"), "listBans: a failing adapter is an error, never [] (Takaro would lift its bans)")
     elseif actions.LIST_ACTIONS[action] then
       t.eq(frame.text:match('"payload":(.)'), "[", action .. " is a bare array")
     end
@@ -344,7 +346,7 @@ t.test("an adapter that throws still produces an answer", function()
   tk.request("listBans", {}, "lb")
   tk.request("kickPlayer", { gameId = STEAM }, "k")
   tk.pump()
-  t.deep(tk.response("lb"), {})
+  t.eq(tk.response("lb").success, false, "listBans is an error, never []")
   t.eq(tk.response("k").success, false)
 end)
 
@@ -404,6 +406,81 @@ t.test("argument validation answers invalid_args instead of calling the game", f
     t.ok(tk.response(rid).errorMessage:find("^invalid_args"), rid)
   end
   t.eq(#game.calls, 0)
+end)
+
+t.test("banPlayer expiresAt: only absent or null is permanent; bad dates are invalid_args; a past date bans nobody", function()
+  local game = F.game({ ban_player = { ok = true } })
+  local _, _, tk = F.app({ game = game })
+  tk.connect()
+  for i, bad in ipairs({ "2027-99-99", "2027-01-01garbage", "", "2027-02-30T00:00:00Z" }) do
+    tk.request("banPlayer", { gameId = STEAM, expiresAt = bad }, "bad" .. i)
+  end
+  tk.request_raw('{"type":"request","requestId":"badt","payload":{"action":"banPlayer","args":{"gameId":"' .. STEAM
+    .. '","expiresAt":true}}}')
+  tk.request_raw('{"type":"request","requestId":"bado","payload":{"action":"banPlayer","args":{"gameId":"' .. STEAM
+    .. '","expiresAt":{}}}}')
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = 1893456000 }, "badn")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "2020-01-01T00:00:00Z" }, "past")
+  tk.pump()
+  for _, rid in ipairs({ "bad1", "bad2", "bad3", "bad4", "badt", "bado", "badn" }) do
+    t.ok((tk.response(rid).errorMessage or ""):find("^invalid_args"), rid)
+  end
+  t.deep(tk.response("past"), { success = true })
+  t.eq(#game.calls, 0, "nothing banned")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "2099-01-01T05:00:00+05:00" }, "off")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "3021-01-01T00:00:00.000Z" }, "perm3021")
+  tk.request_raw('{"type":"request","requestId":"null","payload":{"action":"banPlayer","args":{"gameId":"' .. STEAM
+    .. '","expiresAt":null}}}')
+  tk.pump()
+  t.eq(game.calls[1].params.expiresAt, "2099-01-01T00:00:00.000Z", "offset applied")
+  t.eq(game.calls[2].params.expiresAt, "3021-01-01T00:00:00.000Z")
+  t.eq(game.calls[3].params.expiresAt, nil, "null = permanent")
+end)
+
+t.test("saved joins and leaves are only sent to the Takaro server they were collected for", function()
+  local function saved(native)
+    local out = {}
+    for _, f in ipairs(native.frames("gameEvent")) do out[#out + 1] = f.msg.payload.type end
+    return out
+  end
+  -- collected for this server: sent after the restart
+  local game = F.game()
+  local app, native, tk, _, fs = F.app({ game = game })
+  game.events:player_connected({ gameId = STEAM, name = "A", steamId = STEAM })
+  native.clock = native.clock + 2000
+  tk.pump()
+  local file = fs.files["/mod/takaro-unsent.json"]
+  t.ok(file and file:find("player-connected", 1, true), "join saved")
+  local _, native2, tk2 = F.app({ files = { ["/mod/takaro-unsent.json"] = file } })
+  tk2.connect()
+  t.deep(saved(native2), { "player-connected" }, "same server: resent")
+  -- the token now belongs to another server: dropped
+  local other = F.config_text():gsub((F.REG_TOKEN:gsub("%-", "%%-")), "regtok-OTHER")
+  local _, native3, tk3, _, fs3 = F.app({ config = other, files = { ["/mod/takaro-unsent.json"] = file } })
+  tk3.connect()
+  t.deep(saved(native3), {}, "another token: dropped")
+  t.ok(not fs3.files["/mod/takaro-unsent.json"]:find("player-connected", 1, true), "and removed from disk")
+  -- another URL or identity, and a file of an older version: dropped
+  local url = F.config_text():gsub("connect%.example%.test", "other.example.test")
+  local _, native4, tk4 = F.app({ config = url, files = { ["/mod/takaro-unsent.json"] = file } })
+  tk4.connect()
+  t.deep(saved(native4), {})
+  local legacy = '[{"type":"player-connected","data":{"player":{"gameId":"' .. STEAM .. '","name":"A"}}}]'
+  local _, native5, tk5 = F.app({ files = { ["/mod/takaro-unsent.json"] = legacy } })
+  tk5.connect()
+  t.deep(saved(native5), {})
+end)
+
+t.test("without a registration token no player events are collected or saved", function()
+  local cfg = F.config_text():gsub("REGISTRATION_TOKEN=[^\n]*", "REGISTRATION_TOKEN=")
+  local game = F.game()
+  local app, native, tk, _, fs = F.app({ game = game, config = cfg })
+  t.eq(game.events, nil, "no event hooks")
+  t.eq(app.events, nil)
+  native.clock = native.clock + 5000
+  tk.pump()
+  t.eq(fs.files["/mod/takaro-unsent.json"], nil)
+  t.eq(native.connected, nil, "not connecting")
 end)
 
 t.test("giveItem accepts item, code or name and numeric strings", function()

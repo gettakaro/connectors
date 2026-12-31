@@ -18,6 +18,7 @@ local util = require("takaro.util")
 local players = require("takaro.players")
 local chatname = require("takaro.chatname")
 local rest = require("takaro.rest")
+local sha256 = require("takaro.sha256")
 
 local M = {}
 
@@ -145,6 +146,7 @@ function M.new(env, log, opts)
   g.dir = opts.mod_dir or "."
   g.cfg = opts.config or {}
   g.fs = opts.fs
+  g.account = opts.account -- the Takaro server player events are for (app.lua); nil = no registration token
   g.root = rest.server_root(g.dir)
   g.online = {}        -- gameId -> { player, userId, uid, level, announced, firstSeen }
   g.byUid = {}         -- PlayerUId hex -> gameId
@@ -278,20 +280,21 @@ end
 
 -- ---------------------------------------------------------------- players (REST)
 
+-- Kept per Takaro server (opts.account): players another server was told about are never reported to this one.
 function Game:load_online()
-  local text = self.fs and self.fs.read(self.dir .. "/" .. M.ONLINE_FILE)
+  local text = self.account and self.fs and self.fs.read(self.dir .. "/" .. M.ONLINE_FILE)
   if not text then return end
-  local ok, list = pcall(json.decode, text)
-  if ok and type(list) == "table" then
-    self.wasOnline, self.onlineSaved = list, text
+  local ok, file = pcall(json.decode, text)
+  if ok and type(file) == "table" and file.account == self.account and type(file.players) == "table" then
+    self.wasOnline, self.onlineSaved = file.players, text
   end
 end
 
 function Game:save_online()
-  if not self.fs then return end
+  if not (self.fs and self.account) then return end
   local list = self:online_list()
   for _, p in ipairs(list) do p.ping = nil end
-  local ok, text = pcall(json.encode, list)
+  local ok, text = pcall(json.encode, { account = self.account, players = list })
   if ok and text ~= self.onlineSaved and self.fs.write(self.dir .. "/" .. M.ONLINE_FILE, text) then
     self.onlineSaved = text
   end
@@ -1000,24 +1003,55 @@ end
 
 -- ---------------------------------------------------------------- moderation (REST) and bans
 
+-- takaro-bans.json holds the only record of when a timed ban ends (banlist.txt has no expiry). A file that cannot be
+-- read is copied aside and left untouched: bans, unbans and listBans answer an error until it is repaired or removed,
+-- so a timed ban never silently turns permanent and Takaro never prunes its bans on an empty list.
 function Game:load_bans()
-  self.bans = {}
-  local text = self.fs and self.fs.read(self.dir .. "/" .. M.BANS_FILE)
+  self.bans, self.bansBroken = {}, nil
+  local path = self.dir .. "/" .. M.BANS_FILE
+  local text = self.fs and self.fs.read(path)
   if not text then return end
   local ok, list = pcall(json.decode, text)
-  if ok and type(list) == "table" then
+  local good = ok and util.is_array(list)
+  local bans = {}
+  if good then
     for _, b in ipairs(list) do
-      if type(b) == "table" and util.opt_string(b.gameId) and util.opt_string(b.userId) then self.bans[b.gameId] = b end
+      if type(b) == "table" and util.opt_string(b.gameId) and util.opt_string(b.userId) then
+        bans[b.gameId] = b
+      else
+        good = false
+      end
     end
   end
+  if good then
+    self.bans = bans
+    return
+  end
+  local copy = M.BANS_FILE:gsub("%.json$", "") .. ".unreadable-" .. sha256.hex(text):sub(1, 12) .. ".json"
+  local saved = self.fs.read(self.dir .. "/" .. copy) == text or self.fs.write(self.dir .. "/" .. copy, text) == true
+  self.bansBroken = string.format("game_error: %s cannot be read%s; repair or remove it, then restart the server",
+    M.BANS_FILE, saved and (" (copy kept as " .. copy .. ")") or "")
+  if self.log then self.log:error("%s", self.bansBroken) end
 end
 
+-- Writes the ban records; false when the file could not be written.
 function Game:save_bans()
-  if not self.fs then return end
+  if not self.fs then return true end
   local list = {}
   for _, b in pairs(self.bans) do list[#list + 1] = b end
   table.sort(list, function(a, b) return a.gameId < b.gameId end)
-  self.fs.write(self.dir .. "/" .. M.BANS_FILE, json.encode(list))
+  local ok, text = pcall(json.encode, list)
+  return ok and self.fs.write(self.dir .. "/" .. M.BANS_FILE, text) == true
+end
+
+-- Changes one ban record (nil removes it) and saves; on a failed save the old record is put back.
+function Game:set_ban(gameId, record)
+  local before = self.bans[gameId]
+  self.bans[gameId] = record
+  if self:save_bans() then return true end
+  self.bans[gameId] = before
+  if self.log then self.log:error("cannot write %s; ban of %s not changed", M.BANS_FILE, gameId) end
+  return false
 end
 
 -- The Palworld user id of a player: online, known (stored) or from a ban record; Steam ids are recognisable alone.
@@ -1044,26 +1078,36 @@ function Game:kick_player(params, done)
 end
 
 function Game:ban_player(params, done)
+  if self.bansBroken then return { ok = false, reason = self.bansBroken } end
   local userId = self:user_id_of(params.gameId, self.known)
   if not userId then return { ok = false, reason = "not_found: no Palworld user id known for " .. params.gameId } end
+  -- The record is saved before the game bans, so a timed ban never exists without its expiry.
+  local before, rec = self.bans[params.gameId], self.online[params.gameId]
+  if not self:set_ban(params.gameId, { gameId = params.gameId, userId = userId, reason = params.reason,
+    expiresAt = params.expiresAt, name = (rec and rec.player.name) or params.name }) then
+    return { ok = false, reason = "game_error: cannot write " .. M.BANS_FILE .. "; nobody was banned" }
+  end
   self.rest:post("/v1/api/ban", { userid = userId, message = params.reason }, function(ok, why)
-    if not ok then return done({ ok = false, reason = "game_error: " .. tostring(why) }) end
-    local rec = self.online[params.gameId]
-    self.bans[params.gameId] = { gameId = params.gameId, userId = userId, reason = params.reason,
-      expiresAt = params.expiresAt, name = (rec and rec.player.name) or params.name }
-    self:save_bans()
+    if not ok then
+      self:set_ban(params.gameId, before)
+      return done({ ok = false, reason = "game_error: " .. tostring(why) })
+    end
     done({ ok = true })
   end)
 end
 
 function Game:unban_player(params, done)
+  if self.bansBroken then return { ok = false, reason = self.bansBroken } end
   local userId = self:user_id_of(params.gameId, self.known)
   if not userId then return { ok = false, reason = "not_found: no Palworld user id known for " .. params.gameId } end
+  local before = self.bans[params.gameId]
+  if before and not self:set_ban(params.gameId, nil) then
+    return { ok = false, reason = "game_error: cannot write " .. M.BANS_FILE .. "; the ban stays" }
+  end
   self.rest:post("/v1/api/unban", { userid = userId }, function(ok, why)
-    if not ok then return done({ ok = false, reason = "game_error: " .. tostring(why) }) end
-    if self.bans[params.gameId] then
-      self.bans[params.gameId] = nil
-      self:save_bans()
+    if not ok then
+      if before then self:set_ban(params.gameId, before) end
+      return done({ ok = false, reason = "game_error: " .. tostring(why) })
     end
     done({ ok = true })
   end)
@@ -1071,6 +1115,7 @@ end
 
 -- The game's own ban list (banlist.txt, one ban per line) plus the reasons and expiries this connector keeps.
 function Game:list_bans()
+  if self.bansBroken then return { ok = false, reason = self.bansBroken } end
   local out, seen = {}, {}
   for id, b in pairs(self.bans) do
     seen[b.userId] = true
@@ -1088,25 +1133,12 @@ function Game:list_bans()
   return { ok = true, value = out }
 end
 
--- ISO 8601 (UTC) -> Unix seconds, computed without os.time (which cannot represent Takaro's permanent-ban date
--- 3021-01-01 on Windows). nil when unparsable.
-function M.iso_to_epoch(s)
-  local y, mo, d, h, mi, se = tostring(s or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T?(%d?%d?):?(%d?%d?):?(%d?%d?)")
-  if not y then return nil end
-  y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
-  -- days from 1970-01-01 (Howard Hinnant's days_from_civil)
-  local yy = mo <= 2 and y - 1 or y
-  local era = (yy >= 0 and yy or yy - 399) // 400
-  local yoe = yy - era * 400
-  local doy = (153 * (mo + (mo > 2 and -3 or 9)) + 2) // 5 + d - 1
-  local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-  local days = era * 146097 + doe - 719468
-  return days * 86400 + (tonumber(h) or 0) * 3600 + (tonumber(mi) or 0) * 60 + (tonumber(se) or 0)
-end
+M.iso_to_epoch = util.iso_to_epoch
 
 -- Timed bans: the game's ban list has no expiry, so the connector lifts expired bans itself (also ones that expired
 -- while the server was down).
 function Game:expire_bans(nowEpoch)
+  if self.bansBroken then return end
   for id, b in pairs(self.bans) do
     local at = b.expiresAt and M.iso_to_epoch(b.expiresAt)
     if at and at <= nowEpoch and not b.unbanning then
@@ -1114,8 +1146,7 @@ function Game:expire_bans(nowEpoch)
       self.rest:post("/v1/api/unban", { userid = b.userId }, function(ok, why)
         b.unbanning = nil
         if ok then
-          self.bans[id] = nil
-          self:save_bans()
+          if self.bans[id] == b then self:set_ban(id, nil) end
           if self.log then self.log:info("ban of %s expired; lifted", id) end
         elseif self.log then
           self.log:warn("could not lift the expired ban of %s: %s", id, tostring(why))

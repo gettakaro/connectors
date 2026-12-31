@@ -47,9 +47,8 @@ M.default_fs = {
   write = function(path, text)
     local f = io.open(path, "wb")
     if not f then return false end
-    f:write(text)
-    f:close()
-    return true
+    local ok = f:write(text)
+    return f:close() == true and ok ~= nil
   end,
 }
 
@@ -124,7 +123,10 @@ function App:start()
     self.log:warn("no game icon declared: %s", tostring(why))
   end
 
-  self.game = self.game_override or game.new(self.env, self.log, { mod_dir = self.dir, config = self.cfg, fs = self.fs })
+  -- Which Takaro server the saved joins, leaves and online players belong to; nil (nothing kept) without a token.
+  self.account = self.cfg.registrationToken ~= "" and self:account_digest() or nil
+  self.game = self.game_override or game.new(self.env, self.log, { mod_dir = self.dir, config = self.cfg, fs = self.fs,
+    account = self.account })
   self.game.known = self.known
   self.router = actions.new({
     game = self.game, known = self.known, config = self.cfg, log = self.log,
@@ -149,20 +151,28 @@ function App:start()
     end,
     timeout_payload = function(action, why, rawArgs) return self.router:fallback(action, why, rawArgs) end,
   })
-  self:restore_unsent() -- before the game hooks: these are older than anything the game reports now
-  self.events = events.new({ client = self.client, known = self.known, log = self.log,
-    now = function() return self:now() end })
+  self.savedKept, self.lastUnsentSave = 0, 0
+  -- Without a registration token no player events are collected: they would reach whichever server the token
+  -- later belongs to.
+  if self.account then
+    self:restore_unsent() -- before the game hooks: these are older than anything the game reports now
+    self.events = events.new({ client = self.client, known = self.known, log = self.log,
+      now = function() return self:now() end })
+  end
   self:read_game_version(self:now())
 
-  local ok, res = pcall(self.game.start_events, self.game, self.events)
-  if not ok then
-    self.log:error("game event hooks failed: %s", tostring(res))
-  elseif type(res) == "table" and res.ok == false then
-    self.log:warn("game event hooks not installed: %s", tostring(res.reason))
+  if self.events then
+    local ok, res = pcall(self.game.start_events, self.game, self.events)
+    if not ok then
+      self.log:error("game event hooks failed: %s", tostring(res))
+    elseif type(res) == "table" and res.ok == false then
+      self.log:warn("game event hooks not installed: %s", tostring(res.reason))
+    end
   end
 
   if self.cfg.registrationToken == "" then
-    self.log:warn("REGISTRATION_TOKEN is empty in %s; not connecting to Takaro", config.FILE_NAME)
+    self.log:warn("REGISTRATION_TOKEN is empty in %s; not connecting to Takaro and not collecting player events",
+      config.FILE_NAME)
     return
   end
   -- Takaro reads the item and entity catalogues right after a server registers and then only hourly, so a new server
@@ -223,13 +233,25 @@ function App:registration_digest()
   return sha256.hex(tostring(self.cfg.url) .. "\n" .. tostring(self.identityToken))
 end
 
+-- The Takaro server that events are collected for: URL, identity and registration token. Saved joins and leaves
+-- from another one are dropped, never sent to this one.
+function App:account_digest()
+  return sha256.hex("account\n" .. tostring(self.cfg.url) .. "\n" .. tostring(self.identityToken) .. "\n"
+    .. tostring(self.cfg.registrationToken))
+end
+
 function App:restore_unsent()
-  self.savedKept, self.lastUnsentSave = 0, 0
-  local saved = self.fs.read(self.dir .. "/" .. M.UNSENT_FILE)
+  local path = self.dir .. "/" .. M.UNSENT_FILE
+  local saved = self.fs.read(path)
   if not saved then return end
-  local ok, list = pcall(json.decode, saved)
-  if not ok or type(list) ~= "table" then return end
-  for _, e in ipairs(list) do
+  local ok, file = pcall(json.decode, saved)
+  if not ok or type(file) ~= "table" or file.account ~= self.account or type(file.events) ~= "table" then
+    self.log:warn("%s was saved for another Takaro server or connector version; its joins and leaves are dropped",
+      M.UNSENT_FILE)
+    self.fs.write(path, json.encode({ account = self.account, events = {} }))
+    return
+  end
+  for _, e in ipairs(file.events) do
     if type(e) == "table" and protocol.KEPT_EVENTS[e.type] and type(e.data) == "table" then
       self.client:send_event(e.type, e.data)
     end
@@ -238,9 +260,9 @@ end
 
 function App:save_unsent(now)
   local changes = self.client.keptChanges
-  if changes == self.savedKept or now - self.lastUnsentSave < M.SAVE_UNSENT_EVERY_MS then return end
+  if not self.account or changes == self.savedKept or now - self.lastUnsentSave < M.SAVE_UNSENT_EVERY_MS then return end
   self.lastUnsentSave = now
-  local ok, text = pcall(json.encode, self.client:kept_events())
+  local ok, text = pcall(json.encode, { account = self.account, events = self.client:kept_events() })
   if ok and self.fs.write(self.dir .. "/" .. M.UNSENT_FILE, text) then self.savedKept = changes end
 end
 
