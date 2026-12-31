@@ -191,8 +191,19 @@ int64_t DateMs(const Json& v){
     }else if(*end=='Z'||*end=='z')++end;
     return *end?0:ms;
 }
-std::string Expiry(const Json& v){int64_t ms=DateMs(v);return ms>0?IsoMs(ms):"";}
+// banPlayer's expiresAt in ms: 0 when absent or null, which is the only permanent ban. Anything else
+// must be an ISO 8601 date and time (with its UTC offset, if any) or positive epoch milliseconds;
+// an unreadable value is an invalid request, never a permanent ban.
+int64_t BanExpiryMs(const Json& args){
+    if(!args.contains("expiresAt")||args["expiresAt"].is_null())return 0;
+    const Json& v=args["expiresAt"];
+    const int64_t ms=v.is_string()||v.is_number()?DateMs(v):0;
+    if(ms==0)throw std::runtime_error("banPlayer expiresAt must be an ISO 8601 date and time, or null for a permanent ban");
+    return ms;
+}
 int64_t WallMs(){using namespace std::chrono;return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();}
+// A ban whose end has passed is not in force, so it bans nobody (and kicks nobody).
+bool BanAlreadyOver(int64_t expiryMs){return expiryMs!=0&&expiryMs<=WallMs();}
 bool ShutdownCommand(std::string s){s=Lower(Trim(s));while(!s.empty()&&(s.back()==';'||std::isspace((unsigned char)s.back())))s.pop_back();return s=="shutdown";}
 }
 
@@ -307,7 +318,9 @@ NativePersistence::Result Engine::Load(){
 }
 PreparedAction Engine::PrepareAction(std::string id,std::string action,std::string args,uint64_t epoch){
     PreparedAction p;p.requestId=std::move(id);p.action=std::move(action);p.argsJson=std::move(args);p.epoch=epoch;p.revision=revision_;p.view=view_;
-    Json a=Object(Parse(p.argsJson));if(p.action=="listBans"){
+    Json a=Object(Parse(p.argsJson));
+    if(p.action=="banPlayer")BanExpiryMs(a); // refuse an unreadable date before anything is journaled
+    if(p.action=="listBans"){
         if(!state::BanPersistenceError().empty())
             throw std::runtime_error("Vein connector cannot list bans: "+state::BanPersistenceError());
         std::string raw;auto r=store_.ReadLegacy("timedBans",raw);if(!r)throw std::runtime_error("Vein connector cannot list bans: "+r.error);
@@ -349,7 +362,11 @@ NativePersistence::Result Engine::BeforeExecute(const PreparedAction& p){
     if(!unban){
         const Json args=Object(Parse(p.argsJson));
         std::string expiry;
-        try{expiry=p.action=="banPlayer"?Expiry(args.value("expiresAt",Json())):std::string();}
+        try{
+            const int64_t ms=p.action=="banPlayer"?BanExpiryMs(args):0;
+            if(BanAlreadyOver(ms))return {true,{}}; // nothing changes, nothing to journal
+            expiry=ms?IsoMs(ms):std::string();
+        }
         catch(const std::exception& e){return {false,e.what()};}
         const std::string reason=p.action=="banPlayer"?Str(args,"reason"):
             ActionsUtil::Rest(Str(args,"command"),2);
@@ -471,7 +488,7 @@ ActionOutcome Engine::ExecuteAction(const PreparedAction& p){
         }else if(action=="kickPlayer"){
             Json b={{"gameId",ResolveId(p,a)}};if(!Str(a,"reason").empty())b["reason"]=Str(a,"reason");call(Actions::Kick(NativeBody(b)));out.payloadJson="{}";
         }else if(action=="banPlayer"){
-            id=p.canonicalBanId;if(id.empty())throw std::runtime_error("ban target was not resolved");Json b={{"gameId",id},{"reason",Str(a,"reason")}};std::string expiry=Expiry(a.value("expiresAt",Json()));if(!expiry.empty())b["expiresAt"]=expiry;Actions::Result r=Actions::Ban(NativeBody(b));Json answer=Parse(r.body);std::string actual=Str(Object(answer),"gameId");if(!actual.empty())id=actual;out.effects.push_back({Effect::Kind::BanChanged,Json{{"gameId",id}}.dump()});call(r);out.payloadJson="{}";
+            id=p.canonicalBanId;if(id.empty())throw std::runtime_error("ban target was not resolved");Json b={{"gameId",id},{"reason",Str(a,"reason")}};const int64_t expiryMs=BanExpiryMs(a);if(BanAlreadyOver(expiryMs)){out.payloadJson="{}";out.mutationVerified=false;return out;}if(expiryMs)b["expiresAt"]=IsoMs(expiryMs);Actions::Result r=Actions::Ban(NativeBody(b));Json answer=Parse(r.body);std::string actual=Str(Object(answer),"gameId");if(!actual.empty())id=actual;out.effects.push_back({Effect::Kind::BanChanged,Json{{"gameId",id}}.dump()});call(r);out.payloadJson="{}";
         }else if(action=="unbanPlayer"||p.internalExpiry){
             id=p.internalExpiry?p.expiryPlayer:p.canonicalBanId;if(id.empty())throw std::runtime_error("unban target was not resolved");
             const JsonValue body=NativeBody(Json{{"gameId",id}});
@@ -552,6 +569,7 @@ NativePersistence::Result Engine::ObserveAdmitted(const MappedEvent& e){
     return store_.SaveLegacy("knownPlayers",v->knownPlayersJson);
 }
 void Engine::NoteEventQueued(const std::string& playerId){if(playerId.empty())return;auto v=std::make_shared<View>(*view_);v->locationWindowUntilMs[StripPlatform(playerId)]=WallMs()+60000;if(v->locationWindowUntilMs.size()>500)v->locationWindowUntilMs.erase(v->locationWindowUntilMs.begin());v->revision=++revision_;view_=v;}
+void Engine::ForgetLocations(){auto v=std::make_shared<View>(*view_);v->lastLocationsJson.clear();v->locationWindowUntilMs.clear();v->revision=++revision_;view_=v;}
 NativePersistence::Result Engine::SyncBanMetadata(){
     std::string raw;auto read=store_.ReadBanIntent(raw);
     if(!read)return read;

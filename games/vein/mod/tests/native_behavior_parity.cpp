@@ -325,10 +325,33 @@ int main(){
     Check(run("teleportPlayer",Json{{"gameId",id},{"x",1},{"y",2},{"z",3},{"dimension",nullptr}}).empty(),"teleport");
     auto notFinite=engine.PrepareAction("nan","teleportPlayer",Json{{"gameId",id},{"x","NaN"},{"y",2},{"z",3}}.dump(),1);
     Check(!NativeBehavior::Engine::ExecuteAction(notFinite).errorText.empty(),"nonfinite numeric argument rejected");
-    auto hugeDate=engine.PrepareAction("date-range","banPlayer",Json{{"gameId",id},{"expiresAt",1e308}}.dump(),1);
-    hugeDate.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(hugeDate);
-    Check(NativeBehavior::Engine::ExecuteAction(hugeDate).errorText.find("Date range")!=std::string::npos,
+    auto refused=[&](const char* label,const Json& expiresAt)->std::string{
+        try{engine.PrepareAction(label,"banPlayer",Json{{"gameId",id},{"expiresAt",expiresAt}}.dump(),1);}
+        catch(const std::exception& e){return e.what();}
+        return {};
+    };
+    Check(refused("date-range",1e308).find("Date range")!=std::string::npos,
           "out-of-range numeric expiry returns explicit error without undefined integer conversion");
+    // Only an absent or null expiresAt is permanent: nothing unreadable may become a permanent ban.
+    bans.clear();++banRevision;
+    for(const Json& bad:{Json("garbage"),Json(""),Json("2027-13-45T00:00:00Z"),Json("2027-01-15"),Json("2027-01-15 10:00:00"),
+                         Json(-1),Json(0),Json(true),Json::object(),Json::array()}){
+        const std::string error=refused("bad-date",bad);
+        Check(!error.empty()&&NativeBehavior::ErrorCode(error)=="invalid_args","unreadable expiresAt "+bad.dump()+" is invalid_args");
+    }
+    Check(bans.empty(),"no ban from an unreadable expiresAt");
+    auto past=engine.PrepareAction("past","banPlayer",Json{{"gameId",id},{"expiresAt","2020-01-01T00:00:00Z"}}.dump(),1);
+    past.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(past);
+    Check(engine.BeforeExecute(past)&&!engine.NeedsBanVerification(),"past expiry journals nothing");
+    auto pastOutcome=NativeBehavior::Engine::ExecuteAction(past);
+    Check(pastOutcome.errorText.empty()&&pastOutcome.payloadJson=="{}"&&bans.empty(),"past expiry bans nobody and answers success");
+    Check(engine.ApplyOutcome(past,std::move(pastOutcome)).errorText.empty()&&bans.empty(),"past expiry apply changes nothing");
+    auto offset=engine.PrepareAction("offset","banPlayer",Json{{"gameId",id},{"expiresAt","3021-01-01T02:00:00+02:00"}}.dump(),1);
+    offset.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(offset);
+    Check(engine.BeforeExecute(offset)&&NativeBehavior::Engine::ExecuteAction(offset).errorText.empty()&&
+          bans.size()==1&&bans[0].expiresAt=="3021-01-01T00:00:00.000Z","year 3021 with an offset is a timed ban in UTC");
+    Check(store.FinishBanIntent("offset"),"offset intent cleanup");
+    bans.clear();++banRevision;
     auto futureDate=engine.PrepareAction("future-date","banPlayer",Json{{"gameId",id},{"expiresAt",1e13}}.dump(),1);
     futureDate.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(futureDate);
     Check(NativeBehavior::Engine::ExecuteAction(futureDate).errorText.empty()&&
@@ -337,29 +360,29 @@ int main(){
     Check(run("kickPlayer",Json{{"gameId",id}}).empty(),"kick");
     auto unseen=engine.PrepareAction("unseen","banPlayer",Json{{"gameId","UnseenCharacter"}}.dump(),1);
     Check(NativeBehavior::Engine::ResolveBanTarget(unseen)==id,"unseen character resolves on worker before journal");
-    auto ban=engine.PrepareAction("ban1","banPlayer",Json{{"gameId","A"},{"expiresAt","2026-09-25T00:00:00Z"}}.dump(),1);Check(NativeBehavior::Engine::NeedsBanResolution(ban),"ban resolution phase");Check(!engine.BeforeExecute(ban),"unresolved ban cannot be journaled");ban.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(ban);Check(ban.canonicalBanId==id&&engine.BeforeExecute(ban),"canonical ban intent");auto bo=NativeBehavior::Engine::ExecuteAction(ban);Check(engine.ApplyOutcome(ban,std::move(bo)).errorText.empty(),"ban apply");
+    auto ban=engine.PrepareAction("ban1","banPlayer",Json{{"gameId","A"},{"expiresAt","2099-09-25T00:00:00Z"}}.dump(),1);Check(NativeBehavior::Engine::NeedsBanResolution(ban),"ban resolution phase");Check(!engine.BeforeExecute(ban),"unresolved ban cannot be journaled");ban.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(ban);Check(ban.canonicalBanId==id&&engine.BeforeExecute(ban),"canonical ban intent");auto bo=NativeBehavior::Engine::ExecuteAction(ban);Check(engine.ApplyOutcome(ban,std::move(bo)).errorText.empty(),"ban apply");
     Check(bans.size()==1&&bans[0].gameId==id,"persona canonicalized before ban");
-    Check(run("listBans",Json::object())[0]["expiresAt"]=="2026-09-25T00:00:00.000Z","timed ban overlay");
+    Check(run("listBans",Json::object())[0]["expiresAt"]=="2099-09-25T00:00:00.000Z","timed ban overlay");
     auto unban=engine.PrepareAction("unban1","unbanPlayer",Json{{"gameId",id}}.dump(),1);unban.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(unban);Check(engine.BeforeExecute(unban),"unban intent");Check(engine.ApplyOutcome(unban,NativeBehavior::Engine::ExecuteAction(unban)).errorText.empty(),"unban apply");
-    auto interrupted=engine.PrepareAction("crash1","banPlayer",Json{{"gameId",id},{"expiresAt","2026-09-26T00:00:00Z"}}.dump(),1);
+    auto interrupted=engine.PrepareAction("crash1","banPlayer",Json{{"gameId",id},{"expiresAt","2099-09-26T00:00:00Z"}}.dump(),1);
     interrupted.canonicalBanId=NativeBehavior::Engine::ResolveBanTarget(interrupted);
     Check(engine.BeforeExecute(interrupted),"pre-dispatch journal durable");
     Check(NativeBehavior::Engine::ExecuteAction(interrupted).errorText.empty(),"game ban changed before crash");
     NativeBehavior::Engine recovered(store);Check(recovered.Load(),"ban intent crash recovery");
     Check(recovered.NeedsBanVerification(),"startup retains ban intent until worker verifies game list");
     Check(recovered.ReconcileBanIntents(NativeBehavior::Engine::VerifyBanState()),"verified ban recovery");
-    Check(Parse(recovered.Snapshot()->timedBansJson)[0]["expiresAt"]=="2026-09-26T00:00:00.000Z","recovery retains current ban");
+    Check(Parse(recovered.Snapshot()->timedBansJson)[0]["expiresAt"]=="2099-09-26T00:00:00.000Z","recovery retains current ban");
     // After native migration, an external permanent ban must win over a
     // stale timed mirror on every later restart.
     bans[0].expiresAt.clear();++banRevision;
-    Check(store.SaveLegacy("timedBans",R"([{"gameId":"76561198000000001","expiresAt":"2026-09-26T00:00:00.000Z","reason":"legacy"}])"),"legacy timed state");
+    Check(store.SaveLegacy("timedBans",R"([{"gameId":"76561198000000001","expiresAt":"2099-09-26T00:00:00.000Z","reason":"legacy"}])"),"legacy timed state");
     NativeBehavior::Engine stale(store);Check(stale.Load(),"native-marked restart");
     Check(bans[0].expiresAt.empty()&&Parse(stale.Snapshot()->timedBansJson).empty(),
           "native restart does not resurrect stale expiry over permanent ban");
-    bans[0].expiresAt="2026-09-26T00:00:00.000Z";++banRevision;
-    Check(store.SaveLegacy("timedBans",R"([{"gameId":"76561198000000001","expiresAt":"2026-09-26T00:00:00.000Z","reason":"legacy"}])"),"current timed state");
+    bans[0].expiresAt="2099-09-26T00:00:00.000Z";++banRevision;
+    Check(store.SaveLegacy("timedBans",R"([{"gameId":"76561198000000001","expiresAt":"2099-09-26T00:00:00.000Z","reason":"legacy"}])"),"current timed state");
     NativeBehavior::Engine upgraded(store);Check(upgraded.Load(),"current timed ban restart");
-    Check(bans[0].expiresAt=="2026-09-26T00:00:00.000Z","current timed ban retained");
+    Check(bans[0].expiresAt=="2099-09-26T00:00:00.000Z","current timed ban retained");
     bans.clear();++banRevision;NativeBehavior::Engine orphan(store);Check(orphan.Load(),"native orphan mirror cleanup");
     Check(Parse(orphan.Snapshot()->timedBansJson).empty(),"native stale timed row removed when enforcement record absent");
     bans.push_back({id,"","legacy","","2026-09-26T00:00:00.000Z"});
@@ -373,7 +396,7 @@ int main(){
           "partial unban retains expiry and durable intent");
     Check(!upgraded.ReconcileBanIntents(NativeBehavior::Engine::VerifyBanState()),
           "game ban verification refuses to clear uncertain unban");
-    auto retries=upgraded.DueTimedBans(1800000000000LL);
+    auto retries=upgraded.DueTimedBans(4200000000000LL);
     Check(retries.size()==1&&retries[0].requestId=="partial","expired partial unban retries same journal intent");
     partialUnban=false;Check(upgraded.BeforeExecute(retries[0]),"idempotent retry intent");
     Check(upgraded.ApplyOutcome(retries[0],NativeBehavior::Engine::ExecuteAction(retries[0])).errorText.empty(),"expiry retry clears ban");

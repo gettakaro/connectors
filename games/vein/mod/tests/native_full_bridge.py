@@ -32,9 +32,14 @@ def controlled_send(sock, opcode, data):
 wire.send_frame = controlled_send
 
 
+# A restart talks to the same Takaro URL, as in production: the URL is part of the account.
+PORTS = {}
+
+
 class Run(wire.Run):
-    def __init__(self, cert, key, state, env=None):
-        self.peer = wire.Peer(cert, key)
+    def __init__(self, cert, key, state, env=None, identify_now=True):
+        self.peer = wire.Peer(cert, key, PORTS.get(str(state), 0))
+        PORTS[str(state)] = self.peer.port
         self.proc = subprocess.Popen(
             [str(BINARY), f'wss://localhost:{self.peer.port}/', str(cert), str(state)],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -44,9 +49,10 @@ class Run(wire.Run):
         try:
             line = self.lines.get(timeout=10)
             assert line == 'READY', line
-            self.index = self.identify()
+            self.index = self.identify() if identify_now else None
             self.pending = []
-            eventually(lambda: self.health()['connection']['identified'])
+            if identify_now:
+                eventually(lambda: self.health()['connection']['identified'])
         except Exception as error:
             self.proc.kill()
             self.proc.wait(timeout=5)
@@ -186,6 +192,88 @@ def position_receipts(cert, key, state):
         assert third and third['seq'] == 1 and third['streamId'] != first['streamId'], third
         assert not read(state / 'event-outbox.json')['pending'], 'positions leaked into durable outbox'
         print('production bridge positions wait for receipt plus interval and reconnect with a fresh stream: pass', flush=True)
+    finally:
+        run.close()
+
+
+def pending_frames(state):
+    path = state / 'event-outbox.json'
+    return [row['frame'] for row in read(path)['pending']] if path.exists() else []
+
+
+def no_event(run, nonce, seconds=1.5):
+    try:
+        run.event(nonce, timeout=seconds)
+    except AssertionError:
+        return
+    raise AssertionError(f'unexpected event {nonce}')
+
+
+def account_change(cert, key, state):
+    # Events belong to one Takaro account: none are kept without a registration token, another
+    # token drops what is pending (also across a restart) and starts a new stream, while a plain
+    # reconnect to the same account resends what is unacknowledged.
+    cfg = state / 'takaro.cfg'
+    cfg.write_text('TAKARO_IDENTITY_TOKEN=test-identity\nTAKARO_REGISTRATION_TOKEN=\n')
+    env = {'TAKARO_IDENTITY_TOKEN': '', 'TAKARO_REGISTRATION_TOKEN': '', 'TAKARO_TEST_CONFIG_POLL_MS': '400'}
+    run = V1Run(cert, key, state, env=env, identify_now=False)
+    try:
+        run.command('emit:before-token', 'EMITTED')
+        run.command('join', 'EMITTED')
+        time.sleep(1.5)
+        assert not pending_frames(state), 'events kept without a registration token'
+        assert run.peer.connections.empty(), 'connected without a registration token'
+
+        wire.write_cfg(cfg, wire.set_line(cfg.read_text(), 'TAKARO_REGISTRATION_TOKEN', 'token-a'))
+        run.index = run.identify()
+        eventually(lambda: run.health()['connection']['identified'])
+        no_event(run, 'before-token')
+        run.command('emit:for-a', 'EMITTED')
+        stream = run.event('for-a')['payload']['streamId']
+        run.peer.close_session(run.index)
+        run.index = run.identify()
+        run.pending = []
+        assert run.event('for-a')['payload']['streamId'] == stream, 'a plain reconnect lost the event'
+
+        wire.write_cfg(cfg, wire.set_line(cfg.read_text(), 'TAKARO_REGISTRATION_TOKEN', 'token-b'))
+        run.index = run.identify()
+        run.pending = []
+        eventually(lambda: run.health()['connection']['identified'])
+        assert not any('for-a' in f for f in pending_frames(state)), 'events for account A kept for account B'
+        no_event(run, 'for-a')
+        run.command('emit:for-b', 'EMITTED')
+        later = run.event('for-b')['payload']['streamId']
+        assert later != stream and later.startswith('vein-'), (stream, later)
+    finally:
+        run.crash()
+    assert any('for-b' in f for f in pending_frames(state)), 'unacknowledged event not on disk'
+    run = V1Run(cert, key, state, env={**env, 'TAKARO_REGISTRATION_TOKEN': 'token-c'})
+    try:
+        no_event(run, 'for-b')
+        assert not pending_frames(state), 'events for account B kept after a restart with account C'
+        run.command('emit:for-c', 'EMITTED')
+        run.event('for-c')
+        print('production bridge events stay with their Takaro account: pass', flush=True)
+    finally:
+        run.close()
+
+
+def unreadable_ban_row(cert, key, state):
+    # A bans.json row that cannot be read keeps the whole file as it is: no ban, unban or list
+    # until someone fixes it, so the row is never dropped by the next write.
+    rows = {'version': 1, 'bans': [
+        {'gameId': '76561198000000001', 'name': 'A', 'reason': 'kept', 'createdAt': '', 'expiresAt': None},
+        {'gameId': 76561198000000002, 'name': 'B', 'reason': 'edited by hand', 'createdAt': '', 'expiresAt': None}]}
+    (state / 'bans.json').write_text(json.dumps(rows))
+    before = (state / 'bans.json').read_text()
+    run = Run(cert, key, state)
+    try:
+        run.request('list', 'listBans', '{}')
+        assert run.response('list').get('error'), 'listBans answered with an unreadable bans.json'
+        run.request('ban', 'banPlayer', {'gameId': '76561198000000003'})
+        assert run.response('ban').get('error'), 'banPlayer answered ok with an unreadable bans.json'
+        assert (state / 'bans.json').read_text() == before, 'bans.json was rewritten'
+        print('production bridge unreadable bans.json row keeps the file and answers errors: pass', flush=True)
     finally:
         run.close()
 
@@ -722,7 +810,7 @@ def main():
         subprocess.run(['openssl', 'x509', '-req', '-in', str(csr), '-signkey', str(key),
                         '-days', '1', '-extfile', str(ext), '-out', str(cert)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for test in (protocol_v1, position_receipts, replay, backlog_request_latency, crash_write, directory_sync, mutations, stale_effect,
+        for test in (account_change, unreadable_ban_row, protocol_v1, position_receipts, replay, backlog_request_latency, crash_write, directory_sync, mutations, stale_effect,
                      engine_before_plugin, ambiguous_engine_ban, newer_ban_after_crash, permanent_restart, timed_replacement,
                      failed_ban_write,
                      late_ban, late_permanent, partial_unban, shutdown, server_stop):

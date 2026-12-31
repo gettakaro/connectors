@@ -3401,6 +3401,8 @@ Actions::Result Actions::Kick(const JsonValue& body) {
 Actions::Result Actions::Ban(const JsonValue& body) {
     std::string id = BodyString(body, "gameId");
     if (id.empty()) return Fail(400, "'gameId' is required");
+    // Never a game-list ban the plugin list cannot record (its expiry would be lost).
+    if (state::BanListUnreadable()) return Fail(503, state::BanPersistenceError());
     std::string reason = BodyString(body, "reason");
     const JsonValue* exp = body.get("expiresAt");
     std::string expiresAt = exp && exp->isStr() ? exp->str : "";
@@ -3475,6 +3477,7 @@ size_t Actions::PendingBanJobs() { return g_pendingBanJobs.load(); }
 static Actions::Result UnbanWithRevision(const JsonValue& body, bool checkRevision, uint64_t expectedRevision) {
     std::string id = BodyString(body, "gameId");
     if (id.empty()) return Fail(400, "'gameId' is required");
+    if (state::BanListUnreadable()) return Fail(503, state::BanPersistenceError());
     Actions::Result result = OnGameThread("POST /unban", [id, checkRevision, expectedRevision,
                                                          lifetime = std::make_shared<BanJobLifetime>()]() -> JobOut {
         if (checkRevision && state::BanRevision() != expectedRevision)

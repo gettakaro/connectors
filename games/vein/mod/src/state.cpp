@@ -199,7 +199,17 @@ void state::BansLoad() {
     }
     for (const JsonValue& e : arr->arr) {
         const JsonValue* id = e.get("gameId");
-        if (!id || !id->isStr() || id->str.empty()) continue;
+        const JsonValue* expiry = e.get("expiresAt");
+        // A row that cannot be read would vanish on the next write, or a bad expiry turn into a
+        // permanent ban: keep the whole file as it is instead, like a corrupt one.
+        if (e.type != JsonValue::Object || !id || !id->isStr() || id->str.empty() ||
+            (expiry && expiry->type != JsonValue::String && expiry->type != JsonValue::Null)) {
+            g_bans.clear();
+            g_banLoadFailed = true;
+            g_banError = "game-enforcement bans.json has a row that cannot be read; refusing to overwrite it";
+            PluginLog("state: %s", g_banError.c_str());
+            return;
+        }
         BanRecord b;
         b.gameId = LowerId(id->str);
         const JsonValue* n = e.get("name");
@@ -255,6 +265,7 @@ bool state::BanRemove(const std::string& gameId) {
 
 uint64_t state::BanRevision() { Guard g(g_banLock); return g_banRevision; }
 std::string state::BanPersistenceError() { Guard g(g_banLock); return g_banError; }
+bool state::BanListUnreadable() { Guard g(g_banLock); return g_banLoadFailed; }
 
 bool state::FlushBans() {
     Guard writer(g_banWriteLock);
