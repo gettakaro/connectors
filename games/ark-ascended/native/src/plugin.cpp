@@ -583,6 +583,8 @@ takaro::Outcome Kick(const tj::Value& args) {
     return takaro::Outcome::Ok(tj::Value::object());
 }
 
+bool NativeBanned(const std::string& id);
+
 takaro::Outcome BanPlayer(const tj::Value& args) {
     const std::string id = takaro::PlayerIdOf(args);
     if (id.empty()) return takaro::Outcome::Fail("invalid_args", "gameId is required");
@@ -592,56 +594,95 @@ takaro::Outcome BanPlayer(const tj::Value& args) {
         if (!e->is_string() || !takaro::ParseIso8601(e->as_string(), ban.expiresEpoch))
             return takaro::Outcome::Fail("invalid_args", "expiresAt must be an ISO 8601 time");
         ban.expiresAt = e->as_string();
+        // To Takaro a ban past its end is valid but not in force, so there is nothing to apply.
+        if (ban.expiresEpoch <= static_cast<int64_t>(std::time(nullptr))) {
+            LogLine("ban for " + id + " already ended at " + ban.expiresAt + "; nothing to apply");
+            return takaro::Outcome::Ok(tj::Value::object());
+        }
     }
+    if (const std::string problem = g_bans->Problem(); !problem.empty()) return takaro::Outcome::Fail("game_error", problem);
     auto* mode = AsaApi::GetApiUtils().GetShooterGameMode();
     // A timed ban is lifted by the sweep below, so the game holds it as permanent and one clock decides.
     // The record comes first: without it a timed ban would never end.
-    if (!g_bans->Set(id, std::move(ban))) return takaro::Outcome::Fail("internal", "the ban could not be saved");
-    if (!mode->BanPlayer(CalleeOwned(id), 0)) {
-        g_bans->Erase(id);
+    const auto rows = g_bans->Rows();
+    const auto old = rows.find(id);
+    if (!g_bans->Set(id, std::move(ban))) return takaro::Outcome::Fail("game_error", "the ban could not be saved");
+    // The game answers false for a player who is not online even when it adds the ban, so the saved list decides.
+    mode->BanPlayer(CalleeOwned(id), 0);
+    mode->SaveBannedList();
+    if (!NativeBanned(id)) {
+        if (old != rows.end()) g_bans->Set(id, old->second);
+        else g_bans->Erase(id);
         return takaro::Outcome::Fail("game_error", "the game refused the ban");
     }
-    mode->SaveBannedList();
     if (auto* pc = FindOnline(id)) mode->KickPlayerController(pc, FString(L"Banned"));
     return takaro::Outcome::Ok(tj::Value::object());
 }
 
-std::vector<takaro::NativeBan> NativeBans() {
+// Empty when BanList.txt is there but cannot be read; no file means the game holds no bans.
+std::optional<std::vector<takaro::NativeBan>> NativeBans() {
+    std::error_code ec;
+    if (!fs::exists(g_banListFile, ec)) {
+        if (ec) return std::nullopt;
+        return std::vector<takaro::NativeBan>{};
+    }
     std::ifstream in(g_banListFile, std::ios::binary);
-    return takaro::ParseBanList(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+    if (!in) return std::nullopt;
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad()) return std::nullopt;
+    return takaro::ParseBanList(text);
 }
 
-// True once the game no longer holds the ban. Its own return value says false for a player it never had banned,
-// so the saved list decides. The record stays until then, so a timed ban is tried again on the next sweep.
-bool LiftBan(const std::string& id) {
+bool NativeBanned(const std::string& id) {
+    const auto bans = NativeBans();
+    if (!bans) return true;  // unknown: assume the game still holds it
+    for (const auto& ban : *bans)
+        if (ban.id == id) return true;
+    return false;
+}
+
+// Empty once the game no longer holds the ban, else why not. Its own return value says false for a player it never
+// had banned, so the saved list decides. The record stays until then, so a timed ban is tried again on the next sweep.
+std::string LiftBan(const std::string& id) {
     auto* mode = AsaApi::GetApiUtils().GetShooterGameMode();
     mode->UnbanPlayer(CalleeOwned(id));
     mode->SaveBannedList();
-    for (const auto& ban : NativeBans())
-        if (ban.id == id) return false;
-    g_bans->Erase(id);
-    return true;
+    if (NativeBanned(id)) return "the game still lists this ban";
+    if (!g_bans->Erase(id)) {
+        // The record says banned, so the game must too: otherwise Takaro lists a ban nobody enforces.
+        mode->BanPlayer(CalleeOwned(id), 0);
+        mode->SaveBannedList();
+        return "the unban could not be saved, so the ban stays";
+    }
+    return {};
 }
 
 takaro::Outcome UnbanPlayer(const tj::Value& args) {
     const std::string id = takaro::PlayerIdOf(args);
     if (id.empty()) return takaro::Outcome::Fail("invalid_args", "gameId is required");
-    if (!LiftBan(id)) return takaro::Outcome::Fail("game_error", "the game still lists this ban");
+    if (const std::string problem = g_bans->Problem(); !problem.empty()) return takaro::Outcome::Fail("game_error", problem);
+    if (const std::string problem = LiftBan(id); !problem.empty()) return takaro::Outcome::Fail("game_error", problem);
     return takaro::Outcome::Ok(tj::Value::object());
 }
 
 bool IsBanned(const std::string& id) {
     if (g_bans->Rows().count(id) > 0) return true;
-    for (const auto& ban : NativeBans())
+    const auto bans = NativeBans();
+    if (!bans) return false;
+    for (const auto& ban : *bans)
         if (ban.id == id) return true;
     return false;
 }
 
 takaro::Outcome ListBans() {
+    // Takaro drops its own record of a ban the list leaves out, so a list that may be short is an error.
+    if (const std::string problem = g_bans->Problem(); !problem.empty()) return takaro::Outcome::Fail("game_error", problem);
+    const auto natives = NativeBans();
+    if (!natives) return takaro::Outcome::Fail("game_error", "BanList.txt could not be read");
     tj::Value out = tj::Value::array();
     const auto rows = g_bans->Rows();
     // Bans an admin made in the game are reported too; only their reason and end are unknown.
-    for (const auto& native : NativeBans()) {
+    for (const auto& native : *natives) {
         if (rows.count(native.id) > 0) continue;
         Roster who;
         who.name = native.name;
@@ -855,7 +896,8 @@ void SweepBans() {
     if (now < g_nextBanSweep) return;
     g_nextBanSweep = now + kBanSweep;
     for (const std::string& id : g_bans->Expired(std::time(nullptr))) {
-        LogLine(std::string(LiftBan(id) ? "timed ban expired: " : "timed ban could not be lifted yet: ") + id);
+        const std::string problem = LiftBan(id);
+        LogLine(problem.empty() ? "timed ban expired: " + id : "timed ban could not be lifted yet: " + id + " (" + problem + ")");
     }
 }
 
@@ -1291,6 +1333,7 @@ extern "C" __declspec(dllexport) void Plugin_Init()
     fs::path gameRoot = dir;  // <root>\ShooterGame\Binaries\Win64\ArkApi\Plugins\TakaroAsa
     for (int i = 0; i < 6; ++i) gameRoot = gameRoot.parent_path();
     g_bans = std::make_unique<takaro::BanStore>(dir / "state" / "bans.json");
+    if (const std::string problem = g_bans->Problem(); !problem.empty()) LogLine("bans: " + problem + "; bans and unbans are refused until then");
     g_known = std::make_unique<takaro::KnownPlayers>(dir / "state" / "known-players.json");
     g_gameVersion = ReadGameVersion(gameRoot);
     g_map = ReadMapName();

@@ -74,8 +74,11 @@ its licence as `ArkApi/LICENSE-AsaApi.txt`, and `ArkApi/Plugins/TakaroAsa/`.
 - **FString by value.** `BanPlayer` and `UnbanPlayer` take FString by value, which on x64 is a pointer the callee
   destroys. Pass a heap copy (`CalleeOwned`) and never destroy it.
 - **Bans.** The game holds every ban as permanent; `state/bans.json` keeps the reason and end time, and the connector
-  lifts a timed ban itself, so one clock decides. A banned player reaches `HandleNewPlayer` before the game refuses
-  them, so the join hook checks the bans before it reports a join.
+  lifts a timed ban itself, so one clock decides. `BanPlayer` answers false for a player who is not online even
+  though it adds the ban, so `BanList.txt` decides whether a ban or unban took. A `bans.json` that cannot be read in
+  full is copied aside as `bans.unreadable-<hash>.json` and never written over; until those bans are back in the file
+  and the copy is deleted, ban, unban and listBans answer an error. A banned player reaches `HandleNewPlayer` before
+  the game refuses them, so the join hook checks the bans before it reports a join.
 - **Player identity.** `gameId` and `epicOnlineServicesId` are the EOS id. The game exposes no Steam id. `platformId`
   and `steamId` are not sent.
 - **Map.** On `TheIsland_WP` the manifest declares one Dimension with `source none`, so the operator uploads the

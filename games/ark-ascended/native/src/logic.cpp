@@ -203,16 +203,87 @@ bool WriteFileAtomic(const std::filesystem::path& path, const std::string& text)
 }
 
 BanStore::BanStore(std::filesystem::path file) : file_(std::move(file)) {
-    if (file_.empty()) return;
-    const auto parsed = tj::parse(ReadAll(file_));
-    if (!parsed || !parsed->is_object()) return;
-    for (const auto& [id, row] : parsed->as_object()) {
-        Ban ban;
-        if (const tj::Value* r = row.get("reason"); r != nullptr && r->is_string()) ban.reason = r->as_string();
-        if (const tj::Value* e = row.get("expiresAt"); e != nullptr && e->is_string() && ParseIso8601(e->as_string(), ban.expiresEpoch))
-            ban.expiresAt = e->as_string();
-        rows_[id] = std::move(ban);
+    std::lock_guard<std::mutex> lock(mu_);
+    EnsureLoaded();
+}
+
+namespace {
+
+// FNV-1a, enough to name a copy after its content so a reload of the same broken file keeps one copy.
+std::string ContentTag(const std::string& bytes) {
+    uint64_t h = 1469598103934665603ull;
+    for (unsigned char c : bytes) { h ^= c; h *= 1099511628211ull; }
+    char out[17];
+    std::snprintf(out, sizeof out, "%016llx", static_cast<unsigned long long>(h));
+    return std::string(out, 12);
+}
+
+}  // namespace
+
+bool BanStore::EnsureLoaded() {
+    if (loaded_ || file_.empty()) return loaded_ = true;
+    rows_.clear();
+    std::error_code ec;
+    const bool exists = std::filesystem::exists(file_, ec);
+    if (ec) { problem_ = "the stored bans could not be read: " + ec.message(); return false; }
+    if (exists) {
+        std::ifstream in(file_, std::ios::binary);
+        std::ostringstream text;
+        if (in) text << in.rdbuf();
+        if (!in || in.bad()) {
+            problem_ = "the stored bans in " + file_.filename().string() + " could not be read";
+            return false;
+        }
+        const std::string bytes = text.str();
+        size_t unreadable = 0, total = 0;
+        const auto parsed = tj::parse(bytes);
+        if (!parsed || !parsed->is_object()) {
+            unreadable = total = 1;
+        } else {
+            for (const auto& [id, row] : parsed->as_object()) {
+                ++total;
+                Ban ban;
+                const tj::Value* r = row.is_object() ? row.get("reason") : nullptr;
+                // A row without expiresAt is permanent; one whose expiresAt cannot be read must never become that.
+                const bool hasExpiry = row.is_object() && row.has_key("expiresAt") && row.get("expiresAt") != nullptr;
+                const tj::Value* e = hasExpiry ? row.get("expiresAt") : nullptr;
+                if (id.empty() || !row.is_object() || (r != nullptr && !r->is_string()) ||
+                    (hasExpiry && (!e->is_string() || !ParseIso8601(e->as_string(), ban.expiresEpoch)))) {
+                    ++unreadable;
+                    continue;
+                }
+                if (r != nullptr) ban.reason = r->as_string();
+                if (hasExpiry) ban.expiresAt = e->as_string();
+                rows_[id] = std::move(ban);
+            }
+        }
+        if (unreadable > 0) {
+            std::filesystem::path copy = file_;
+            copy.replace_extension(".unreadable-" + ContentTag(bytes) + ".json");
+            if (!std::filesystem::exists(copy, ec) && !WriteFileAtomic(copy, bytes)) {
+                problem_ = "the stored bans could not be read and could not be copied aside";
+                return false;
+            }
+        }
     }
+    // Any copy left in the folder holds bans that are not back in the file yet.
+    const std::string prefix = file_.stem().string() + ".unreadable-";
+    for (const auto& entry : std::filesystem::directory_iterator(file_.parent_path(), ec)) {
+        const std::string name = entry.path().filename().string();
+        if (name.rfind(prefix, 0) == 0 && entry.path().extension() == ".json") {
+            problem_ = "some stored bans could not be read; they are in " + name + ". Add them back to " +
+                       file_.filename().string() + " and delete the copy";
+            return false;
+        }
+    }
+    problem_.clear();
+    return loaded_ = true;
+}
+
+std::string BanStore::Problem() {
+    std::lock_guard<std::mutex> lock(mu_);
+    EnsureLoaded();
+    return problem_;
 }
 
 bool BanStore::Save() const {
@@ -228,6 +299,7 @@ bool BanStore::Save() const {
 
 bool BanStore::Set(const std::string& id, Ban ban) {
     std::lock_guard<std::mutex> lock(mu_);
+    if (!EnsureLoaded()) return false;
     const auto old = rows_.find(id);
     const std::optional<Ban> previous = old != rows_.end() ? std::optional<Ban>(old->second) : std::nullopt;
     rows_[id] = std::move(ban);
@@ -237,19 +309,28 @@ bool BanStore::Set(const std::string& id, Ban ban) {
     return false;
 }
 
-void BanStore::Erase(const std::string& id) {
+bool BanStore::Erase(const std::string& id) {
     std::lock_guard<std::mutex> lock(mu_);
-    if (rows_.erase(id) > 0) Save();
+    if (!EnsureLoaded()) return false;
+    const auto it = rows_.find(id);
+    if (it == rows_.end()) return true;
+    const Ban previous = it->second;
+    rows_.erase(it);
+    if (Save()) return true;
+    rows_[id] = previous;
+    return false;
 }
 
-std::map<std::string, Ban> BanStore::Rows() const {
+std::map<std::string, Ban> BanStore::Rows() {
     std::lock_guard<std::mutex> lock(mu_);
+    EnsureLoaded();
     return rows_;
 }
 
-std::vector<std::string> BanStore::Expired(int64_t now) const {
+std::vector<std::string> BanStore::Expired(int64_t now) {
     std::lock_guard<std::mutex> lock(mu_);
     std::vector<std::string> out;
+    if (!EnsureLoaded()) return out;
     for (const auto& [id, ban] : rows_)
         if (!ban.expiresAt.empty() && ban.expiresEpoch <= now) out.push_back(id);
     return out;

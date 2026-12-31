@@ -79,20 +79,31 @@ struct Ban {
     int64_t expiresEpoch = 0;
 };
 
+// The plugin's own bans file. A ban or unban is on disk or it did not happen. A file that cannot be read in full is
+// copied aside and never written over: until someone restores those bans and deletes the copy, nothing is saved and
+// Problem() says why. Every call tries to load again, so no restart is needed.
 class BanStore {
 public:
     explicit BanStore(std::filesystem::path file = {});
+    // Empty when every stored ban is loaded, else why the store refuses changes.
+    std::string Problem();
     // False when the ban could not be written; the store is then unchanged.
     bool Set(const std::string& id, Ban ban);
-    void Erase(const std::string& id);
-    std::map<std::string, Ban> Rows() const;
-    std::vector<std::string> Expired(int64_t now) const;
+    // False when the removal could not be written; the ban then stays.
+    bool Erase(const std::string& id);
+    // The bans that could be read, even while some could not.
+    std::map<std::string, Ban> Rows();
+    // Empty while the store is not fully loaded: a ban whose record is missing must not be lifted on a guess.
+    std::vector<std::string> Expired(int64_t now);
 
 private:
+    bool EnsureLoaded();
     bool Save() const;
     std::filesystem::path file_;
-    mutable std::mutex mu_;
+    std::mutex mu_;
     std::map<std::string, Ban> rows_;
+    bool loaded_ = false;
+    std::string problem_;
 };
 
 // Who has been seen, so getPlayer can answer for a player who is offline.
