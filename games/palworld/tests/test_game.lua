@@ -2,6 +2,7 @@
 -- and a fake REST API on the native HTTP functions.
 local t = require("lib.t")
 local json = require("takaro.json")
+local util = require("takaro.util")
 local game = require("takaro.game")
 local rest = require("takaro.rest")
 local players = require("takaro.players")
@@ -244,8 +245,8 @@ local function rest_players(list)
   return { players = out }
 end
 
-local function adapter(w, cfg)
-  local g = game.new(w.env, log_sink(), { mod_dir = MOD, config = cfg or {}, fs = w.fs })
+local function adapter(w, cfg, account)
+  local g = game.new(w.env, log_sink(), { mod_dir = MOD, config = cfg or {}, fs = w.fs, account = account or "account-a" })
   g.known = players.new_store()
   return g
 end
@@ -834,6 +835,79 @@ t.test("timed bans are lifted by the connector once expired (also after a restar
   t.ok(game.iso_to_epoch("3021-01-01T00:00:00.000Z") > 32000000000, "Takaro's permanent-ban date works")
 end)
 
+t.test("an unreadable ban file is copied aside and never overwritten; bans, unbans and listBans answer an error", function()
+  local path = MOD .. "/" .. game.BANS_FILE
+  for _, text in ipairs({ '[{"gameId":"1","userId":"steam_1","expiresAt":"2099-01-01T00:00:00.000Z"', '{"a":1}',
+    '[{"gameId":"1"}]' }) do
+    local w = online_world({ files = { [path] = text } })
+    local g = adapter(w)
+    run(g, w, 3)
+    local copies = 0
+    for name, body in pairs(w.files) do
+      if name:find("takaro-bans.unreadable-", 1, true) then copies = copies + 1; t.eq(body, text) end
+    end
+    t.eq(copies, 1, "copy kept")
+    local res = g:ban_player({ gameId = STEAM, reason = "r" }, function() end)
+    t.eq(res.ok, false)
+    t.ok(res.reason:find("^game_error"), res.reason)
+    t.eq(g:unban_player({ gameId = STEAM }, function() end).ok, false)
+    t.eq(g:list_bans().ok, false)
+    t.eq(w.files[path], text, "file untouched")
+    for _, h in ipairs(w.http) do t.ok(not h.url:find("ban", 1, true), "no REST ban call") end
+  end
+end)
+
+t.test("a ban or unban whose record cannot be saved answers an error and changes nothing in the game", function()
+  local w = online_world()
+  local g = adapter(w)
+  run(g, w, 3)
+  local write = w.fs.write
+  w.fs.write = function(p, text) if p:find(game.BANS_FILE, 1, true) then return false end return write(p, text) end
+  local res = g:ban_player({ gameId = STEAM, reason = "r", expiresAt = "2099-01-01T00:00:00.000Z" }, function() end)
+  t.eq(res.ok, false)
+  t.ok(res.reason:find("^game_error"))
+  for _, h in ipairs(w.http) do t.ok(not h.url:find("/ban", 1, true), "no REST ban") end
+  t.eq(#g:list_bans().value, 0)
+  -- a stored ban whose removal cannot be saved stays, in the game too
+  w.fs.write = write
+  g:ban_player({ gameId = STEAM, reason = "r", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) res = r end)
+  run(g, w, 1)
+  t.eq(res.ok, true)
+  w.fs.write = function(p, text) if p:find(game.BANS_FILE, 1, true) then return false end return write(p, text) end
+  res = g:unban_player({ gameId = STEAM }, function() end)
+  t.eq(res.ok, false)
+  for _, h in ipairs(w.http) do t.ok(not h.url:find("/unban", 1, true), "no REST unban") end
+  t.eq(#g:list_bans().value, 1)
+  -- a ban the game refuses leaves no record behind
+  w.fs.write = write
+  local w2 = online_world()
+  local g2 = adapter(w2)
+  run(g2, w2, 3)
+  w2.restAnswers["POST /v1/api/ban"] = { 500, "no" }
+  g2:ban_player({ gameId = STEAM, reason = "r", expiresAt = "2099-01-01T00:00:00.000Z" }, function(r) res = r end)
+  run(g2, w2, 1)
+  t.eq(res.ok, false)
+  t.eq(#g2:list_bans().value, 0)
+  t.ok(not w2.files[MOD .. "/" .. game.BANS_FILE]:find(STEAM, 1, true))
+end)
+
+t.test("ISO 8601 parsing: offsets applied, invalid dates refused, Takaro's year 3021 kept", function()
+  local base = game.iso_to_epoch("2027-01-01T00:00:00Z")
+  t.eq(game.iso_to_epoch("2027-01-01T05:00:00+05:00"), base)
+  t.eq(game.iso_to_epoch("2026-12-31T19:00:00-0500"), base)
+  t.eq(game.iso_to_epoch("2027-01-01"), base)
+  t.eq(game.iso_to_epoch("2027-01-01T00:00:00.123Z"), base)
+  t.eq(game.iso_to_epoch("2027-01-01T00:00"), base)
+  for _, bad in ipairs({ "2027-99-99", "2027-13-01T00:00:00Z", "2027-02-30T00:00:00Z", "2027-01-01garbage",
+    "2027-01-01T25:00:00Z", "2027-01-01T00:00:00+5", "", "tomorrow", "2027-01-01T00:00:00Zjunk" }) do
+    t.eq(game.iso_to_epoch(bad), nil, bad)
+  end
+  t.eq(game.iso_to_epoch(12345), nil)
+  t.eq(util.epoch_to_iso(game.iso_to_epoch("3021-01-01T00:00:00.000Z")), "3021-01-01T00:00:00.000Z")
+  t.eq(util.epoch_to_iso(game.iso_to_epoch("2024-02-29T23:59:59+01:00")), "2024-02-29T22:59:59.000Z")
+  t.eq(util.epoch_to_iso(0), "1970-01-01T00:00:00.000Z")
+end)
+
 t.test("console verbs: announce banner, broadcast, players, info, settings masked, save, unknown verb", function()
   local w = online_world({ rest = { ["GET /v1/api/settings"] = { 200, { AdminPassword = "s3cret pw",
     ServerPassword = "join", ExpRate = 1 } }, ["GET /v1/api/info"] = { 200, { version = "v1.0.5.102999" } } } })
@@ -917,6 +991,27 @@ t.test("stopped outside Takaro: the next start reports the players who were onli
   g3:start_events(ev3)
   run(g3, w2, 3)
   t.eq(#ev3.list, 0)
+end)
+
+t.test("players online for another Takaro server (or without a token) are never reported to this one", function()
+  local w = online_world()
+  local g = adapter(w)
+  g:start_events(events_sink())
+  run(g, w, 3)
+  t.ok(w.files[MOD .. "/" .. game.ONLINE_FILE]:find("account-a", 1, true))
+  -- the config now points at another Takaro server
+  local w2 = world({ files = w.files, rest = { ["GET /v1/api/players"] = { 200, { players = {} } } } })
+  local g2 = adapter(w2, nil, "account-b")
+  local ev2 = events_sink()
+  g2:start_events(ev2)
+  run(g2, w2, 3)
+  t.eq(#ev2.list, 0, "no leave for a player server A was told about")
+  -- no token: nothing is written
+  local w3 = online_world()
+  local g3 = game.new(w3.env, log_sink(), { mod_dir = MOD, config = {}, fs = w3.fs })
+  g3.known = players.new_store()
+  run(g3, w3, 3)
+  t.eq(w3.files[MOD .. "/" .. game.ONLINE_FILE], nil)
 end)
 
 t.test("game version from REST /v1/api/info", function()

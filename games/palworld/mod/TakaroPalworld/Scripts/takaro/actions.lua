@@ -51,6 +51,7 @@ function M.new(opts)
   r.config = opts.config
   r.log = opts.log
   r.schedule = opts.schedule or function(_, fn) fn() end
+  r.now = opts.now or os.time -- Unix seconds
   r.stats = { calls = {}, adapterFailures = 0 }
   return r
 end
@@ -85,6 +86,8 @@ function Router:fallback(action, why, rawArgs)
   why = why or "unavailable"
   if action == "getPlayerInventory" then return { error = "inventory unavailable: " .. why } end
   if action == "getPlayerProgression" then return json.null end
+  -- An empty ban list would make Takaro lift every ban it holds for this server.
+  if action == "listBans" then return fail("game_error: " .. why) end
   if M.LIST_ACTIONS[action] then return {} end
   if action == "getPlayer" then
     return self.known:resolve(players.game_id_from_args(M.normalize_args(rawArgs)) or "")
@@ -219,8 +222,9 @@ function H.listLocations(self, _args, reply) self:call("list_locations", {}, lis
 function H.listBans(self, _args, reply)
   self:call("list_bans", {}, function(res)
     if not (res.ok and type(res.value) == "table") then
-      self.log:debug("listBans: answering [] (%s)", tostring(res.reason))
-      return reply({})
+      -- never [] here: Takaro would take it as "no bans" and lift every ban it holds for this server
+      local why = tostring(res.reason or "failed")
+      return reply(fail(why:match("^[%a_]+:") and why or ("game_error: " .. why)))
     end
     local out = {}
     for _, b in ipairs(res.value) do
@@ -307,9 +311,16 @@ function H.banPlayer(self, args, reply)
   if not id then return reply(fail("invalid_args: gameId is required")) end
   local reason = util.opt_string(args.reason)
   if not reason or util.trim(reason) == "" then reason = "Banned by Takaro" end
-  local expiresAt = util.opt_string(args.expiresAt)
-  if expiresAt and not expiresAt:match("^%d%d%d%d%-%d%d%-%d%d") then
-    return reply(fail("invalid_args: expiresAt must be an ISO 8601 date"))
+  -- Only an absent or null expiresAt is a permanent ban; anything else must be a readable ISO 8601 date.
+  local expiresAt
+  if args.expiresAt ~= nil and args.expiresAt ~= json.null then
+    local at = util.iso_to_epoch(args.expiresAt)
+    if not at then return reply(fail("invalid_args: expiresAt must be an ISO 8601 date")) end
+    if at <= self.now() then
+      self.log:info("ban of %s already ended at %s; nothing to apply", id, tostring(args.expiresAt))
+      return reply({ success = true })
+    end
+    expiresAt = util.epoch_to_iso(at)
   end
   -- Takaro sends its own player record (args.player.player.name). Keep that name for listBans when the game never
   -- saw the player, so syncBans never renames a known Takaro player to the raw SteamID.
