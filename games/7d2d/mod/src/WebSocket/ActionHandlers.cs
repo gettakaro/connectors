@@ -180,12 +180,7 @@ namespace Takaro.WebSocket
                 // expiration); permanent bans prefer the platform BlockedPlayerList.
                 if (isTimedBan)
                 {
-                    GameManager.Instance.adminTools.Blacklist.AddBan(
-                        BanIdentity.AdminBanLabel,
-                        userId,
-                        banUntil,
-                        banReason
-                    );
+                    AddBanKeepingStaff(userId, banUntil, banReason);
 
                     if (
                         !GameManager.Instance.adminTools.Blacklist.IsBanned(
@@ -221,12 +216,7 @@ namespace Takaro.WebSocket
 
                 if (!banSuccess)
                 {
-                    GameManager.Instance.adminTools.Blacklist.AddBan(
-                        BanIdentity.AdminBanLabel,
-                        userId,
-                        banUntil,
-                        banReason
-                    );
+                    AddBanKeepingStaff(userId, banUntil, banReason);
                     if (
                         !GameManager.Instance.adminTools.Blacklist.IsBanned(
                             userId,
@@ -428,6 +418,38 @@ namespace Takaro.WebSocket
             await tcs.Task;
 
             Send(WebSocketMessage.CreateResponse(requestId, null));
+        }
+
+        /// <summary>
+        /// The game's AddBan also deletes the player's serveradmin.xml user entry, so
+        /// a timed ban used to strip an admin or moderator for good. A ban must not
+        /// change staff rights: the entry is put back as it was.
+        /// </summary>
+        private static void AddBanKeepingStaff(
+            PlatformUserIdentifierAbs userId,
+            DateTime banUntil,
+            string banReason
+        )
+        {
+            AdminTools adminTools = GameManager.Instance.adminTools;
+            lock (adminTools)
+            {
+                bool wasStaff = adminTools
+                    .Users.GetUsers()
+                    .TryGetValue(userId, out AdminUsers.UserPermission staff);
+                adminTools.Blacklist.AddBan(BanIdentity.AdminBanLabel, userId, banUntil, banReason);
+                if (wasStaff && !adminTools.Users.GetUsers().ContainsKey(userId))
+                {
+                    adminTools.Users.AddUser(
+                        staff.Name,
+                        staff.UserIdentifier,
+                        staff.PermissionLevel
+                    );
+                    LogService.Instance.Info(
+                        $"Kept the admin entry (permission level {staff.PermissionLevel}) of banned player {userId.CombinedString}"
+                    );
+                }
+            }
         }
 
         private static void ClampToWorldBounds(ref Vector3 position)
