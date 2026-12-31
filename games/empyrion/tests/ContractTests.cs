@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Eleon;
@@ -31,6 +33,10 @@ public static partial class ContractTests
         string caps = argv.Length > 0 ? argv[0] : "capabilities.json";
         Run("args shapes", ArgsShapes);
         Run("ban duration", BanDuration);
+        Run("ban expiry", BanExpiry);
+        Run("ban store file", BanStoreFile);
+        Run("ban actions", BanActions);
+        Run("ban keeps staff roles", BanKeepsRoles);
         Run("ecf + csv + catalogue", CatalogParsing);
         Run("coverage drift", () => CoverageDrift(caps));
         Run("wire", Wire);
@@ -107,6 +113,179 @@ public static partial class ContractTests
     }
 
     // ------------------------------------------------------------------ catalogue
+
+    static bool ThrowsArgs(JToken t)
+    {
+        try { Actions.ReadBanExpiry(t); return false; } catch (ArgsException) { return true; }
+    }
+
+    static void BanExpiry()
+    {
+        Check(Actions.ReadBanExpiry(null) == null && Actions.ReadBanExpiry(JValue.CreateNull()) == null, "absent or null expiresAt -> permanent");
+        DateTime? z = Actions.ReadBanExpiry(new JValue("2027-01-02T03:04:05.000Z"));
+        Check(z == new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc) && z.Value.Kind == DateTimeKind.Utc, "ISO with Z");
+        Check(Actions.ReadBanExpiry(new JValue("2027-01-02T05:04:05+02:00")) == new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc), "UTC offset honoured");
+        Check(Actions.ReadBanExpiry(new JValue("2027-01-02T03:04:05")) == new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc), "no offset = UTC");
+        Check(Actions.ReadBanExpiry(new JValue("3021-01-01T00:00:00.000Z")) == new DateTime(3021, 1, 1, 0, 0, 0, DateTimeKind.Utc), "Takaro's year-3021 ban parses");
+        Check(Actions.ReadBanExpiry(new JValue(new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc))) == new DateTime(2027, 1, 2, 3, 4, 5, DateTimeKind.Utc), "pre-parsed Date token");
+        Check(ThrowsArgs(new JValue("garbage")), "unparseable text -> invalid args (regression: 10-year permanent ban)");
+        Check(ThrowsArgs(new JValue("")), "empty string -> invalid args");
+        Check(ThrowsArgs(new JValue(1767225600000L)), "number -> invalid args (regression: permanent ban)");
+        Check(ThrowsArgs(new JValue(true)) && ThrowsArgs(new JObject()), "bool / object -> invalid args");
+        Check(ThrowsArgs(new JValue("10:00")) && ThrowsArgs(new JValue("Jan 5")), "non-ISO date text -> invalid args");
+        DateTime now = DateTime.UtcNow;
+        string far = Actions.BanDuration(new DateTime(3021, 1, 1, 0, 0, 0, DateTimeKind.Utc), now);
+        Check(far.EndsWith("d") || far.EndsWith("h"), "year-3021 ban maps to a console duration", far);
+    }
+
+    static void BanStoreFile()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "emp-bans-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "bans.json");
+        try
+        {
+            var good = new BanReasons(path);
+            good.Set("76561198000000001", "griefing", null);
+            good.Set("76561198000000002", "spam", new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            var again = new BanReasons(path);
+            Check(again.LoadError == null && again.Get("76561198000000001")?.Reason == "griefing" && again.Get("76561198000000001").ExpiresUtc == null, "saved entries survive a restart");
+
+            File.WriteAllText(path, "{\"76561198000000001\": {\"Reason\": \"griefing\"");
+            var broken = new BanReasons(path);
+            Check(broken.LoadError != null, "truncated bans.json is reported");
+            Check(Directory.GetFiles(dir, "bans.unreadable-*.json").Length == 1, "unreadable bans.json copied aside");
+            bool refused = false;
+            try { broken.Set("76561198000000003", "x", null); } catch (ActionFailure) { refused = true; }
+            Check(refused, "ban refused while bans.json is unreadable");
+            refused = false;
+            try { broken.RequireLoaded(); } catch (ActionFailure) { refused = true; }
+            Check(refused, "listBans/unban refused while bans.json is unreadable");
+            Check(File.ReadAllText(path).StartsWith("{\"76561198000000001\": {\"Reason\": \"griefing\"") && !File.ReadAllText(path).Contains("76561198000000003"),
+                "unreadable bans.json never overwritten (regression: rewritten with only the new ban)");
+            new BanReasons(path);
+            Check(Directory.GetFiles(dir, "bans.unreadable-*.json").Length == 1, "the same broken content is copied aside once");
+
+            File.WriteAllText(path, "{}");
+            broken.RequireLoaded();
+            Check(broken.LoadError == null, "a fixed bans.json is used again without a restart");
+
+            File.WriteAllText(path, "null");
+            Check(new BanReasons(path).LoadError != null, "bans.json holding null is unreadable, not an empty list");
+
+            File.Delete(path);
+            Directory.CreateDirectory(path);
+            var unsaveable = new BanReasons(Path.Combine(path, "missing-dir", "bans.json"));
+            refused = false;
+            try { unsaveable.Set("76561198000000004", "x", null); } catch (ActionFailure) { refused = true; }
+            Check(refused && unsaveable.Get("76561198000000004") == null, "failed save -> error and no entry kept (regression: answered ok)");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+    }
+
+    sealed class SaveDirV2 : IGameV2
+    {
+        public string Save;
+        public void SendChatMessage(MessageData msg) { }
+        public Dictionary<string, int> GetBlockAndItemMapping() { return new Dictionary<string, int>(); }
+        public IEnumerable<string> ContentDirs() { return new string[0]; }
+        public string SaveGameDir() { return Save; }
+        public PlayerData? GetPlayerDataFor(int entityId) { return null; }
+    }
+
+    static void BanKeepsRoles()
+    {
+        const string yaml = "---\n# Admin Configuration\nElevated:\n- Id: 76561198000000011 # owner\n  Permission: 9\n- Permission: 6\n  Id: '76561198000000012'\n" +
+                            "Banned:\n- Id: 76561198000000013\n  Until: 2030-01-01T00:00:00+00:00\n";
+        Check(Actions.ParseRole(yaml, "76561198000000011") == 9, "adminconfig: admin read");
+        Check(Actions.ParseRole(yaml, "76561198000000012") == 6, "adminconfig: moderator read (Permission before Id, quoted id)");
+        Check(Actions.ParseRole(yaml, "76561198000000013") == 0 && Actions.ParseRole("{}", "76561198000000011") == 0, "banned-only or empty file: no role");
+
+        var log = new ConsoleLog();
+        var bridge = new GameBridge(log);
+        var game = new FakeGame { Bridge = bridge };
+        bridge.Attach(game);
+        var ticker = new Thread(() => { while (true) { bridge.Tick(); Thread.Sleep(2); } }) { IsBackground = true };
+        ticker.Start();
+        string root = Path.Combine(Path.GetTempPath(), "emp-roles-" + Guid.NewGuid().ToString("N"));
+        string save = Path.Combine(root, "Saves", "Games", "Test");
+        Directory.CreateDirectory(save);
+        File.WriteAllText(Path.Combine(root, "Saves", "adminconfig.yaml"), yaml);
+        try
+        {
+            var actions = new Actions(bridge, new SaveDirV2 { Save = save }, new PlayerRegistry(null), new Catalog(), null,
+                new Config { ServerName = "Dev", IdentityToken = "id" }, log, new BanReasons(null), _ => { });
+            Func<string[]> consoles = () => { lock (game.Requests) return game.Requests.Where(r => r.Key == CmdId.Request_ConsoleCommand).Select(r => ((PString)r.Value).pstr).ToArray(); };
+            actions.Run("banPlayer", Args.Parse(new JValue("{\"gameId\":\"76561198000000011\",\"expiresAt\":null}"))).GetAwaiter().GetResult();
+            string[] c = consoles();
+            Check(c.Length >= 2 && c[0] == "ban 76561198000000011 3650d" && c[1] == "setrole 76561198000000011 admin", "ban of an admin puts the admin role back", string.Join(" | ", c));
+            actions.Run("banPlayer", Args.Parse(new JValue("{\"gameId\":\"76561198000000012\",\"expiresAt\":\"2030-01-01T00:00:00Z\"}"))).GetAwaiter().GetResult();
+            Check(consoles().Last() == "setrole 76561198000000012 moderator", "ban of a moderator puts the moderator role back", consoles().Last());
+            int n = consoles().Length;
+            actions.Run("banPlayer", Args.Parse(new JValue("{\"gameId\":\"76561198000000014\",\"expiresAt\":null}"))).GetAwaiter().GetResult();
+            Check(consoles().Length == n + 1 && !consoles().Last().StartsWith("setrole"), "ban of a plain player runs no setrole");
+            actions.Run("unbanPlayer", Args.Parse(new JValue("{\"gameId\":\"76561198000000011\"}"))).GetAwaiter().GetResult();
+            Check(consoles().Last() == "unban 76561198000000011", "unban never changes roles");
+        }
+        finally { try { Directory.Delete(root, true); } catch (Exception) { } }
+    }
+
+    static void BanActions()
+    {
+        var log = new ConsoleLog();
+        var bridge = new GameBridge(log);
+        var game = new FakeGame { Bridge = bridge };
+        bridge.Attach(game);
+        var ticker = new Thread(() => { while (true) { bridge.Tick(); Thread.Sleep(2); } }) { IsBackground = true };
+        ticker.Start();
+        string dir = Path.Combine(Path.GetTempPath(), "emp-banact-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var bans = new BanReasons(Path.Combine(dir, "bans.json"));
+            var actions = new Actions(bridge, new FakeV2(), new PlayerRegistry(null), new Catalog(), null, new Config { ServerName = "Dev", IdentityToken = "id" }, log, bans, _ => { });
+            Func<string, string, Exception> run = (action, args) =>
+            {
+                try { actions.Run(action, Args.Parse(new JValue(args))).GetAwaiter().GetResult(); return null; }
+                catch (Exception e) { return e; }
+            };
+            Func<int> consoles = () => { lock (game.Requests) return game.Requests.Count(r => r.Key == CmdId.Request_ConsoleCommand); };
+            Func<string, string> lastConsole = prefix =>
+            {
+                lock (game.Requests)
+                    return game.Requests.Where(r => r.Key == CmdId.Request_ConsoleCommand).Select(r => ((PString)r.Value).pstr).LastOrDefault(c => c.StartsWith(prefix));
+            };
+
+            int before = consoles();
+            Check(run("banPlayer", "{\"gameId\":\"76561198000000005\",\"expiresAt\":\"garbage\"}") is ArgsException && consoles() == before && bans.Get("76561198000000005") == null,
+                "banPlayer expiresAt garbage -> invalid args, nothing banned");
+            Check(run("banPlayer", "{\"gameId\":\"76561198000000005\",\"expiresAt\":1767225600000}") is ArgsException && consoles() == before,
+                "banPlayer numeric expiresAt -> invalid args, nothing banned");
+            string past = DateTime.UtcNow.AddHours(-1).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+            Check(run("banPlayer", "{\"gameId\":\"76561198000000005\",\"expiresAt\":\"" + past + "\"}") == null && consoles() == before && bans.Get("76561198000000005") == null,
+                "banPlayer with a past expiry -> ok, nothing applied (regression: 1 h ban)");
+            Check(run("banPlayer", "{\"gameId\":\"76561198000000005\",\"reason\":\"perm\",\"expiresAt\":null}") == null
+                  && lastConsole("ban ") == "ban 76561198000000005 3650d" && bans.Get("76561198000000005")?.Reason == "perm" && bans.Get("76561198000000005").ExpiresUtc == null,
+                "banPlayer null expiresAt -> permanent", lastConsole("ban ") ?? "");
+            Check(run("banPlayer", "{\"gameId\":\"76561198000000006\",\"expiresAt\":\"3021-01-01T00:00:00.000Z\"}") == null
+                  && Regex.IsMatch(lastConsole("ban 76561198000000006") ?? "", @"^ban 76561198000000006 \d+[dh]$") && bans.Get("76561198000000006")?.ExpiresUtc?.Year == 3021,
+                "banPlayer year 3021 -> long timed ban", lastConsole("ban ") ?? "");
+
+            File.WriteAllText(Path.Combine(dir, "bans.json"), "{broken");
+            var broken = new BanReasons(Path.Combine(dir, "bans.json"));
+            var actions2 = new Actions(bridge, new FakeV2(), new PlayerRegistry(null), new Catalog(), null, new Config { ServerName = "Dev", IdentityToken = "id" }, log, broken, _ => { });
+            Func<string, string, Exception> run2 = (action, args) =>
+            {
+                try { actions2.Run(action, Args.Parse(new JValue(args))).GetAwaiter().GetResult(); return null; }
+                catch (Exception e) { return e; }
+            };
+            before = consoles();
+            Check(run2("banPlayer", "{\"gameId\":\"76561198000000007\"}") is ActionFailure && consoles() == before, "banPlayer with unreadable bans.json -> error, nothing banned");
+            Check(run2("unbanPlayer", "{\"gameId\":\"76561198000000005\"}") is ActionFailure && consoles() == before, "unbanPlayer with unreadable bans.json -> error");
+            Check(run2("listBans", "{}") is ActionFailure, "listBans with unreadable bans.json -> error, never a partial list");
+        }
+        finally { try { Directory.Delete(dir, true); } catch (Exception) { } }
+    }
 
     static void CatalogParsing()
     {
