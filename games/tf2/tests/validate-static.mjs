@@ -147,6 +147,16 @@ assert(plugin.includes('HookUserMessage(GetUserMessageId("SayText2"), UserMsg_Sa
   assert(config.includes('takaro_tf2_reconnect_max_ms "60000"') && plugin.includes('"takaro_tf2_reconnect_max_ms", "60000"'), "the backoff cap defaults to 60 s");
   assert(readFileSync(packagePath, "utf8").includes("takaro_tf2_reconnect_test"), "the reconnect unit-test plugin must be built");
 }
+// Bans and event safety.
+{
+  const bantime = readFileSync(join(scriptingRoot, "takaro_tf2_bantime.inc"), "utf8");
+  assert(plugin.includes('#include "takaro_tf2_bantime.inc"') && bantime.includes("BanTime_FarFuture") && !plugin.includes("ParseTime("), "ban end times must be read by ParseBanTime (Takaro's year-3021 permanent ban included), never SourceMod's throwing 32-bit ParseTime");
+  assert(/if \(found < 0\) \{[\s\S]{0,120}return -1;/.test(plugin) && /BanTime_Invalid\) \{\s*return -1;/.test(plugin), "only an absent or null expiresAt may be a permanent ban; other types and unreadable dates are refused");
+  assert(/bool SaveBans\(\)/.test(plugin) && plugin.includes("if (!SaveBans()) {"), "ban and unban must answer an error when the ledger cannot be written");
+  assert(plugin.includes("MarkBansUnreadable(") && (plugin.match(/if \(g_BansUnreadable\) \{\s*RespondBansUnreadable\(requestId\);/g) || []).length === 3, "an unreadable ledger must be copied aside and refuse ban, unban and listBans");
+  assert(/void EmitGameEvent\([^)]*\)\s*\{\s*if \(!CollectsPlayerData\(\)\) \{\s*return;\s*\}\s*SyncEventAccount\(\);/.test(plugin), "no event may be queued without a registration token, and a changed account must drop the queue");
+  assert(readFileSync(packagePath, "utf8").includes("takaro_tf2_bantime_test"), "the ban time unit-test plugin must be built");
+}
 assert(plugin.includes("IsCommandAllowed"), "plugin must enforce a command allowlist");
 assert(plugin.includes("takaro_tf2_shutdown_enabled") && plugin.includes("ServerCommand(\"quit\")"), "shutdown must be cvar-gated");
 assert(plugin.includes("GetClientAuthId(client, AuthId_SteamID64"), "plugin must use SteamID64 identity mapping");
