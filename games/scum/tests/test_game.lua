@@ -376,12 +376,114 @@ end)
 
 t.test("a timed ban is lifted by the connector when expiresAt passes (Takaro sends no unban)", function()
   local W = world()
+  W.env.now_epoch = function() return game.iso_to_epoch("2026-10-13T09:00:00Z") end
   W.g:ban_player({ gameId = ID1, expiresAt = "2026-10-13T10:00:00.000Z" })
   W.g:expire_bans(game.iso_to_epoch("2026-10-13T09:59:59Z"))
   t.ok(W.files[CFG .. "/BannedUsers.ini"]:find(ID1), "not yet")
   W.g:expire_bans(game.iso_to_epoch("2026-10-13T10:00:01Z"))
   t.eq(W.files[CFG .. "/BannedUsers.ini"]:find(ID1), nil)
   t.eq(game.iso_to_epoch("1970-01-01T00:01:00Z"), 60)
+end)
+
+-- Windows (MSVC) os.time cannot represent dates past year 3000; Takaro's own permanent bans end in year 3021.
+local function with_windows_os_time(fn)
+  local real = os.time
+  os.time = function(t)
+    if type(t) == "table" and t.year > 3000 then error("time result cannot be represented in this installation") end
+    return real(t)
+  end
+  local ok, err = pcall(fn)
+  os.time = real
+  if not ok then error(err, 0) end
+end
+
+t.test("bad ban dates: year 3021 never stops other timed bans from ending (Windows time limits), offsets count", function()
+  with_windows_os_time(function()
+    local W = world()
+    local now = game.iso_to_epoch("2026-12-31T12:00:00Z")
+    W.env.now_epoch = function() return now end
+    local short = {}
+    t.ok(W.g:ban_player({ gameId = ID1, expiresAt = "3021-01-01T00:00:00.000Z" }).ok, "Takaro's permanent ban")
+    for i = 4, 9 do
+      local id = "7656119800000000" .. i
+      short[#short + 1] = id
+      t.ok(W.g:ban_player({ gameId = id, expiresAt = "2026-12-31T12:01:00.000Z" }).ok)
+    end
+    t.ok(W.g:ban_player({ gameId = ID2, expiresAt = "2026-12-31T17:02:00+05:00" }).ok, "12:02 UTC")
+    now = now + 150
+    W.g:expire_bans(W.g:now_epoch())
+    for _, id in ipairs(short) do t.ok(not W.g:is_banned(id), id .. " lifted") end
+    t.ok(not W.g:is_banned(ID2), "the offset is honoured")
+    t.ok(W.g:is_banned(ID1), "the year-3021 ban stays")
+    t.eq(W.files[CFG .. "/BannedUsers.ini"], ID1 .. "\r\n")
+  end)
+end)
+
+t.test("bad ban dates: unreadable is refused, a past date applies nothing", function()
+  local W = world()
+  W.env.now_epoch = function() return game.iso_to_epoch("2026-12-31T12:00:00Z") end
+  for _, bad in ipairs({ "2027-13-45T00:00:00Z", "2027-01-01Tgarbage", "garbage", "" }) do
+    local r = W.g:ban_player({ gameId = ID1, expiresAt = bad })
+    t.ok(not r.ok and r.reason:find("^invalid_args"), bad)
+  end
+  local past = W.g:ban_player({ gameId = ID1, expiresAt = "2026-12-31T11:00:00Z" })
+  t.ok(past.ok, "a ban that already ended is not an error")
+  t.ok(not W.g:is_banned(ID1), "and bans nobody")
+  t.eq(W.files[CFG .. "/BannedUsers.ini"], nil)
+end)
+
+t.test("ban file: a corrupt takaro-bans.json is copied aside, never overwritten; bans refused until fixed", function()
+  local W = world()
+  local broken = '{"bans":{"' .. ID1 .. '":{"expiresAt":"2099-01-01T00:00:00Z","reason":"x"}'
+  W.files[MOD .. "/takaro-bans.json"] = broken
+  W.files[CFG .. "/BannedUsers.ini"] = ID1 .. "\r\n"
+  local r = W.g:ban_player({ gameId = ID2, reason = "new" })
+  t.ok(not r.ok and r.reason:find("takaro%-bans.json is not valid JSON"), r.reason)
+  t.ok(not W.g:unban_player({ gameId = ID1 }).ok)
+  t.ok(not W.g:list_bans().ok, "listBans answers an error, never a partial or empty list")
+  W.g:expire_bans(game.iso_to_epoch("2100-01-01T00:00:00Z"))
+  t.eq(W.files[MOD .. "/takaro-bans.json"], broken, "untouched")
+  t.eq(W.files[CFG .. "/BannedUsers.ini"], ID1 .. "\r\n")
+  local copies = 0
+  for p, text in pairs(W.files) do
+    if p:find("takaro%-bans%.json%.unreadable%-") then copies = copies + 1; t.eq(text, broken) end
+  end
+  t.eq(copies, 1)
+  t.ok(W.g:is_banned(ID1), "BannedUsers.ini is still enforced")
+  W.files[MOD .. "/takaro-bans.json"] = nil -- the owner removes it
+  t.ok(W.g:ban_player({ gameId = ID2, reason = "new" }).ok)
+end)
+
+t.test("ban file: a failed save answers an error and undoes the BannedUsers.ini change", function()
+  local W = world()
+  W.files[CFG .. "/BannedUsers.ini"] = ID3 .. "\r\n"
+  local write = W.fs.write
+  W.fs.write = function(p, s)
+    if p:find("takaro%-bans%.json$") then return false, "Permission denied" end
+    return write(p, s)
+  end
+  local r = W.g:ban_player({ gameId = ID1, expiresAt = "2099-01-01T00:00:00Z" })
+  t.ok(not r.ok and r.reason:find("Permission denied"), r.reason)
+  t.eq(W.files[CFG .. "/BannedUsers.ini"], ID3 .. "\r\n")
+  t.ok(not W.g:is_banned(ID1))
+  local u = W.g:unban_player({ gameId = ID3 })
+  t.ok(not u.ok, "unban too")
+  t.eq(W.files[CFG .. "/BannedUsers.ini"], ID3 .. "\r\n", "the ban is still in place")
+end)
+
+t.test("ban file: an unreadable BannedUsers.ini is never rewritten; ban and listBans answer an error", function()
+  local W = world()
+  W.files[CFG .. "/BannedUsers.ini"] = ID3 .. "\r\n"
+  local read = W.fs.read
+  W.fs.read = function(p)
+    if p:find("BannedUsers%.ini$") then return nil, p .. ": Permission denied", 13 end
+    return read(p)
+  end
+  local r = W.g:ban_player({ gameId = ID1 })
+  t.ok(not r.ok and r.reason:find("cannot read BannedUsers.ini"), r.reason)
+  t.ok(not W.g:unban_player({ gameId = ID3 }).ok)
+  t.ok(not W.g:list_bans().ok)
+  t.eq(W.files[CFG .. "/BannedUsers.ini"], ID3 .. "\r\n")
 end)
 
 t.test("catalogues: built within a per-tick budget, human names, humanized fallback, entity types, disk cache", function()
