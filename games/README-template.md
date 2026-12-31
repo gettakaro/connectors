@@ -8,12 +8,12 @@ for what CI checks.
 ````markdown
 # Takaro <Game> Connector
 
-<One sentence: what it is (plugin / mod / native library) and which server OS, as tested: see Rules.> Players do not
+<One sentence: what it is (plugin / mod / native library), plus the server OS line from Rules.> Players do not
 install anything.
 
 ## Install
 
-You need: <server type and OS (tested on which; see Rules), framework or mod loader if any, a Takaro game server of type
+You need: <server type (and OS when only one works; see Rules), framework or mod loader if any, a Takaro game server of type
 Generic and its registration token>.
 
 ### 1. Download
@@ -104,11 +104,17 @@ Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
 - **One download place**: https://takaro.io/connectors/<id>. Mention the GitHub releases page at
   most once, as the alternative. No SHA256SUMS or legacy file names.
 - Keep generated blocks (`<!-- takaro-maint:targets:begin -->` … `end -->`) byte for byte.
-- **Say which server OS was tested; do not call a connector one-OS-only.** Write "Tested on Linux;
-  a Windows server is not tested yet". When the connector runs wherever the server runs (a managed
-  or scripted mod), write "Works on Windows and Linux (tested on Linux)". When there is no build of
-  the connector for the other OS yet, say "no Windows build yet". Use "only" solely when the other
-  OS is impossible (the game ships no server build for it) and say why. The same goes for
-  `connector.json`. CI (`scripts/check-platform-wording.sh`) fails on "only"-style wording without a
+- **Do not let an owner think Windows is impossible when nobody tested it yet.** Pick one:
+  - Tested on both: "Works on Windows and Linux" in the first paragraph, Windows first.
+  - Should run on both, tested on Linux: do not name an OS in the first paragraph. Put one bullet in
+    Known issues: "Not tested on Windows yet. Tell us if you try it." (the other way round when
+    Windows was tested). The "Checked on" line may name the OS.
+  - The connector has a Linux build and no Windows build: "Needs a Linux server. No Windows version
+    yet." in the first paragraph.
+  - The game or the connector needs a Windows server: say so, and describe Linux (Wine, Proton) only
+    as it was tested.
+
+  Use "only" solely when the other OS is impossible (the game ships no server build for it) and say
+  why. The same goes for `connector.json`. CI (`scripts/check-platform-wording.sh`) fails on "only"-style wording without a
   `<!-- platform-only: <reason> -->` marker on that line or the line above.
 - Plain, short sentences. No marketing.

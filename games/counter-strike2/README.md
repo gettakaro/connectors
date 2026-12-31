@@ -1,12 +1,12 @@
 # Takaro Counter-Strike 2 Connector
 
-Connects a Counter-Strike 2 dedicated server to Takaro (tested on Linux; a Windows server is not tested yet). It is a CounterStrikeSharp plugin that runs inside the server; there is no extra program to run. Players do not install anything.
+Connects a Counter-Strike 2 dedicated server to Takaro. It is a CounterStrikeSharp plugin that runs inside the server; there is no extra program to run. Players do not install anything.
 
 ## Install
 
 ### 1. Before you start
 
-- A Counter-Strike 2 dedicated server (Steam app `730`; tested on Linux x86-64, Windows not tested yet) that you can stop, start and copy files into. Use the exact build named on the download page, and update only when a new connector release supports the new build.
+- A Counter-Strike 2 dedicated server (Steam app `730`) that you can stop, start and copy files into. Use the exact build named on the download page, and update only when a new connector release supports the new build.
 - Metamod:Source and CounterStrikeSharp with runtime, in the versions named on the download page. Follow the [CounterStrikeSharp guide](https://docs.cssharp.dev/docs/guides/getting-started.html), including the Metamod `gameinfo.gi` entry. The Linux host also needs the ICU libraries (`libicu`).
 - A Takaro game server of type Generic and its registration token.
 
@@ -94,6 +94,7 @@ Checked on CS2 build 27459479, 2026-12-20. ✅ works, ⚠️ works with a limit,
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it. It is the same download, even though the file name says `linux`.
 - A new CS2 build can stop CounterStrikeSharp until it is updated, so keep the server on a supported build.
 - Events sent after an outage show the time they reached Takaro, not the time they happened.
 

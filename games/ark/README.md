@@ -1,12 +1,12 @@
 # Takaro ARK: Survival Evolved Connector
 
-A native plugin that runs inside the **Linux** ARK: Survival Evolved dedicated server. Players do
+A native plugin that runs inside the ARK: Survival Evolved dedicated server. Needs a Linux server. No Windows version yet. Players do
 not install anything.
 
 ## Install
 
 You need: an ARK: Survival Evolved **Linux** dedicated server on build **21241282** (the plugin
-is a Linux library: there is no Windows build of it yet, and it refuses other builds), control over its start command, and a Takaro game server of type
+refuses other builds), control over its start command, and a Takaro game server of type
 **Generic** with its registration token.
 
 ### 1. Download
@@ -90,7 +90,7 @@ Checked on server build 21241282 (game version 361.7). ✅ works, ⚠️ works w
 | Modules | ✅ | |
 | Game name, version and icon | ⚠️ | Not checked yet. |
 | Other ARK maps | ⚠️ | Work, but only The Island has a map. |
-| Windows servers | ❌ | No Windows build of the plugin yet. |
+| Windows servers | ❌ | No Windows version yet. |
 | Other server builds | ❌ | The plugin refuses to load. |
 
 Developers: the source and build scripts are in [mod/](mod/) and [scripts/](scripts/).

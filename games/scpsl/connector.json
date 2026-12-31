@@ -3,7 +3,7 @@
   "tagline": "Native connector for SCP: Secret Laboratory dedicated servers: one LabAPI plugin that connects to Takaro itself, no sidecar.",
   "assetMode": "all",
   "requirements": [
-    "SCP: Secret Laboratory dedicated server (Steam app 996560), build named in the release; tested on Linux, a Windows server is not tested yet",
+    "SCP: Secret Laboratory dedicated server (Steam app 996560), build named in the release",
     "File access to the server's LabAPI folder",
     "Takaro registration token"
   ],
@@ -11,7 +11,7 @@
     {
       "pattern": "takaro-scpsl-*.zip",
       "label": "Server plugin",
-      "requires": "SCP: Secret Laboratory dedicated server (tested on Linux)",
+      "requires": "SCP: Secret Laboratory dedicated server",
       "hint": "Stop the server, unzip into its LabAPI folder, copy configs/global/Takaro/TakaroConfig.txt.example to TakaroConfig.txt next to it, set REGISTRATION_TOKEN and SERVER_NAME and start the server.",
       "required": true
     }

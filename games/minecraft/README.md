@@ -121,6 +121,7 @@ Checked on Fabric 26.2, Paper 1.21.11 and NeoForge 1.21.11, 2026-10-22, and Fabr
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it.
 - Items given by Takaro or the shop always arrive in default condition.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

@@ -1,7 +1,7 @@
 # Takaro Arma 3 Connector
 
-A server mod for Arma 3 dedicated servers on Linux and Windows that connects the server to Takaro
-by itself, without BattlEye RCon or an extra program. Players do not install anything.
+A server mod for Arma 3 dedicated servers that connects the server to Takaro by itself, without
+BattlEye RCon or an extra program. Works on Windows and Linux. Players do not install anything.
 
 ## Install
 
@@ -11,7 +11,7 @@ change, and a Takaro game server of type Generic with its registration token.
 ### 1. Download
 
 From https://takaro.io/connectors/arma3, download `takaro-arma3-25600558-<version>.zip`. The same file
-works on Linux and Windows.
+works on Windows and Linux.
 
 ### 2. Install
 

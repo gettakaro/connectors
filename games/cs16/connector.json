@@ -1,9 +1,9 @@
 {
   "name": "Counter-Strike 1.6",
-  "tagline": "Metamod plugin for Counter-Strike 1.6 dedicated servers that connects to Takaro itself, no sidecar. Tested on Linux and Windows.",
+  "tagline": "Metamod plugin for Counter-Strike 1.6 dedicated servers that connects to Takaro itself, no sidecar. Works on Windows and Linux.",
   "assetMode": "all",
   "requirements": [
-    "Counter-Strike 1.6 dedicated server (Steam app 90); tested on Linux and Windows",
+    "Counter-Strike 1.6 dedicated server (Steam app 90) on Windows or Linux",
     "Metamod-R on the server; ReHLDS recommended",
     "Takaro registration token"
   ],

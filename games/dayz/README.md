@@ -98,6 +98,7 @@ Checked on DayZ 1.30.164484 (Linux server, Steam build 27258642), 2026-12-15. âœ
 
 - DayZ has no levels or skills, so there is no player progression.
 - When the DayZ server is stopped outside Takaro (not with Takaro's shutdown), Takaro marks the players offline at its next check instead of right away.
-- Checked on a Linux server. A Windows server uses the same two files but has not been checked yet.
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it. Use the same two files, even though
+  their names say `linux`.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

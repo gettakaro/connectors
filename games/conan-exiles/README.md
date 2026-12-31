@@ -1,7 +1,7 @@
 # Takaro Conan Exiles Connector
 
-A native connector that runs inside the Conan Exiles dedicated server: a preloaded library on
-Linux, a `winmm.dll` on Windows. No RCON and no mod. Players do not install anything.
+A native connector that runs inside the Conan Exiles dedicated server. Works on Windows and Linux.
+No RCON and no mod. Players do not install anything.
 
 ## Install
 
@@ -15,8 +15,8 @@ From https://takaro.io/connectors/conan-exiles, download the zip for your platfo
 
 | Server | Download |
 |---|---|
-| Linux | `takaro-conan-exiles-native-linux-<build>-<version>.zip` |
 | Windows | `takaro-conan-exiles-native-windows-<build>-<version>.zip` |
+| Linux | `takaro-conan-exiles-native-linux-<build>-<version>.zip` |
 
 Do not use the `conan-exiles-dev` or `pr-*` pre-releases.
 

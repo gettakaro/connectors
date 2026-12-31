@@ -5,9 +5,8 @@ It needs no RocketMod, OpenMod or other plugin framework. Players do not install
 
 ## Install
 
-You need: an Unturned dedicated server (Steam app 1110390) on Windows or Linux (tested on Linux;
-a Windows server is not tested yet) and a Takaro game server of type Generic with its
-registration token.
+You need: an Unturned dedicated server (Steam app 1110390) and a Takaro game server of type
+Generic with its registration token.
 
 ### 1. Download
 
@@ -85,6 +84,7 @@ Checked on Unturned 3.26.3.16 (Linux server), 2026-12-03. ✅ works, ⚠️ work
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it. It is the same download, even though the file name says `linux`.
 - `slay` is not in the default console allowlist, because in Unturned it also bans the player
   permanently.
 

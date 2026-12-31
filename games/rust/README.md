@@ -1,7 +1,7 @@
 # Takaro Rust Connector
 
-One plugin file for **Carbon** or **Oxide/uMod** that connects a Rust dedicated server (Linux or
-Windows) to Takaro. Players do not install anything.
+One plugin file for **Carbon** or **Oxide/uMod** that connects a Rust dedicated server to
+Takaro. Players do not install anything.
 
 ## Install
 
@@ -98,6 +98,7 @@ Checked on Rust build 27502668 with Carbon v2.0.273, 2026-12-20. ✅ works, ⚠�
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it.
 - The first start on a new map pauses the server for a few seconds while it draws the world map.
 - Only Rust build 27502668 with Carbon v2.0.273 is checked; other builds likely work.
 

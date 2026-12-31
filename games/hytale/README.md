@@ -1,6 +1,6 @@
 # Takaro Hytale Connector
 
-A Java plugin for Hytale dedicated servers (Windows or Linux) that connects the server to Takaro
+A Java plugin for Hytale dedicated servers that connects the server to Takaro
 by itself, with no extra program to run. Players do not install anything. It is maintained by the Takaro team (MIT licence, see
 [LICENSE](LICENSE)).
 
@@ -92,6 +92,7 @@ Checked on Hytale server 0.8.3, 2026-12-18. ✅ works, ⚠️ works with a limit
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it.
 - Hytale is in early access and its server API changes between updates; use the jar built for
   your server version.
 - Players and levels: Hytale has no level or skill system for Takaro to read.

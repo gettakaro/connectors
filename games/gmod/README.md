@@ -1,7 +1,7 @@
 # Takaro Garry's Mod Connector
 
-A server addon that connects a Garry's Mod dedicated server (Linux or Windows) to Takaro. Players do
-not install anything.
+A server addon that connects a Garry's Mod dedicated server to Takaro. Works on Windows and Linux.
+Players do not install anything.
 
 ## Install
 
@@ -12,8 +12,8 @@ You need: a Garry's Mod dedicated server you can upload files to, and a Takaro g
 
 From https://takaro.io/connectors/gmod, download the zip for your server's system:
 
-- Linux: `takaro-gmod-linux-<build>-<version>.zip`
 - Windows: `takaro-gmod-windows-<build>-<version>.zip`
+- Linux: `takaro-gmod-linux-<build>-<version>.zip`
 
 ### 2. Install
 

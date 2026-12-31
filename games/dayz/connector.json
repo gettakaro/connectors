@@ -3,7 +3,7 @@
   "tagline": "Server mod plus a small sidecar that connect a DayZ dedicated server to Takaro; players install nothing.",
   "assetMode": "all",
   "requirements": [
-    "DayZ server 1.30 (Linux tested)",
+    "DayZ server 1.30",
     "Takaro registration token",
     "Node.js 22 or Docker on the server host"
   ],

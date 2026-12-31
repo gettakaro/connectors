@@ -1,7 +1,7 @@
 # Takaro Counter-Strike: Source Connector
 
 A SourceMod plugin with two small extensions that connects a Counter-Strike: Source dedicated server to
-Takaro. Tested on Linux; a Windows server is not tested yet. Players do not install anything.
+Takaro. Players do not install anything.
 
 ## Install
 
@@ -91,6 +91,7 @@ Checked on Counter-Strike: Source server version 11003710 (Steam build 25338297,
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it.
 - Bots are not Takaro players by default; killing one counts as an entity kill.
 - Money given by Takaro stops at 16000, the game's own limit.
 - A player carries one weapon per slot. A weapon given for a slot that is already full (for example a

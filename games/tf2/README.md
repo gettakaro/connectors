@@ -1,7 +1,7 @@
 # Takaro Team Fortress 2 Connector
 
 A SourceMod plugin with two small extensions that connects a Team Fortress 2 dedicated server
-(Windows or Linux) to Takaro. Players do not install anything.
+to Takaro. Works on Windows and Linux. Players do not install anything.
 
 ## Install
 

@@ -1,6 +1,6 @@
 {
   "name": "VEIN",
-  "tagline": "Native connector for a VEIN Linux dedicated server.",
+  "tagline": "Native connector for a VEIN Linux dedicated server (no Windows version yet).",
   "assetMode": "all",
   "requirements": [
     "Takaro registration token",

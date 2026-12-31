@@ -1,12 +1,11 @@
 # Takaro RuneScape: Dragonwilds Connector
 
-A native library that the RuneScape: Dragonwilds **Linux** dedicated server preloads. Players do
+A native library that the RuneScape: Dragonwilds dedicated server preloads. Needs a Linux server. No Windows version yet. Players do
 not install anything.
 
 ## Install
 
-You need: a Dragonwilds **Linux** dedicated server (the connector is a Linux library; there is no
-Windows build of it yet) whose launch command you can change, with
+You need: a Dragonwilds **Linux** dedicated server whose launch command you can change, with
 `RSDragonwildsServer-Linux-Shipping.sym` next to the server binary (SteamCMD downloads it), its
 `OwnerId` set to the owner's EOS Player ID (bottom of the game client's Settings), and a Takaro game
 server of type **Generic** with its registration token.

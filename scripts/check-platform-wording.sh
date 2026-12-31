@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Fails when a published connector text says a connector works on one server OS "only" (or a
 # similar phrase) without giving the reason. Server owners read "Linux only" as "impossible on
-# Windows", when usually nobody has tested it yet. Write what was tested instead:
-#   "Tested on Linux; a Windows server is not tested yet."
-#   "Works on Windows and Linux (tested on Linux)."   (a mod that runs wherever the server runs)
+# Windows", when usually nobody has tested it yet. Write one of these instead (which one:
+# games/README-template.md, Rules):
+#   "Works on Windows and Linux."                        (tested on both)
+#   "Not tested on Windows yet. Tell us if you try it."  (one line in Known issues)
+#   "Needs a Linux server. No Windows version yet."      (no Windows build of the connector)
 # Keep "only" for an OS that is really impossible (for example the game ships no server build for
 # it), say why, and put an allow marker on the same line or the line above:
 #   <!-- platform-only: the game has no Linux server build -->
@@ -51,8 +53,8 @@ done
 if [ "$status" -ne 0 ]; then
   cat >&2 <<'MSG'
 
-Platform wording: say which server OS was tested ("Tested on Linux; a Windows server is not
-tested yet"), not that the connector works on one OS only. If the other OS is truly impossible,
+Platform wording: do not say that the connector works on one OS only. Use the wording in
+games/README-template.md (Rules), such as "Not tested on Windows yet. Tell us if you try it.". If the other OS is truly impossible,
 give the reason and add <!-- platform-only: <reason> --> on that line or the line above.
 MSG
 fi

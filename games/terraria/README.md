@@ -1,6 +1,6 @@
 # Takaro Terraria Connector
 
-Connects a Terraria server running **TShock** (Linux or Windows) to Takaro with two server-side
+Connects a Terraria server running **TShock** to Takaro with two server-side
 parts: a TShock plugin and a bridge that runs next to the server. Install both. Players do not
 install anything.
 
@@ -161,6 +161,7 @@ Checked on TShock 6.2.1 (Terraria 1.4.5.8), 2026-10-22. ✅ works, ⚠️ works 
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it.
 - Players are known by character name only: renaming a character makes a new player in Takaro.
 - Players need a client of the same Terraria version as the server.
 - Takaro shows a timed ban as permanent after its ban sync; the ban still ends on time.

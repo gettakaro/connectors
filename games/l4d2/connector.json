@@ -1,9 +1,9 @@
 {
   "name": "Left 4 Dead 2",
-  "tagline": "SourceMod plugin for Left 4 Dead 2 dedicated servers that connects to Takaro itself, no sidecar. Tested on Linux; a Windows server is not tested yet.",
+  "tagline": "SourceMod plugin for Left 4 Dead 2 dedicated servers that connects to Takaro itself, no sidecar.",
   "assetMode": "pick-one",
   "requirements": [
-    "Left 4 Dead 2 dedicated server (Steam app 222860); tested on Linux, a Windows server is not tested yet",
+    "Left 4 Dead 2 dedicated server (Steam app 222860)",
     "MetaMod:Source 1.12 and SourceMod 1.13 on the server",
     "Takaro registration token"
   ],

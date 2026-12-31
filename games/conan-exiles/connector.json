@@ -1,6 +1,6 @@
 {
   "name": "Conan Exiles",
-  "tagline": "Native connector inside the Conan Exiles dedicated server (Linux or Windows): no sidecar, no RCON, no mod.",
+  "tagline": "Native connector inside the Conan Exiles dedicated server: no sidecar, no RCON, no mod. Works on Windows and Linux.",
   "assetMode": "pick-one",
   "requirements": [
     "Takaro registration token",

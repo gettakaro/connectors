@@ -1,12 +1,11 @@
 # Takaro Voxel Turf Connector
 
-A server mod plus a small relay program for Voxel Turf dedicated servers, tested on Windows, that
+A server mod plus a small relay program for Voxel Turf dedicated servers that
 connect the server to Takaro. Players do not install anything.
 
 ## Install
 
-You need: a Voxel Turf dedicated server (the "Voxel Turf Dedicated Server" tool, Steam app 526340,
-tested on Windows) and a Takaro game server of type Generic with its registration token.
+You need: a Voxel Turf dedicated server (the "Voxel Turf Dedicated Server" tool, Steam app 526340) and a Takaro game server of type Generic with its registration token.
 
 ### 1. Download
 
@@ -94,6 +93,7 @@ Checked on Voxel Turf 1.9.10 (Windows server), 2026-12-16. ✅ works, ⚠️ wor
 
 ## Known issues
 
+- Not tested on Linux yet; the zip does hold a Linux relay, `takaro-relay/takaro-voxelturf`. [Tell us](https://aka.takaro.io/discord) if you try it.
 - A banned player who tries to join gets in for a moment and is then removed with the reason in
   chat; Voxel Turf's own ban list only takes bans from an in-game admin.
 - After a kick or ban, the game shows the player "Connection to server has timed out"; the reason

@@ -1,11 +1,11 @@
 # Takaro SCP: Secret Laboratory Connector
 
-A plain LabAPI plugin for the dedicated server that connects the server to Takaro by itself. Tested
-on Linux; a Windows server is not tested yet. Players do not install anything.
+A plain LabAPI plugin for the dedicated server that connects the server to Takaro by itself. Players
+do not install anything.
 
 ## Install
 
-You need: an SCP: Secret Laboratory dedicated server (Steam app 996560, tested on Linux) and a
+You need: an SCP: Secret Laboratory dedicated server (Steam app 996560) and a
 Takaro game server of type Generic with its registration token.
 
 ### 1. Download
@@ -82,6 +82,7 @@ Checked on SCP: Secret Laboratory 14.2.9 (Linux server), 2026-12-22. ✅ works, 
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it. It is the same download, even though the file name says `linux`.
 - SCP:SL has no text chat, so players use the console (`~`) to talk to Takaro.
 - Items and teleports do not carry over to the next round.
 - After decontamination, Light Containment rooms are deadly, as in the game.

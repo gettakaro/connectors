@@ -1,10 +1,10 @@
 {
   "name": "Dune: Awakening",
-  "tagline": "Sidecar for a self-hosted Dune: Awakening battlegroup, with an optional native plugin.",
+  "tagline": "Sidecar for a self-hosted Dune: Awakening battlegroup, with an optional native plugin. Needs a Linux server, no Windows version yet.",
   "assetMode": "pick-one",
   "requirements": [
     "Takaro registration token",
-    "Self-hosted battlegroup with a Funcom self-hosting token",
+    "Self-hosted battlegroup on a Linux server, with a Funcom self-hosting token",
     "AVX2 CPU and ~16 GB RAM for one map server",
     "Docker Compose or Node.js 22 with access to the battlegroup's Postgres and game RabbitMQ"
   ],

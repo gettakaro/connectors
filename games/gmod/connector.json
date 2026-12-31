@@ -3,7 +3,7 @@
   "tagline": "Server addon for Garry's Mod dedicated servers that connects to Takaro itself, no sidecar.",
   "assetMode": "pick-one",
   "requirements": [
-    "Garry's Mod dedicated server (Steam app 4020) on Linux or Windows",
+    "Garry's Mod dedicated server (Steam app 4020) on Windows or Linux",
     "File access to the server's garrysmod folder",
     "Takaro registration token"
   ],

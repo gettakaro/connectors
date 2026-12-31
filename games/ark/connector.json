@@ -1,6 +1,6 @@
 {
   "name": "ARK: Survival Evolved",
-  "tagline": "Exact-build native Linux connector for ARK dedicated servers; the plugin connects to Takaro itself.",
+  "tagline": "Exact-build native Linux connector for ARK dedicated servers; the plugin connects to Takaro itself. No Windows version yet.",
   "assetMode": "all",
   "requirements": [
     "ARK Linux dedicated server build 21241282 with the cataloged executable SHA-256",

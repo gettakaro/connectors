@@ -1,11 +1,11 @@
 # Takaro Dune: Awakening Connector
 
-Connects a self-hosted Dune: Awakening battlegroup to Takaro (tested on Linux): a required sidecar, plus an
+Connects a self-hosted Dune: Awakening battlegroup to Takaro. Needs a Linux server. No Windows version yet. It is a required sidecar, plus an
 optional map-server plugin for live positions and entity kills. Players do not install anything.
 
 ## Install
 
-You need: a self-hosted Dune battlegroup, Docker Compose (or Node.js 22) on a host that can reach
+You need: a self-hosted Dune battlegroup on Linux, Docker Compose (or Node.js 22) on a host that can reach
 the battlegroup's Postgres and game RabbitMQ, and a Takaro game server of type **Generic** with its
 registration token.
 

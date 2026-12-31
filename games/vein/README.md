@@ -1,12 +1,11 @@
 # Takaro VEIN Connector
 
-A native library that runs inside the VEIN **Linux** dedicated server: you copy two files, with no
-startup-line change. Players do not install anything.
+A native library that runs inside the VEIN dedicated server: you copy two files, with no
+startup-line change. Needs a Linux server. No Windows version yet. Players do not install anything.
 
 ## Install
 
-You need: a VEIN **Linux** dedicated server you can upload files to (there is no Windows build of the
-connector yet), and a Takaro game server of type **Generic** with its registration token.
+You need: a VEIN **Linux** dedicated server you can upload files to, and a Takaro game server of type **Generic** with its registration token.
 
 ### 1. Download
 

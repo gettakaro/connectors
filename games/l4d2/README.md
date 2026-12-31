@@ -1,7 +1,7 @@
 # Takaro Left 4 Dead 2 Connector
 
 A SourceMod plugin with two small extensions that connects a Left 4 Dead 2 dedicated server to
-Takaro. Tested on Linux; a Windows server is not tested yet. Players do not install anything.
+Takaro. Players do not install anything.
 
 ## Install
 
@@ -92,6 +92,7 @@ Checked on Left 4 Dead 2 server version 2.2.4.3 (Steam build 26770943, Linux ser
 
 ## Known issues
 
+- Not tested on Windows yet. [Tell us](https://aka.takaro.io/discord) if you try it.
 - Bots are not Takaro players by default; killing one counts as an entity kill.
 - An empty Left 4 Dead 2 server normally sleeps; the connector keeps it awake. Set
   `takaro_l4d2_keep_awake 0` only if you accept the server showing offline while empty.
