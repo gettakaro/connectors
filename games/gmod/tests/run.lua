@@ -219,7 +219,7 @@ local function actionRig(cfg)
 	r.players, r.bans, r.saves = Players.new({ { gameId = A, name = "Al", position = { x = 9, y = 9, z = 9 } } }), Bans.new(), 0
 	r.actions = Actions.new({
 		host = host, config = config.parse(cfg or ""), players = r.players, bans = r.bans, catalog = catalog, emitLogs = true, readsConsole = true,
-		profile = Profile.new("1.0.0", "2026", "PNG", "abc", host.base64), saveBans = function() r.saves = r.saves + 1 end,
+		profile = Profile.new("1.0.0", "2026", "PNG", "abc", host.base64), saveBans = function() r.saves = r.saves + 1 return r.saveFails == nil, r.saveFails end,
 	})
 	function r.call(action, args)
 		local n, res, err = 0
@@ -277,6 +277,26 @@ test("bans", function()
 	r.call("banPlayer", { gameId = B }) eq(#r.call("listBans", {}), 0, "no name") assert(r.bans:active(B, r.t))
 	r.call("unbanPlayer", { gameId = B }) eq(r.bans:active(B, r.t), nil)
 	eq(select(2, r.call("banPlayer", { gameId = "BOT_x" })).code, "invalid_args") eq(select(2, r.call("banPlayer", { gameId = A, expiresAt = "x" })).code, "invalid_args")
+end)
+test("a ban that cannot be saved is undone and refused", function()
+	local r = actionRig()
+	r.call("banPlayer", { gameId = A, reason = "kept", expiresAt = "2026-12-09T10:00:00Z" })
+	r.saveFails = "disk full" local n = #r.calls
+	local _, err = r.call("banPlayer", { gameId = A, reason = "new" }) eq(err.code, "game_error") eq(r.bans:active(A, r.t).reason, "kept")
+	eq(#r.calls, n, "nobody kicked")
+	_, err = r.call("unbanPlayer", { gameId = A }) eq(err.code, "game_error") eq(r.bans:active(A, r.t).reason, "kept")
+	_, err = r.call("banPlayer", { gameId = B, reason = "x" }) eq(err.code, "game_error") eq(r.bans.byId[B], nil)
+end)
+test("unreadable saved bans: nothing changed or listed", function()
+	eq(Bans.decode('[{"gameId":"' .. A .. '","reason":"r","expiresAt":5}]')[1].expiresAt, 5) eq(#Bans.decode("[]"), 0)
+	for _, bad in ipairs({ "", "{broken", "{}", '{"a":1}', "null", '[{"gameId":"' .. A .. '"},{"reason":"no id"}]', '[{"gameId":"' .. A .. '","expiresAt":"soon"}]', "[1]" }) do
+		eq(Bans.decode(bad), nil, bad)
+	end
+	local r = actionRig() r.bans:add(A, "Al", "kept") r.bans.problem = "unreadable"
+	for _, call in ipairs({ { "listBans", {} }, { "banPlayer", { gameId = B } }, { "unbanPlayer", { gameId = A } } }) do
+		local _, err = r.call(call[1], call[2]) eq(err.code, "game_error", call[1]) eq(err.message:find("unreadable", 1, true) ~= nil, true)
+	end
+	eq(r.saves, 0, "nothing written") eq(r.bans:active(A, r.t).reason, "kept") eq(r.bans.byId[B], nil)
 end)
 test("teleport and shutdown", function()
 	local r = actionRig()

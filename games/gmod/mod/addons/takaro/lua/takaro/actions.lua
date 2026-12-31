@@ -25,7 +25,7 @@ local MAX_ENTITIES = 25 -- per giveItem; each one is a physical object next to t
 
 local function fail(code, message) error({ code = code, message = message }, 0) end
 
--- deps: host, config, players, bans, catalog, profile, map (optional), saveBans(), emitLogs (bool), readsConsole (bool)
+-- deps: host, config, players, bans, catalog, profile, map (optional), saveBans() -> saved, why, emitLogs (bool), readsConsole (bool)
 function Actions.new(deps) return setmetatable(deps, Actions) end
 
 function Actions:manifest()
@@ -213,10 +213,21 @@ function handlers:banPlayer(a, reply)
 	local live = self.host.find(id)
 	local name = live and live.name or self.players:name(id) or text(row.name)
 	if name == id then name = nil end
-	self.bans:add(id, name, reason, expires)
-	self.saveBans()
+	self:changeBan(id, function() self.bans:add(id, name, reason, expires) end)
 	if live then self.host.kick(id, Actions.banText(self.bans.byId[id])) end
 	reply(json.null)
+end
+
+-- A change that cannot be saved is undone and refused: the player would be free again after a restart.
+function Actions:changeBan(id, change)
+	if self.bans.problem then fail("game_error", self.bans.problem) end
+	local before = self.bans.byId[id]
+	change()
+	local saved, why = self.saveBans()
+	if not saved then
+		self.bans.byId[id] = before
+		fail("game_error", "the ban list could not be saved: " .. tostring(why))
+	end
 end
 
 function Actions.banText(ban)
@@ -226,14 +237,14 @@ end
 
 function handlers:unbanPlayer(a, reply)
 	local id = requirePlayerId(a)
-	self.bans:remove(id)
-	self.saveBans()
+	self:changeBan(id, function() self.bans:remove(id) end)
 	if Players.isSteamId(id) then self.host.engineUnban(id) end
 	reply(json.null)
 end
 
 -- A row without a real name is left out: Takaro needs a name and would write a made-up one onto the player.
 function handlers:listBans(_, reply)
+	if self.bans.problem then fail("game_error", self.bans.problem) end
 	local out, seen = json.array({}), {}
 	local function add(id, name, reason, expires)
 		name = name or self.players:name(id)
