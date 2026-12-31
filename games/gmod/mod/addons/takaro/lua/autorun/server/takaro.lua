@@ -71,22 +71,56 @@ local function identity()
 	return saved
 end
 
--- Two copies, written one after the other: a write that is cut off never takes every ban with it.
-local savedBans = read("bans") or read("bans_copy")
-if not savedBans and (file.Exists("takaro/bans.json", "DATA") or file.Exists("takaro/bans_copy.json", "DATA")) then
-	log("error", "data/takaro/bans.json is damaged: the bans made through Takaro are gone, ban those players again")
+-- Two copies, written one after the other: a write that is cut off never takes every ban with it. When neither can be
+-- read, both are copied aside and bans are neither changed nor listed until someone fixes them: saving would overwrite
+-- every ban, and an empty list makes Takaro forget its own.
+local function loadBans()
+	local damaged = {}
+	for _, name in ipairs({ "bans", "bans_copy" }) do
+		local text = file.Read("takaro/" .. name .. ".json", "DATA")
+		if text then
+			local rows, why = Bans.decode(text)
+			if rows then
+				if #damaged > 0 then log("warn", "data/takaro/bans.json cannot be read, using bans_copy.json") end
+				return rows
+			end
+			log("error", "data/takaro/" .. name .. ".json cannot be read: " .. why)
+			damaged[#damaged + 1] = text
+		end
+	end
+	for _, text in ipairs(damaged) do
+		local copy = "takaro/bans_unreadable_" .. util.SHA256(text):sub(1, 12) .. ".json"
+		if not file.Exists(copy, "DATA") then file.Write(copy, text) end
+	end
+	return nil, #damaged > 0
 end
+local savedBans, damagedBans = loadBans()
 local players, bans = Players.new(read("players")), Bans.new(savedBans)
+local aside = file.Find("takaro/bans_unreadable_*.json", "DATA")
+if damagedBans or aside[1] then
+	bans.problem = "the saved bans could not be read" .. (aside[1] and ", they are in data/takaro/" .. aside[1] or "")
+		.. ": put them back into data/takaro/bans.json, delete the copy and restart the server"
+	log("error", bans.problem)
+end
+-- True once both copies hold the list; a failed first write leaves the second copy as it was.
 local function saveBans()
-	local rows = bans:list(os.time())
-	write("bans", rows)
-	write("bans_copy", rows)
+	if bans.problem then return false, bans.problem end
+	local text = json.encode(bans:list(os.time()))
+	for i, name in ipairs({ "bans", "bans_copy" }) do
+		local path = "takaro/" .. name .. ".json"
+		file.Write(path, text) -- reports nothing: only reading it back shows a full disk or a read-only file
+		if file.Read(path, "DATA") ~= text then
+			if i == 1 then return false, "data/takaro/bans.json could not be written" end
+			log("warn", "data/takaro/bans_copy.json could not be written")
+		end
+	end
+	return true
 end
 
 -- When this server process started, the same in every Lua state of one process.
 local process = os.time() - SysTime()
--- Events that wait belong to one Takaro server; with another identity or address they are dropped.
-local server = util.SHA256(config.url .. "|" .. identity())
+-- Events that wait belong to one Takaro server; with another registration token, identity or address they are dropped.
+local server = util.SHA256(config.url .. "|" .. identity() .. "|" .. config.registrationToken)
 local previous = read("session") or {}
 if previous.server ~= server then previous = {} end
 local sameProcess = math.abs((previous.process or 0) - process) < 3
