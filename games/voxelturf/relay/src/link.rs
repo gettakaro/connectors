@@ -5,7 +5,8 @@
 //! first address that reached it after a start, so the relay always uses the same local port. Datagrams over about
 //! 8 kB are dropped by the engine, so messages travel in numbered parts that the other side acknowledges.
 //!
-//!   H <relayEpoch>                        hello, every second; the game answers H <gameEpoch> <relayEpoch>
+//!   H <relayEpoch> [new]                  hello, every second; the game answers H <gameEpoch> <relayEpoch>.
+//!                                         "new": the relay works for another Takaro game server, drop the queue
 //!   D <epoch> <id> <part> <total> <text>  one part of a message
 //!   A <epoch> <id> <part>                 acknowledgement of one part
 use crate::actions::Failure;
@@ -14,6 +15,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{SocketAddr, UdpSocket};
 use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -59,6 +61,9 @@ pub struct Link {
     epoch: String,
     log: Arc<Log>,
     state: Mutex<State>,
+    /// Set while the relay works for another Takaro game server than the last time: every hello then asks the game
+    /// to drop what it queued for the earlier one.
+    fresh: AtomicBool,
 }
 
 impl Link {
@@ -66,7 +71,7 @@ impl Link {
         let sock = UdpSocket::bind(bind)?;
         sock.set_read_timeout(Some(Duration::from_millis(50)))?;
         let epoch = crate::time::now_ms().to_string();
-        Ok(Arc::new(Link { sock, game, secret, epoch, log, state: Mutex::default() }))
+        Ok(Arc::new(Link { sock, game, secret, epoch, log, state: Mutex::default(), fresh: AtomicBool::new(false) }))
     }
 
     pub fn local_addr(&self) -> Option<SocketAddr> {
@@ -75,6 +80,15 @@ impl Link {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// See `fresh`: on until the game's hello shows it started over.
+    pub fn set_fresh(&self, on: bool) {
+        self.fresh.store(on, SeqCst);
+    }
+
+    pub fn is_fresh(&self) -> bool {
+        self.fresh.load(SeqCst)
     }
 
     pub fn connected(&self) -> bool {
@@ -250,7 +264,8 @@ impl Link {
             loop {
                 if last_hello.is_none_or(|t| t.elapsed() >= HELLO_EVERY) {
                     last_hello = Some(Instant::now());
-                    me.raw(&format!("H {}", me.epoch));
+                    let fresh = if me.fresh.load(SeqCst) { " new" } else { "" };
+                    me.raw(&format!("H {}{fresh}", me.epoch));
                     let mut s = me.lock();
                     s.inbox.retain(|_, v| v.2.elapsed() < Duration::from_secs(60));
                     let quiet = !s.heard.is_some_and(|t| t.elapsed() < QUIET);

@@ -34,6 +34,8 @@ pub struct App {
     unbans: Mutex<BTreeMap<String, String>>,
     /// Whether the game has the bans of bans.json in its own list since it last (re)connected.
     bans_synced: Mutex<bool>,
+    /// takaro-data/account and the hash to write there once the game has dropped what it queued before.
+    account: Mutex<Option<(PathBuf, String)>>,
 }
 
 type AfterReply = Box<dyn FnOnce(&App) + Send>;
@@ -44,9 +46,20 @@ thread_local! {
 impl App {
     pub fn new(cfg: Config, data: Option<PathBuf>, link: Arc<Link>, log: Arc<Log>) -> Arc<App> {
         let file = |name: &str| data.as_ref().map(|d| d.join(name));
+        let players = Registry::new(file("players.json"));
+        let mut account = None;
+        if let Some(path) = file("account") {
+            if let Some(hash) = new_account(&cfg, &path, &log) {
+                // Who was online, and what the game still holds, belonged to the earlier game server.
+                players.forget_online();
+                players.save();
+                link.set_fresh(true);
+                account = Some((path, hash));
+            }
+        }
         let app = Arc::new(App {
-            players: Registry::new(file("players.json")),
-            bans: Bans::new(file("bans.json")),
+            players,
+            bans: Bans::new(file("bans.json"), Some(log.clone())),
             link,
             profile: Profile::default(),
             map: Map::new(data.as_ref().map(|d| d.join("map")).filter(|d| std::fs::create_dir_all(d).is_ok()), log.clone()),
@@ -56,6 +69,7 @@ impl App {
             log_budget: Mutex::new((Instant::now(), 0, 0)),
             unbans: Mutex::default(),
             bans_synced: Mutex::new(false),
+            account: Mutex::new(account),
             cfg,
             log,
         });
@@ -77,6 +91,10 @@ impl App {
     }
 
     fn emit(&self, kind: &str, data: Value) {
+        // Without a registration token there is no Takaro game server to collect player data for.
+        if self.cfg.registration_token.is_empty() {
+            return;
+        }
         if let Some(c) = self.client.get() {
             c.event(kind, data);
         }
@@ -134,8 +152,22 @@ impl App {
                 }
             },
         };
+        if self.link.is_fresh() && command != "hello" {
+            // Queued by the game for the game server this relay worked for before (a mod older than the relay
+            // ignores the hello's "new"); its hello settles who is online now.
+            self.log.debug(&format!("dropped '{command}' queued for the earlier Takaro game server"));
+            return;
+        }
         match command {
-            "hello" => self.hello(&v),
+            "hello" => {
+                if let Some((path, hash)) = self.account.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                    if !crate::players::write_atomic(&path, &hash) {
+                        self.log.warn(&format!("could not write {}", path.display()));
+                    }
+                }
+                self.link.set_fresh(false);
+                self.hello(&v)
+            }
             "players" => self.snapshot(&v),
             "join" => self.joined(&v),
             "leave" => self.left(&v),
@@ -442,6 +474,22 @@ impl App {
     }
 }
 
+/// The hash of the Takaro game server TakaroConfig.txt names (URL, identity and registration token) when it is not
+/// the one in takaro-data/account, or when that is not known. Only the hash is kept there, written after the game has
+/// dropped what it queued for the earlier one.
+fn new_account(cfg: &Config, path: &std::path::Path, log: &Log) -> Option<String> {
+    let key = format!("{}\n{}\n{}", cfg.ws_url.trim_end_matches('/'), cfg.identity_token, cfg.registration_token);
+    let hash: String = ring::digest::digest(&ring::digest::SHA256, key.as_bytes()).as_ref().iter().map(|b| format!("{b:02x}")).collect();
+    let before = std::fs::read_to_string(path).ok();
+    if before.as_deref().map(str::trim) == Some(hash.as_str()) {
+        return None;
+    }
+    if before.is_some() {
+        log.info("TakaroConfig.txt names another Takaro game server than before: events the game queued for the earlier one are dropped");
+    }
+    Some(hash)
+}
+
 /// Lines the server writes all the time without anything happening: chunk loading, the "port unreachable" echo of the
 /// external API while the relay was away, vehicle spawn retries.
 /// A server log line as Takaro shows it: the game's colour codes and other control bytes out, tabs kept, 2000 chars at most.
@@ -486,6 +534,27 @@ impl Handler for App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn another_game_server_is_noticed_and_a_restart_is_not() {
+        let dir = std::env::temp_dir().join(format!("takaro-account-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("account");
+        let log = crate::log::Log::new(None, false);
+        let mut cfg = crate::config::Config { registration_token: "A".into(), ..Default::default() };
+        let seen = |cfg: &crate::config::Config| super::new_account(cfg, &path, &log).map(|h| crate::players::write_atomic(&path, &h)).is_some();
+        assert!(seen(&cfg), "unknown before");
+        assert!(!seen(&cfg), "same server after a restart");
+        assert!(!std::fs::read_to_string(&path).unwrap().contains('A'), "only a hash is kept");
+        cfg.registration_token = "B".into();
+        assert!(seen(&cfg), "token changed");
+        cfg.identity_token = "other".into();
+        assert!(seen(&cfg), "identity changed");
+        cfg.ws_url = "wss://elsewhere/".into();
+        assert!(seen(&cfg), "URL changed");
+        assert!(!seen(&cfg));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn log_text_drops_colour_codes() {
         assert_eq!(super::log_text("> #1: \u{3}Kicked:\tbye"), "> #1: Kicked:\tbye");
