@@ -751,41 +751,130 @@ end
 
 -- ---------------------------------------------------------------- moderation
 
+-- Loads takaro-bans.json. A file that exists but cannot be read or parsed is copied aside and never overwritten:
+-- ban, unban and listBans then answer an error (bansBroken) until it is fixed and the server restarted, so a damaged
+-- file never turns into an empty ban list that Takaro prunes or the next ban overwrites.
 function Game:load_bans()
   self.bans = {}
-  local text = self.fs and self.fs.read(self.dir .. "/" .. M.BANS_FILE)
-  if not text then return end
-  local ok, list = pcall(json.decode, text)
-  if ok and type(list) == "table" then
-    for _, b in ipairs(list) do
-      if type(b) == "table" and util.opt_string(b.gameId) then self.bans[b.gameId] = b end
+  self.bansBroken = nil
+  if not self.fs then return end
+  local path = self.dir .. "/" .. M.BANS_FILE
+  local text, err, code = self.fs.read(path)
+  if not text then
+    if err == nil or code == 2 then return end -- no file yet: no bans
+    self.bansBroken = string.format("%s cannot be read (%s)", M.BANS_FILE, tostring(err))
+  else
+    local ok, list = pcall(json.decode, text)
+    if not (ok and util.is_array(list)) then
+      local copy = path .. ".unreadable-" .. os.time()
+      local copied = self.fs.write(copy, text) == true
+      self.bansBroken = string.format("%s is not a valid ban list (%s)", M.BANS_FILE,
+        copied and ("copied to " .. copy) or "a copy could not be written")
+    else
+      for _, b in ipairs(list) do
+        if type(b) == "table" and util.opt_string(b.gameId) then self.bans[b.gameId] = b end
+      end
     end
+  end
+  if self.bansBroken and self.log then
+    self.log:error("%s; bans are not loaded and the file is left as it is: fix or remove it, then restart", self.bansBroken)
   end
 end
 
+-- The error ban, unban and listBans answer while takaro-bans.json could not be loaded; nil when it loaded.
+function Game:bans_unavailable()
+  if not self.bansBroken then return nil end
+  return { ok = false, reason = "game_error: " .. self.bansBroken .. "; fix or remove it, then restart the server" }
+end
+
+-- Writes takaro-bans.json; true when it was written.
 function Game:save_bans()
-  if not self.fs then return end
+  if not self.fs then return true end
   local list = {}
   for _, b in pairs(self.bans) do
     list[#list + 1] = { gameId = b.gameId, account = b.account, name = b.name, reason = b.reason, expiresAt = b.expiresAt }
   end
   table.sort(list, function(a, b) return a.gameId < b.gameId end)
-  self.fs.write(self.dir .. "/" .. M.BANS_FILE, json.encode(list))
+  local ok = self.fs.write(self.dir .. "/" .. M.BANS_FILE, json.encode(list)) == true
+  self.bansUnsaved = not ok or nil
+  if not ok and self.log then self.log:error("cannot write %s", M.BANS_FILE) end
+  return ok
 end
 
--- ISO 8601 (UTC) -> Unix seconds without os.time (which cannot represent Takaro's permanent-ban date 3021-01-01 on
--- Windows). nil when unparsable.
-function M.iso_to_epoch(s)
-  local y, mo, d, h, mi, se = tostring(s or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T?(%d?%d?):?(%d?%d?):?(%d?%d?)")
-  if not y then return nil end
-  y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
+local function days_from_civil(y, mo, d)
   local yy = mo <= 2 and y - 1 or y
   local era = (yy >= 0 and yy or yy - 399) // 400
   local yoe = yy - era * 400
   local doy = (153 * (mo + (mo > 2 and -3 or 9)) + 2) // 5 + d - 1
   local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-  local days = era * 146097 + doe - 719468
-  return days * 86400 + (tonumber(h) or 0) * 3600 + (tonumber(mi) or 0) * 60 + (tonumber(se) or 0)
+  return era * 146097 + doe - 719468
+end
+
+local function days_in_month(y, mo)
+  if mo == 2 then return (y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0)) and 29 or 28 end
+  return (mo == 4 or mo == 6 or mo == 9 or mo == 11) and 30 or 31
+end
+
+-- ISO 8601 (UTC) -> Unix seconds without os.time (which cannot represent Takaro's permanent-ban date 3021-01-01 on
+-- Windows). nil when unparsable. Lenient: reads the ban file; banPlayer checks dates with parse_expiry.
+function M.iso_to_epoch(s)
+  local y, mo, d, h, mi, se = tostring(s or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T?(%d?%d?):?(%d?%d?):?(%d?%d?)")
+  if not y then return nil end
+  return days_from_civil(tonumber(y), tonumber(mo), tonumber(d)) * 86400
+    + (tonumber(h) or 0) * 3600 + (tonumber(mi) or 0) * 60 + (tonumber(se) or 0)
+end
+
+-- Unix seconds -> "YYYY-MM-DDTHH:MM:SS.000Z", without os.date (Windows' gmtime stops at year 3000).
+function M.epoch_to_iso(t)
+  local days, secs = t // 86400, t % 86400
+  local z = days + 719468
+  local era = (z >= 0 and z or z - 146096) // 146097
+  local doe = z - era * 146097
+  local yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
+  local doy = doe - (365 * yoe + yoe // 4 - yoe // 100)
+  local mp = (5 * doy + 2) // 153
+  local d = doy - (153 * mp + 2) // 5 + 1
+  local mo = mp < 10 and mp + 3 or mp - 9
+  local y = yoe + era * 400 + (mo <= 2 and 1 or 0)
+  return string.format("%04d-%02d-%02dT%02d:%02d:%02d.000Z", y, mo, d, secs // 3600, secs % 3600 // 60, secs % 60)
+end
+
+-- banPlayer's expiresAt: a full ISO 8601 date-time ("2027-01-31T12:00:00Z", "...+05:00", fractions allowed; no zone
+-- = UTC) or a plain date. Returns Unix seconds in UTC, or nil when the text is not a real date.
+function M.parse_expiry(s)
+  if type(s) ~= "string" then return nil end
+  local y, mo, d, rest = s:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)(.*)$")
+  if not y then return nil end
+  y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
+  if mo < 1 or mo > 12 or d < 1 or d > days_in_month(y, mo) then return nil end
+  local h, mi, se, offset = 0, 0, 0, 0
+  if rest ~= "" then
+    local hh, mm, tail = rest:match("^[Tt ](%d%d):(%d%d)(.*)$")
+    if not hh then return nil end
+    h, mi = tonumber(hh), tonumber(mm)
+    local ss, tail2 = tail:match("^:(%d%d)(.*)$")
+    if ss then
+      se, tail = tonumber(ss), tail2
+      tail = tail:gsub("^[%.,]%d+", "", 1)
+    end
+    if tail == "Z" or tail == "z" or tail == "" then
+      offset = 0
+    else
+      local sign, oh, om = tail:match("^([%+%-])(%d%d):?(%d%d)$")
+      if not sign then return nil end
+      oh, om = tonumber(oh), tonumber(om)
+      if oh > 23 or om > 59 then return nil end
+      offset = (oh * 3600 + om * 60) * (sign == "-" and -1 or 1)
+    end
+    if h > 23 or mi > 59 or se > 60 then return nil end
+  end
+  return days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60 + se - offset
+end
+
+-- Seconds since the Unix epoch, now (UTC).
+function Game:epoch_now()
+  if self.env.epoch_now then return self.env.epoch_now() end
+  return os.time()
 end
 
 function Game:ban_active(b, nowEpoch)
@@ -851,13 +940,30 @@ function Game:account_for(gameId)
   return nil
 end
 
+-- params.expiresAt: nil (permanent) or a UTC ISO date-time checked by banPlayer. A ban that already ended is a
+-- success with nothing applied, like Takaro's own view of it.
 function Game:ban_player(params, done)
+  local broken = self:bans_unavailable()
+  if broken then return broken end
   local account = self:account_for(params.gameId)
   if not account then return { ok = false, reason = "not_found: no Bellwright account known for " .. params.gameId } end
+  local untilEpoch = params.expiresAt and M.iso_to_epoch(params.expiresAt)
+  if params.expiresAt and not untilEpoch then
+    return { ok = false, reason = "invalid_args: expiresAt must be an ISO 8601 date" }
+  end
+  if untilEpoch and untilEpoch <= self:epoch_now() then
+    if self.log then self.log:info("ban of %s already ended at %s; nothing to apply", params.gameId, params.expiresAt) end
+    return { ok = true }
+  end
   local rec = self.online[params.gameId]
+  local previous = self.bans[params.gameId]
   self.bans[params.gameId] = { gameId = params.gameId, account = account, reason = params.reason,
     expiresAt = params.expiresAt, name = (rec and rec.player.name) or params.name }
-  self:save_bans()
+  if not self:save_bans() then
+    self.bans[params.gameId] = previous
+    self:save_bans()
+    return { ok = false, reason = "game_error: the ban could not be saved to " .. M.BANS_FILE }
+  end
   local e = self:entry(params.gameId)
   if e then
     self:start_kick(e, params.reason or "banned", function(res)
@@ -871,15 +977,24 @@ function Game:ban_player(params, done)
 end
 
 function Game:unban_player(params)
-  if self.bans[params.gameId] then
+  local broken = self:bans_unavailable()
+  if broken then return broken end
+  local previous = self.bans[params.gameId]
+  if previous then
     self.bans[params.gameId] = nil
-    self:save_bans()
+    if not self:save_bans() then
+      self.bans[params.gameId] = previous
+      self:save_bans()
+      return { ok = false, reason = "game_error: the unban could not be saved to " .. M.BANS_FILE }
+    end
   end
   return { ok = true }
 end
 
 -- The bans this connector holds (the game keeps no ban list a mod can read).
 function Game:list_bans()
+  local broken = self:bans_unavailable()
+  if broken then return broken end
   local out = {}
   for id, b in pairs(self.bans) do
     local p = M.player_of_account(b.account or id, b.name) or { gameId = id, name = b.name or id }
@@ -899,7 +1014,8 @@ function Game:maintain_bans(nowEpoch)
       if self.log then self.log:info("ban of %s expired; lifted", id) end
     end
   end
-  if changed then self:save_bans() end
+  -- A save that failed earlier (file locked or read-only) is retried here.
+  if (changed or self.bansUnsaved) and not self.bansBroken then self:save_bans() end
 end
 
 -- ---------------------------------------------------------------- admin port / console / shutdown

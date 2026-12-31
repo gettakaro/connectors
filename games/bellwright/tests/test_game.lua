@@ -637,6 +637,63 @@ t.test("expired bans are dropped", function()
   t.eq(game.iso_to_epoch("1970-01-02T00:00:00Z"), 86400)
 end)
 
+t.test("a ban that already ended is a success with nothing applied (no kick, no record)", function()
+  local w, g = ready({ players = { { account = STEAM, name = "Bob" } } })
+  t.deep(g:ban_player({ gameId = STEAM, expiresAt = "2020-01-01T00:00:00.000Z" }, function() end), { ok = true })
+  tick(w, g, 2000)
+  t.eq(count(w, "kick"), 0)
+  t.deep(g:list_bans().value, {})
+end)
+
+t.test("date helpers: year 3021 without os.time/os.date, offsets, impossible dates", function()
+  t.eq(game.epoch_to_iso(game.parse_expiry("3021-01-01T00:00:00.000Z")), "3021-01-01T00:00:00.000Z")
+  t.eq(game.epoch_to_iso(0), "1970-01-01T00:00:00.000Z")
+  t.eq(game.parse_expiry("2027-01-01T00:00:00-01:30"), game.parse_expiry("2027-01-01T01:30:00Z"))
+  t.eq(game.parse_expiry("2027-01-01"), game.parse_expiry("2027-01-01T00:00:00Z"))
+  t.eq(game.epoch_to_iso(game.parse_expiry("2028-02-29T23:59:59Z")), "2028-02-29T23:59:59.000Z")
+  for _, bad in ipairs({ "2027-02-29", "2026-99-99", "2027-01-01T24:00:00Z", "2027-01-01T10", "2027-01-01T10:00:00+5" }) do
+    t.eq(game.parse_expiry(bad), nil, bad)
+  end
+end)
+
+t.test("an unreadable ban file is copied aside, never overwritten; ban/unban/listBans answer errors", function()
+  local good = '[{"gameId":"' .. STEAM2 .. '","account":"' .. STEAM2 .. '","reason":"x"}]'
+  local w = world({ files = { [MOD .. "/takaro-bans.json"] = good:sub(1, 30) } })
+  local g = adapter(w)
+  t.eq(g:list_bans().ok, false)
+  t.ok(g:list_bans().reason:find("^game_error"))
+  t.eq(g:ban_player({ gameId = STEAM, reason = "r" }, function() end).ok, false)
+  t.eq(g:unban_player({ gameId = STEAM2 }).ok, false)
+  g:maintain_bans(os.time())
+  t.eq(w.files[MOD .. "/takaro-bans.json"], good:sub(1, 30), "left as it was")
+  local copies = 0
+  for path, text in pairs(w.files) do
+    if path:find("takaro%-bans%.json%.unreadable%-") then copies = copies + 1; t.eq(text, good:sub(1, 30)) end
+  end
+  t.eq(copies, 1)
+  -- a file that cannot be opened (not missing) is not an empty list either
+  local w2 = world()
+  w2.fs.read = function(p) if p:find("takaro%-bans") then return nil, "Permission denied", 13 end end
+  t.eq(adapter(w2):list_bans().ok, false)
+  -- a missing file is simply no bans
+  t.deep(adapter(world()):list_bans(), { ok = true, value = {} })
+end)
+
+t.test("a ban or unban that cannot be saved answers an error and changes nothing", function()
+  local w = world()
+  local g = adapter(w)
+  t.deep(g:ban_player({ gameId = STEAM2, reason = "kept" }, function() end), { ok = true })
+  local before = w.files[MOD .. "/takaro-bans.json"]
+  w.fs.write = function() return false end
+  local r = g:ban_player({ gameId = STEAM, reason = "r", expiresAt = "3021-01-01T00:00:00.000Z" }, function() end)
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("could not be saved"))
+  t.eq(#g:list_bans().value, 1)
+  t.eq(g:unban_player({ gameId = STEAM2 }).ok, false)
+  t.eq(#g:list_bans().value, 1, "unban rolled back")
+  t.eq(w.files[MOD .. "/takaro-bans.json"], before)
+end)
+
 -- ------------------------------------------------------------------ console / admin port / shutdown
 
 t.test("console verbs: say/broadcast, players, save and status on the admin port; anything else is refused", function()
