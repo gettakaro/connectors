@@ -30,6 +30,11 @@ class TakaroEventQueue
         m_Pending.Insert(ev);
     }
 
+    void Clear()
+    {
+        m_Pending = new array<string>;
+    }
+
     int Count()
     {
         return m_Pending.Count();

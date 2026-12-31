@@ -13,10 +13,18 @@ class TakaroBanStore
 {
     static const string BAN_FILE = "$profile:TakaroIntegration/bans.txt";
 
-    static void Load(out array<string> ids, out array<string> expires, out array<string> reasons)
+    // False when the file exists but cannot be read (permissions, a lock, a folder in its
+    // place). Then nothing may be written over it and nothing may be reported as "no bans":
+    // callers answer an error until the file reads again.
+    static bool Load(out array<string> ids, out array<string> expires, out array<string> reasons)
     {
+        if (!FileExist(BAN_FILE)) return true;
         FileHandle f = OpenFile(BAN_FILE, FileMode.READ);
-        if (f == 0) return;
+        if (f == 0)
+        {
+            TakaroLog.Error("TakaroBanStore: " + BAN_FILE + " exists but cannot be read: ban, unban and listBans answer an error until it can (joins are not checked meanwhile)");
+            return false;
+        }
         string line;
         while (FGets(f, line) >= 0)
         {
@@ -40,13 +48,15 @@ class TakaroBanStore
             reasons.Insert(reason);
         }
         CloseFile(f);
+        return true;
     }
 
-    static void Save(array<string> ids, array<string> expires, array<string> reasons)
+    // True only when the file was written and reads back with every ban.
+    static bool Save(array<string> ids, array<string> expires, array<string> reasons)
     {
         MakeDirectory("$profile:TakaroIntegration");
         FileHandle f = OpenFile(BAN_FILE, FileMode.WRITE);
-        if (f == 0) { TakaroLog.Warn("TakaroBanStore: cannot write " + BAN_FILE); return; }
+        if (f == 0) { TakaroLog.Error("TakaroBanStore: cannot write " + BAN_FILE); return false; }
         FPrintln(f, "// Takaro bans: steam64|expiresAt(ISO, - = permanent)|reason");
         for (int i = 0; i < ids.Count(); i++)
         {
@@ -57,6 +67,43 @@ class TakaroBanStore
             FPrintln(f, ids[i] + "|" + e + "|" + r);
         }
         CloseFile(f);
+
+        array<string> backIds = new array<string>;
+        array<string> backEx = new array<string>;
+        array<string> backRs = new array<string>;
+        if (!Load(backIds, backEx, backRs) || backIds.Count() != ids.Count())
+        {
+            TakaroLog.Error("TakaroBanStore: " + BAN_FILE + " did not read back after writing");
+            return false;
+        }
+        for (int j = 0; j < ids.Count(); j++)
+        {
+            if (backIds[j] != ids[j]) { TakaroLog.Error("TakaroBanStore: " + BAN_FILE + " did not read back after writing"); return false; }
+        }
+        return true;
+    }
+
+    // expiresAt as UTC to the second, "YYYY-MM-DDTHH:MM:SS[.fff]Z": the form the sidecar hands
+    // over and the only one IsExpired can compare.
+    static bool IsUtcIso(string s)
+    {
+        if (s.Length() < 20 || s.Substring(s.Length() - 1, 1) != "Z") return false;
+        string digits = "0123456789";
+        for (int i = 0; i < 19; i++)
+        {
+            string ch = s.Get(i);
+            if (i == 4 || i == 7) { if (ch != "-") return false; }
+            else if (i == 10) { if (ch != "T") return false; }
+            else if (i == 13 || i == 16) { if (ch != ":") return false; }
+            else if (digits.IndexOf(ch) < 0) return false;
+        }
+        if (s.Length() == 20) return true;
+        if (s.Get(19) != ".") return false;
+        for (int k = 20; k < s.Length() - 1; k++)
+        {
+            if (digits.IndexOf(s.Get(k)) < 0) return false;
+        }
+        return s.Length() > 21;
     }
 
     static bool IsExpired(string expiresAt)
@@ -69,31 +116,36 @@ class TakaroBanStore
         return a <= b;
     }
 
-    static void Add(string steamId, string expiresAt, string reason)
+    // "" when the ban is stored, else why not.
+    static string Add(string steamId, string expiresAt, string reason)
     {
         array<string> ids = new array<string>;
         array<string> ex = new array<string>;
         array<string> rs = new array<string>;
-        Load(ids, ex, rs);
+        if (!Load(ids, ex, rs)) return "the ban file cannot be read";
         reason.Replace("|", "/");
         reason.Replace("\n", " ");
         int idx = ids.Find(steamId);
         if (idx >= 0) { ex[idx] = expiresAt; rs[idx] = reason; }
         else { ids.Insert(steamId); ex.Insert(expiresAt); rs.Insert(reason); }
-        Save(ids, ex, rs);
+        if (!Save(ids, ex, rs)) return "the ban file cannot be written";
+        return "";
     }
 
-    static bool Remove(string steamId)
+    // "" when the player is no longer banned (removed is false if there was no ban), else why not.
+    static string Remove(string steamId, out bool removed)
     {
+        removed = false;
         array<string> ids = new array<string>;
         array<string> ex = new array<string>;
         array<string> rs = new array<string>;
-        Load(ids, ex, rs);
+        if (!Load(ids, ex, rs)) return "the ban file cannot be read";
         int idx = ids.Find(steamId);
-        if (idx < 0) return false;
+        if (idx < 0) return "";
         ids.Remove(idx); ex.Remove(idx); rs.Remove(idx);
-        Save(ids, ex, rs);
-        return true;
+        if (!Save(ids, ex, rs)) return "the ban file cannot be written";
+        removed = true;
+        return "";
     }
 
     static bool IsBanned(string steamId, out string reason)

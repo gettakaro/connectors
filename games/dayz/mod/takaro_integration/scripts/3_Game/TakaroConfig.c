@@ -8,6 +8,7 @@ class TakaroConfigData
     string IdentityToken;           // filled in from the sidecar; the Takaro tokens live in the sidecar's config
     string RegistrationToken;       // not needed: the sidecar registers with Takaro; kept for older configs
     string GameServerId;            // server identity used in /gameserver/<id>/... paths to the sidecar
+    string Account;                 // the Takaro account the sidecar last named; events are held only for it
     int CommandPollIntervalMs;      // How often to poll for outbound commands
     int EventBatchIntervalMs;       // How often to flush queued events
     int MaxEventsPerBatch;          // Max events sent per flush
@@ -22,6 +23,7 @@ class TakaroConfigData
         IdentityToken = "";
         RegistrationToken = "";
         GameServerId = "local";
+        Account = "";
         CommandPollIntervalMs = 2000;
         EventBatchIntervalMs = 1000;
         MaxEventsPerBatch = 50;
@@ -105,6 +107,23 @@ class TakaroLog
         TakaroConfigData d = TakaroConfig.Get();
         if (d && d.LogVerbose)
             Print("[Takaro][DBG] " + msg);
+    }
+}
+
+// The sidecar's small JSON replies: one top-level "field":"value", without a full parse (an
+// unknown key must never make an older reply unreadable).
+class TakaroJson
+{
+    static string StringField(string json, string field)
+    {
+        string needle = "\"" + field + "\":\"";
+        int p = json.IndexOf(needle);
+        if (p < 0) return "";
+        p += needle.Length();
+        string rest = json.Substring(p, json.Length() - p);
+        int e = rest.IndexOf("\"");
+        if (e < 0) return "";
+        return rest.Substring(0, e);
     }
 }
 

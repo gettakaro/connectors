@@ -460,13 +460,26 @@ class TakaroCommandDispatcher
         ArgsBanPlayer args = new ArgsBanPlayer();
         if (!ParseBan(op, args)) return;
 
-        // Bans are stored/enforced by TakaroBanStore (see TakaroBanStore.c).
+        // To Takaro a ban past its expiry is valid but no longer in force: nothing to apply.
+        if (args.expiresAt != "" && TakaroBanStore.IsExpired(args.expiresAt))
+        {
+            TakaroLog.Info("banPlayer: the ban of " + args.gameId + " already ended at " + args.expiresAt + "; nothing to apply");
+            ReplyOk(op, "{}");
+            return;
+        }
+
+        // Bans are stored/enforced by TakaroBanStore (see TakaroBanStore.c). Stored first: a
+        // ban that cannot be kept is an error, and nobody is kicked for it.
+        string err = TakaroBanStore.Add(args.gameId, args.expiresAt, args.reason);
+        if (err != "")
+        {
+            ReplyError(op, "banPlayer: " + err);
+            return;
+        }
         PlayerIdentity id = FindIdentityByGameId(args.gameId);
         if (id)
             KickWithReason(id, "Banned", args.reason);
-
-        TakaroBanStore.Add(args.gameId, args.expiresAt, args.reason);
-        TakaroLog.Info("banPlayer applied: " + args.gameId + " duration=" + args.durationSeconds.ToString() + "s reason=" + args.reason);
+        TakaroLog.Info("banPlayer applied: " + args.gameId + " expiresAt=" + args.expiresAt + " reason=" + args.reason);
         ReplyOk(op, "{}");
     }
 
@@ -474,7 +487,13 @@ class TakaroCommandDispatcher
     {
         ArgsUnbanPlayer args = new ArgsUnbanPlayer();
         if (!ParseUnban(op, args)) return;
-        bool removed = TakaroBanStore.Remove(args.gameId);
+        bool removed;
+        string err = TakaroBanStore.Remove(args.gameId, removed);
+        if (err != "")
+        {
+            ReplyError(op, "unbanPlayer: " + err);
+            return;
+        }
         TakaroLog.Info("unbanPlayer applied: " + args.gameId + " (was banned: " + removed.ToString() + ")");
         ReplyOk(op, "{}");
     }
@@ -646,17 +665,27 @@ class TakaroCommandDispatcher
             if (bgid == "") { rawResult = "Usage: ban <gameId> [reason]"; success = false; }
             else
             {
-                PlayerIdentity bid = FindIdentityByGameId(bgid);
-                if (bid) KickWithReason(bid, "Banned", breason);
-                TakaroBanStore.Add(bgid, "", breason);
-                rawResult = "Banned " + bgid;
+                string berr = TakaroBanStore.Add(bgid, "", breason);
+                if (berr != "") { rawResult = "Not banned: " + berr; success = false; }
+                else
+                {
+                    PlayerIdentity bid = FindIdentityByGameId(bgid);
+                    if (bid) KickWithReason(bid, "Banned", breason);
+                    rawResult = "Banned " + bgid;
+                }
             }
         }
         else if (verb == "unban" || verb == "removeban")
         {
             // unban <gameId>
             if (rest == "") { rawResult = "Usage: unban <gameId>"; success = false; }
-            else { TakaroBanStore.Remove(rest); rawResult = "Unbanned " + rest; }
+            else
+            {
+                bool uremoved;
+                string uerr = TakaroBanStore.Remove(rest, uremoved);
+                if (uerr != "") { rawResult = "Not unbanned: " + uerr; success = false; }
+                else rawResult = "Unbanned " + rest;
+            }
         }
         else if (verb == "tp" || verb == "teleport")
         {
@@ -1361,7 +1390,12 @@ class TakaroCommandDispatcher
         array<string> ids = new array<string>;
         array<string> ex = new array<string>;
         array<string> rs = new array<string>;
-        TakaroBanStore.Load(ids, ex, rs);
+        // Never "no bans" when the file cannot be read: Takaro would drop its own bans for them.
+        if (!TakaroBanStore.Load(ids, ex, rs))
+        {
+            ReplyError(op, "listBans: the ban file cannot be read");
+            return;
+        }
         string json = "[";
         int emitted = 0;
         for (int i = 0; i < ids.Count(); i++)
@@ -1558,8 +1592,33 @@ class TakaroCommandDispatcher
         args.gameId = ExtractJsonStringField(op.argsJson, "gameId");
         args.reason = ExtractJsonStringFieldLast(op.argsJson, "reason");
         args.durationSeconds = ExtractJsonIntField(op.argsJson, "durationSeconds");
-        args.expiresAt = ExtractJsonStringFieldLast(op.argsJson, "expiresAt");
         if (args.gameId == "") { ReplyError(op, "banPlayer: missing gameId"); return false; }
+        // Only an absent or null expiresAt is a permanent ban. The sidecar hands over any date as
+        // UTC ("...Z"); anything else is refused, never stored as a ban that does not end.
+        args.expiresAt = "";
+        int at = -1;
+        int from = 0;
+        while (true)
+        {
+            int q = op.argsJson.IndexOfFrom(from, "\"expiresAt\":");
+            if (q < 0) break;
+            at = q;
+            from = q + 1;
+        }
+        if (at >= 0)
+        {
+            string rest = op.argsJson.Substring(at + 12, op.argsJson.Length() - at - 12);
+            rest.TrimInPlace();
+            if (rest.IndexOf("null") != 0)
+            {
+                args.expiresAt = ExtractJsonStringFieldLast(op.argsJson, "expiresAt");
+                if (rest.IndexOf("\"") != 0 || !TakaroBanStore.IsUtcIso(args.expiresAt))
+                {
+                    ReplyError(op, "banPlayer: expiresAt is not an ISO 8601 UTC date");
+                    return false;
+                }
+            }
+        }
         return true;
     }
     bool ParseUnban(TakaroOperation op, out ArgsUnbanPlayer args)

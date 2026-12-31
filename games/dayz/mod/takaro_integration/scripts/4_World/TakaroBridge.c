@@ -123,9 +123,38 @@ class TakaroBridge
         cfg.GameServerId = resp.gameServerId;
         cfg.RegistrationToken = "";
         TakaroConfig.Save();
+        AdoptAccount(TakaroJson.StringField(body, "account"));
         m_Http.UpdateAuth(resp.identityToken);
         m_Registered = true;
         TakaroLog.Info("Registration complete (gameserver=" + resp.gameServerId + ")");
+    }
+
+    // ---- Takaro account ----------------------------------------------
+
+    // Events are held only for the Takaro account the sidecar is set up for, which it names on
+    // register, on every poll and on every events reply. Before any sidecar named one (no
+    // registration token yet) nothing is collected; when the account changes (a new token,
+    // identity or Takaro URL) everything held for the old one is dropped, so it never reaches the
+    // new account. A sidecar restart with the same account keeps them.
+    void AdoptAccount(string account)
+    {
+        if (account == "") return;
+        TakaroConfigData cfg = TakaroConfig.Get();
+        if (cfg.Account == account) return;
+        if (cfg.Account != "")
+            TakaroLog.Warn("The sidecar now sends to another Takaro account: dropped " + m_Queue.Count().ToString() + " held event(s) of the old one");
+        else
+            TakaroLog.Info("The sidecar named this server's Takaro account; collecting events from now on");
+        m_Queue.Clear();
+        m_InFlightBatch = null;
+        cfg.Account = account;
+        TakaroConfig.Save();
+    }
+
+    void EnqueueEvent(string ev)
+    {
+        if (TakaroConfig.Get().Account == "") return;
+        m_Queue.Enqueue(ev);
     }
 
     // ---- Gameplay events ---------------------------------------------
@@ -137,7 +166,7 @@ class TakaroBridge
         // A kick never reaches PlayerDisconnected, so its guard outlives the
         // session; without this the next disconnect would be swallowed.
         m_DisconnectEmitted.Remove(identity.GetId());
-        m_Queue.Enqueue(TakaroEventFactory.Connected(identity, player));
+        EnqueueEvent(TakaroEventFactory.Connected(identity, player));
         TakaroLog.Debug("event: player-connected " + identity.GetName());
 
         // Cache identity bits so disconnect can re-emit the same gameId/name
@@ -198,7 +227,7 @@ class TakaroBridge
         string cachedCharacter = "";
         if (m_BisToCharacter.Contains(bisKey)) cachedCharacter = m_BisToCharacter.Get(bisKey);
 
-        m_Queue.Enqueue(TakaroEventFactory.Disconnected(identity, player, uid, cachedSteam, cachedName, cachedCharacter));
+        EnqueueEvent(TakaroEventFactory.Disconnected(identity, player, uid, cachedSteam, cachedName, cachedCharacter));
 
         if (identity)
             TakaroLog.Info("event: player-disconnected " + identity.GetName());
@@ -214,7 +243,7 @@ class TakaroBridge
     {
         if (!m_Initialized) return;
         if (!sender) return;
-        m_Queue.Enqueue(TakaroEventFactory.Chat(sender, channel, text));
+        EnqueueEvent(TakaroEventFactory.Chat(sender, channel, text));
     }
 
     void OnPlayerKilled(PlayerBase victim, EntityAI killer, string weapon)
@@ -232,7 +261,7 @@ class TakaroBridge
                 return;
             }
         }
-        m_Queue.Enqueue(TakaroEventFactory.Death(victim, killer, weapon, cachedPlayer));
+        EnqueueEvent(TakaroEventFactory.Death(victim, killer, weapon, cachedPlayer));
     }
 
     // The connect-time player for a BIS uid, or "" if none is cached.
@@ -252,14 +281,14 @@ class TakaroBridge
     {
         if (!m_Initialized) return;
         if (!player) return;
-        m_Queue.Enqueue(TakaroEventFactory.EntityKilled(player, entityType, weapon, pos));
+        EnqueueEvent(TakaroEventFactory.EntityKilled(player, entityType, weapon, pos));
         TakaroLog.Debug("event: entity-killed " + entityType);
     }
 
     void OnRawLogLine(string line)
     {
         if (!m_Initialized) return;
-        m_Queue.Enqueue(TakaroEventFactory.LogLine(line));
+        EnqueueEvent(TakaroEventFactory.LogLine(line));
     }
 
     // ---- Tick --------------------------------------------------------
@@ -296,6 +325,8 @@ class TakaroBridge
 
     private ref TakaroFlushCallback m_FlushCallback;
     private ref array<string> m_InFlightBatch;
+    private string m_InFlightAccount;
+    private bool m_WarnedNoAccount;
 
     void FlushEvents()
     {
@@ -327,13 +358,19 @@ class TakaroBridge
         m_FlushCallback = new TakaroFlushCallback("flush");
         m_FlushCallback.m_Bridge = this;
 
-        string path = "/gameserver/" + cfg.GameServerId + "/events";
+        // Tagged with the account the events were collected for: the sidecar refuses them if it
+        // now sends to another one.
+        m_InFlightAccount = cfg.Account;
+        string path = "/gameserver/" + cfg.GameServerId + "/events?account=" + cfg.Account;
         m_Http.Post(path, body, m_FlushCallback);
     }
 
-    void OnFlushComplete(bool ok)
+    void OnFlushComplete(bool ok, string body)
     {
-        if (!ok && m_InFlightBatch && m_InFlightBatch.Count() > 0)
+        // A batch the sidecar refused (collected for another account) is answered ok too: it is
+        // gone, and the account in the answer drops the rest held for the old account.
+        if (ok) AdoptAccount(TakaroJson.StringField(body, "account"));
+        if (!ok && m_InFlightBatch && m_InFlightBatch.Count() > 0 && m_InFlightAccount == TakaroConfig.Get().Account)
         {
             TakaroLog.Warn("Flush failed — requeueing " + m_InFlightBatch.Count().ToString() + " events");
             m_Queue.Requeue(m_InFlightBatch);
@@ -364,6 +401,13 @@ class TakaroBridge
     void OnPollComplete(bool ok, string body)
     {
         if (!ok || body == "") return;
+        string account = TakaroJson.StringField(body, "account");
+        if (account == "" && TakaroConfig.Get().Account == "" && !m_WarnedNoAccount)
+        {
+            m_WarnedNoAccount = true;
+            TakaroLog.Warn("The sidecar names no Takaro account (older than this mod?): no events are sent until it is updated");
+        }
+        AdoptAccount(account);
 
         TakaroOperationsResponse resp = new TakaroOperationsResponse();
         string err;
@@ -425,7 +469,7 @@ class TakaroFlushCallback : TakaroHttpCallback
     override void OnComplete()
     {
         if (m_Bridge)
-            m_Bridge.OnFlushComplete(m_Ok);
+            m_Bridge.OnFlushComplete(m_Ok, m_ResponseBody);
     }
 }
 
