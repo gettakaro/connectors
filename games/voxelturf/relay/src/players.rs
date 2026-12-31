@@ -104,6 +104,14 @@ impl Registry {
         !was
     }
 
+    /// Forgets who was online without telling anyone: they were online for another Takaro game server.
+    pub fn forget_online(&self) {
+        for p in self.lock().values_mut() {
+            p.online = false;
+            p.pos = None;
+        }
+    }
+
     /// True when the player was online.
     pub fn leave(&self, id: &str) -> bool {
         self.lock().get_mut(id).is_some_and(|p| std::mem::replace(&mut p.online, false))

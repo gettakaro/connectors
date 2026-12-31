@@ -546,5 +546,22 @@ test("nothing is sent while the relay is quiet, the queue waits", function()
 	assert(find(msgs, "hello|"), "new relay gets a hello")
 end)
 
+test("a relay for another game server gets nothing that was queued for the earlier one", function()
+	sent = {}
+	clock = clock + 30
+	players[3] = newPlayer(777, "Ed")
+	tick()
+	eq(#sent, 0, "quiet relay")
+	fromRelay("H R4 new")
+	local msgs = drain()
+	eq(find(msgs, "join|[777,"), nil, "the join queued for the earlier game server is dropped")
+	local hello = assert(find(msgs, "hello|"), "the new relay gets a hello")
+	assert(hello:find("777", 1, true), "and the hello says who is online now")
+	fromRelay("H R4 new")
+	players[4] = newPlayer(888, "Fy")
+	tick()
+	assert(find(drain(), "join|[888,"), "a join after the hello is sent")
+end)
+
 print(("%d passed, %d failed"):format(passed, failures))
 os.exit(failures == 0 and 0 or 1)

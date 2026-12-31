@@ -4,7 +4,8 @@
 -- engine answers only to the address of the first sender after a start, and cuts datagrams of about 8 kB, so every
 -- message is split into numbered parts that the other side acknowledges. Lost parts are sent again.
 --
---   H <relayEpoch>                        relay hello, every second; the game answers H <gameEpoch> <relayEpoch>
+--   H <relayEpoch> [new]                  relay hello, every second; the game answers H <gameEpoch> <relayEpoch>.
+--                                         "new": the relay now works for another Takaro game server
 --   D <epoch> <id> <part> <total> <text>  one part of message <id> of the sender's <epoch>
 --   A <epoch> <id> <part>                 the receiver has part <part> of message <id>
 --
@@ -166,13 +167,18 @@ function L.receive(handle, msg)
 	if want and handle.host ~= want then return end
 	local kind = string.sub(msg, 1, 1)
 	if kind == "H" then
-		local relayEpoch = string.match(msg, "^H (%S+)")
+		local relayEpoch, flag = string.match(msg, "^H (%S+) ?(%S*)")
 		local isNew = relayEpoch ~= L.relayEpoch
 		L.handle = handle
 		L.heardAt = now()
 		L.relayEpoch = relayEpoch
 		raw("H " .. L.epoch .. " " .. tostring(relayEpoch))
 		if isNew then
+			-- A relay for another Takaro game server: what was queued for the earlier one must not reach it.
+			if flag == "new" then
+				L.dropped = L.dropped + #L.queue
+				L.queue = {}
+			end
 			-- A restarted relay has lost every part in flight: send all of them again.
 			L.inbox = {}
 			for _, m in ipairs(L.queue) do
