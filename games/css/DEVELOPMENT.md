@@ -74,6 +74,14 @@ Set `takaro_css_debug 1` to log every Takaro request and the response the plugin
 - `banPlayer` and `unbanPlayer` go through the engine's `banid` and `removeid`; the connector keeps its
   own ledger (reason, expiry) and re-applies it on load. `listBans` also reports permanent bans from
   `cfg/banned_user.cfg`.
+- Only an absent or null `expiresAt` is a permanent ban; Takaro's own far-future date (year 3021) is one
+  too. Any other value that is not an ISO 8601 date is refused, a past date bans nobody, and UTC offsets
+  are applied. The ledger is written before the ban or unban is made; a write that fails answers an error.
+  A ledger that cannot be read at start is copied to `takaro_css_bans.txt.unreadable-<time>` and never
+  written over: ban, unban and `listBans` answer an error until it is fixed or removed and the server restarted.
+- No player event is collected while `registration_token` is empty. Changing the ws_url, identity or
+  registration token drops the events queued for the old account and starts a new event stream; a
+  reconnect to the same account keeps them.
 - `executeConsoleCommand` runs only allowlisted commands. `shutdown` (and the `server.shutdown`
   capability on protocol v1) exists only when `takaro_css_shutdown_enabled` is `1`.
 - `chat-message` is emitted only for chat the game delivers (the event follows the game's `SayText2`),

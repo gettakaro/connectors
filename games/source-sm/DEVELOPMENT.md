@@ -13,6 +13,7 @@ includes this core and is built and released on its own.
 | `scripting/takaro_source_chat.inc` | Server chat name resolution and the one renderer for Takaro chat lines. |
 | `scripting/takaro_source_reconnect.inc` | Reconnect policy: delay per failure streak, stable-session and liveness timeouts. |
 | `scripting/takaro_source_positions.inc` | Position snapshot pacing and receipt deadlines. |
+| `scripting/takaro_source_bantime.inc` | Reads ban end times (ISO 8601 with UTC offsets, no 32-bit `ParseTime`). |
 | `scripts/build-release.sh` | The release build every game's `scripts/build-release.sh` calls with its game id. |
 | `tests/*_test.sp` | Unit-test plugins, compiled by every game build, never shipped. |
 | `tests/validate-static.mjs` | Source-level contract checks, run per game: `node games/source-sm/tests/validate-static.mjs <game>`. |
