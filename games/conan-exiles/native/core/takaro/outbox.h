@@ -37,6 +37,10 @@ struct OutboxState {
     uint64_t confirmedTotal = 0;
     std::deque<PendingEvent> pending;
     size_t pendingBytes = 0;
+    // The Takaro account (AccountKey of url, identity and registration token) the pending events
+    // were collected for. `legacy`: read from a file written before the account was recorded.
+    std::string account;
+    bool legacy = false;
 };
 
 class Store {
@@ -63,6 +67,10 @@ public:
     size_t DiscardType(const std::string& type);
     const std::string& StreamId() const { return streamId_; }
     bool SaveOutbox();
+    // Ties the outbox to `account`. Events collected for another account (or by a version that did
+    // not record one) are dropped and a new stream starts, so they never reach this account's
+    // gameserver. Returns how many events were dropped; `changed` says whether the account moved.
+    size_t BindAccount(const std::string& account, bool& changed);
 
     std::map<std::string, std::string> Errors() const { return errors_; }
     bool Fenced(const std::string& area) const { return fenced_.count(area) > 0; }
@@ -81,6 +89,9 @@ private:
 
 // A random protocol 1 streamId (32 hex characters).
 std::string NewStreamId();
+// A short fingerprint of the Takaro account a connector reports to (url, identity, registration
+// token); the tokens themselves are never written next to the outbox.
+std::string AccountKey(const std::string& url, const std::string& identityToken, const std::string& registrationToken);
 std::string OutboxJson(const OutboxState& o);
 bool ParseOutbox(const std::string& text, OutboxState& o, std::string& err);
 

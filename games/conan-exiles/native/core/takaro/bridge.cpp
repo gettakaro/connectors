@@ -32,6 +32,7 @@ bool Bridge::Start() {
         o_.store->SaveOutbox();
     }
     NativeLog("takaro: state dir %s: %s", o_.store->Dir().c_str(), storeNotes_.c_str());
+    BindOutbox();
     int64_t now = o_.steadyMs();
     if (o_.watcher) o_.watcher->Announce(o_.config, now);
     if (o_.holdConnectMs > 0) {
@@ -162,12 +163,38 @@ void Bridge::WorkerLoop() {
 
 // ------------------------------------------------------------------------------------------------ config
 
+// Without a registration token there is no Takaro account: nothing is collected (PollEvents).
+// With one, the outbox belongs to exactly that account (url, identity, token).
+void Bridge::BindOutbox() {
+    if (!o_.config.enabled || !o_.store->OutboxUsable()) return;
+    bool changed = false;
+    size_t dropped = o_.store->BindAccount(
+        AccountKey(o_.config.url, o_.config.identityToken, o_.config.registrationToken), changed);
+    if (dropped)
+        NativeLog("takaro: dropped %zu unsent event(s) collected for another Takaro account", dropped);
+    if (changed) outboxDirty_ = !o_.store->SaveOutbox() && o_.store->OutboxUsable();
+}
+
 void Bridge::ApplyConfig(Config next, int64_t now) {
     NativeLog("config: %s changed; %s (identity from %s, registration token from %s)",
               o_.watcher->FilePath().c_str(),
               next.enabled ? "reconnecting with the new settings" : next.disabledReason.c_str(),
               SourceName(next.identitySource), SourceName(next.registrationSource));
+    const bool otherAccount = AccountKey(next.url, next.identityToken, next.registrationToken) !=
+                              AccountKey(o_.config.url, o_.config.identityToken, o_.config.registrationToken);
     o_.config = std::move(next);
+    if (otherAccount) {
+        // The connection is being replaced (Retarget below): nothing more goes out on it, and what
+        // was collected for the previous account (unsent events, the latest positions) is dropped.
+        // A plain reconnect never comes through here and keeps its unconfirmed events.
+        open_ = false;
+        identified_ = false;
+        lastQueuedId_ = 0;
+        logSlots_.clear();
+        latestPosition_.clear();
+        positionPacer_.Reset(NewStreamId(), now);
+        BindOutbox();
+    }
     lastIdentifyError_.clear();
     o_.watcher->Announce(o_.config, now);
     // The old connection's Closed notice and any late frame of it carry its epoch; the identify of
@@ -504,6 +531,10 @@ void Bridge::PollEvents() {
     std::vector<GameEvent> events;
     o_.game->DrainEvents(events);
     if (events.empty()) return;
+    if (!o_.config.enabled) {  // no registration token: no account to collect player data for
+        eventsUnconfigured_ += events.size();
+        return;
+    }
     if (!o_.store->OutboxUsable()) {
         eventsRejected_ += events.size();
         return;
@@ -718,6 +749,7 @@ void Bridge::Publish(int64_t now) {
                                            .N("admitted", (double)eventsAdmitted_)
                                            .N("queued", (double)eventsQueued_)
                                            .N("rejected", (double)eventsRejected_)
+                                           .N("droppedUnconfigured", (double)eventsUnconfigured_)
                                            .S("dir", o_.store->Dir())
                                            .N("writes", (double)o_.store->WriteCount())
                                            .Raw("errors", errors)
