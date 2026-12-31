@@ -22,6 +22,7 @@ import java.util.Set;
 import zombie.ZomboidFileSystem;
 import zombie.characters.IsoGameCharacter;
 import zombie.characters.IsoPlayer;
+import zombie.characters.Role;
 import zombie.characters.Roles;
 import zombie.characters.skills.PerkFactory;
 import zombie.chat.ChatMessage;
@@ -467,34 +468,70 @@ public final class Pz {
 
     // --- bans (PZ has no native ban expiry; timed bans live in BanStore) ---
 
-    /** Returns the online player's steamId (0 if offline/unknown) so BanStore can record it. */
-    public static long banUser(String username, String reason) {
-        long steamId = 0L;
+    /** The online player's steamId, 0 if offline/unknown, so BanStore can record it. */
+    public static long onlineSteamId(String username) {
         IsoPlayer p = findPlayer(username);
-        if (p != null) {
-            steamId = p.getSteamID();
-        }
-        ServerWorldDatabase db = ServerWorldDatabase.instance;
-        if (db != null) {
-            try {
-                db.banUser(username, true);
-                if (steamId != 0L) {
-                    db.banSteamID(Long.toString(steamId), reason == null ? "" : reason, true);
-                }
-            } catch (Exception e) {
-                throw new IllegalStateException("ban DB write failed: " + e.getMessage(), e);
-            }
-        }
-        return steamId;
+        return p != null ? p.getSteamID() : 0L;
     }
 
-    public static void unbanUser(String username, String steamId) {
+    private static ServerWorldDatabase banDb() {
         ServerWorldDatabase db = ServerWorldDatabase.instance;
         if (db == null) {
-            return;
+            throw new IllegalStateException("The server's ban database is not ready yet");
         }
+        return db;
+    }
+
+    private static boolean isBannedRole(Role role) {
+        Role banned = Roles.getDefaultForBanned();
+        return role != null && banned != null && role.getId() == banned.getId();
+    }
+
+    /**
+     * The role the player holds now, by name, so an unban can give it back: PZ's own ban
+     * replaces it with the banned role and its unban sets the default user role. Null when the
+     * player has no whitelist row or is already banned.
+     */
+    public static String roleBeforeBan(String username) {
+        ServerWorldDatabase db = banDb();
+        if (!db.containsUser(username)) {
+            return null;
+        }
+        Role role = db.getUserRoleNameByUsername(username);
+        return role == null || isBannedRole(role) ? null : role.getName();
+    }
+
+    public static void banUser(String username, String reason, long steamId) {
+        ServerWorldDatabase db = banDb();
         try {
-            db.banUser(username, false);
+            db.banUser(username, true);
+            if (steamId != 0L) {
+                db.banSteamID(Long.toString(steamId), reason == null ? "" : reason, true);
+            }
+        } catch (Exception e) {
+            throw new IllegalStateException("ban DB write failed: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Lifts the ban. Only a player who holds the banned role gets a new role: {@code roleBefore}
+     * when it still exists, else the game's default user role. Anyone else keeps their role.
+     */
+    public static void unbanUser(String username, String steamId, String roleBefore) {
+        ServerWorldDatabase db = banDb();
+        try {
+            if (db.containsUser(username) && isBannedRole(db.getUserRoleNameByUsername(username))) {
+                Role restore = roleBefore == null ? null : Roles.getRole(roleBefore);
+                if (restore != null && !isBannedRole(restore)) {
+                    db.setRole(username, restore);
+                } else {
+                    if (roleBefore != null) {
+                        AgentLog.log("WARN unban: role " + roleBefore + " of " + username
+                                + " no longer exists; the default user role is used");
+                    }
+                    db.banUser(username, false);
+                }
+            }
             if (steamId != null && !steamId.isEmpty() && !"0".equals(steamId)) {
                 db.banSteamID(steamId, "", false);
             }
@@ -507,10 +544,7 @@ public final class Pz {
     @SuppressWarnings("unchecked")
     public static List<BanEntry> bannedSteamIdRows() {
         List<BanEntry> out = new ArrayList<>();
-        ServerWorldDatabase db = ServerWorldDatabase.instance;
-        if (db == null) {
-            return out;
-        }
+        ServerWorldDatabase db = banDb();
         try {
             ArrayList<DBBannedSteamID> rows = db.getBannedSteamIDs();
             if (rows != null) {
@@ -520,8 +554,9 @@ public final class Pz {
                     }
                 }
             }
-        } catch (Throwable t) {
-            AgentLog.error("bannedSteamIdRows failed", t);
+        } catch (Exception e) {
+            // A short list would make Takaro forget bans: answer an error instead.
+            throw new IllegalStateException("Could not read the banned Steam IDs: " + e.getMessage(), e);
         }
         return out;
     }
@@ -534,10 +569,7 @@ public final class Pz {
      */
     public static List<String> bannedUsernamesViaConn() {
         List<String> out = new ArrayList<>();
-        ServerWorldDatabase db = ServerWorldDatabase.instance;
-        if (db == null) {
-            return out;
-        }
+        ServerWorldDatabase db = banDb();
         try {
             Field f = ServerWorldDatabase.class.getDeclaredField("conn");
             f.setAccessible(true);
@@ -570,9 +602,12 @@ public final class Pz {
                     }
                 }
             }
-        } catch (Throwable t) {
-            // No DB yet, or an unexpected schema — BanStore remains the authoritative
-            // record of Takaro-issued bans; steam/IP bans come from the DB API.
+        } catch (java.sql.SQLException e) {
+            // A short list would make Takaro forget bans: answer an error instead.
+            throw new IllegalStateException("Could not read the banned usernames: " + e.getMessage(), e);
+        } catch (ReflectiveOperationException | RuntimeException t) {
+            // An unexpected game build without the conn field: BanStore remains the
+            // authoritative record of Takaro-issued bans; steam/IP bans come from the DB API.
             AgentLog.log("bannedUsernamesViaConn: unavailable (" + t.getClass().getSimpleName() + ")");
         }
         return out;

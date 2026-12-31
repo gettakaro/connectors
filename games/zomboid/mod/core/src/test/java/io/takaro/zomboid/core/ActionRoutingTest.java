@@ -174,12 +174,12 @@ class ActionRoutingTest {
 
     @Test
     void banPlayerCallsAdapter() {
-        sendRequest("banPlayer", "req-9", "{\"player\":{\"gameId\":\"player-1\"},\"reason\":\"cheating\",\"expiresAt\":\"2026-12-31T00:00:00Z\"}");
+        sendRequest("banPlayer", "req-9", "{\"player\":{\"gameId\":\"player-1\"},\"reason\":\"cheating\",\"expiresAt\":\"3021-12-31T00:00:00Z\"}");
         waitForResponse();
 
         assertEquals("player-1", adapter.lastBannedId);
         assertEquals("cheating", adapter.lastBanReason);
-        assertEquals("2026-12-31T00:00:00Z", adapter.lastBanExpiry);
+        assertEquals("3021-12-31T00:00:00Z", adapter.lastBanExpiry);
     }
 
     // --- explicit JSON null in optional args (defect 2026-09-16, LANE-C cell C8) ---
@@ -230,13 +230,48 @@ class ActionRoutingTest {
     @Test
     void banPlayerWithIsoExpiresAtIsPassedThrough() {
         sendRequest("banPlayer", "req-iso-expiry",
-                "{\"player\":{\"gameId\":\"player-1\"},\"reason\":\"cheating\",\"expiresAt\":\"2026-12-31T00:00:00Z\"}");
+                "{\"player\":{\"gameId\":\"player-1\"},\"reason\":\"cheating\",\"expiresAt\":\"2099-12-31T00:00:00Z\"}");
         waitForResponse();
 
         JsonObject response = parseResponse(sentMessages.get(0));
         assertFalse(response.has("error"));
         assertEquals("cheating", adapter.lastBanReason);
-        assertEquals("2026-12-31T00:00:00Z", adapter.lastBanExpiry);
+        assertEquals("2099-12-31T00:00:00Z", adapter.lastBanExpiry);
+    }
+
+    @Test
+    void banPlayerWithAnOffsetIsStoredInUtc() {
+        sendRequest("banPlayer", "req-offset-expiry",
+                "{\"player\":{\"gameId\":\"player-1\"},\"expiresAt\":\"2099-06-01T12:00:00+02:00\"}");
+        waitForResponse();
+
+        assertEquals("2099-06-01T10:00:00Z", adapter.lastBanExpiry);
+    }
+
+    @Test
+    void banPlayerWithAnUnreadableExpiresAtIsRefused() {
+        for (String expiresAt : new String[]{"\"garbage\"", "\"\"", "1767225600000", "true", "{}"}) {
+            adapter.lastBannedId = null;
+            sentMessages.clear();
+            sendRequest("banPlayer", "req-bad-expiry",
+                    "{\"player\":{\"gameId\":\"player-1\"},\"expiresAt\":" + expiresAt + "}");
+            waitForResponse();
+
+            JsonObject response = parseResponse(sentMessages.get(0));
+            assertTrue(response.has("error"), "expiresAt " + expiresAt + " must be an error");
+            assertNull(adapter.lastBannedId, "expiresAt " + expiresAt + " must not ban");
+        }
+    }
+
+    @Test
+    void banPlayerThatAlreadyEndedBansNobody() {
+        sendRequest("banPlayer", "req-past-expiry",
+                "{\"player\":{\"gameId\":\"player-1\"},\"expiresAt\":\"2020-01-01T00:00:00Z\"}");
+        waitForResponse();
+
+        JsonObject response = parseResponse(sentMessages.get(0));
+        assertFalse(response.has("error"));
+        assertNull(adapter.lastBannedId);
     }
 
     @Test

@@ -88,11 +88,17 @@ public final class ZomboidAdapter implements GameAdapter {
     }
 
     @Override
+    public void forgetPlayerState() {
+        lastLocations.clear();
+    }
+
+    @Override
     public void setEventEmitter(EventEmitter emitter) {
         this.emitter = emitter;
         reconciler.setEmitter(emitter);
         // Chat/death advice emit directly through the Bridge, so it needs the
-        // emitter too. The emitter object is stable across reconnects.
+        // emitter too. It is stable across reconnects and null while no registration
+        // token is set, so events are dropped rather than kept for an unknown gameserver.
         io.takaro.zomboid.agent.hooks.Bridge.setEmitter(emitter);
     }
 
@@ -305,23 +311,51 @@ public final class ZomboidAdapter implements GameAdapter {
 
     @Override
     public void banPlayer(String gameId, String reason, String expiresAt) {
-        long steamId = Pz.banUser(gameId, reason);
+        // The expiry and the role to give back are saved before the game bans the player, so a
+        // ban never exists without them; if the game step fails the saved entry is undone.
+        banStore.requireUsable();
+        BanStore.Ban existing = banStore.get(gameId);
+        String roleBefore = existing != null ? existing.role : Pz.roleBeforeBan(gameId);
+        long steamId = Pz.onlineSteamId(gameId);
+        String storedSteamId = steamId != 0L ? Long.toString(steamId) : existing != null ? existing.steamId : null;
         String name = gameId;
         PlayerInfo known = registry.get(gameId);
         if (known != null) {
             name = known.name();
         }
-        banStore.put(gameId, steamId != 0L ? Long.toString(steamId) : null, name, reason, expiresAt);
+        banStore.put(gameId, storedSteamId, name, reason, expiresAt, roleBefore);
+        try {
+            Pz.banUser(gameId, reason, steamId);
+        } catch (RuntimeException e) {
+            undo(gameId, existing);
+            throw e;
+        }
         // kick if currently online; ignore failure (offline ban is fine)
         Pz.kick(gameId, reason == null || reason.isEmpty() ? "Banned by Takaro" : reason);
     }
 
     @Override
     public void unbanPlayer(String gameId) {
-        BanStore.Ban existing = banStore.get(gameId);
-        String steamId = existing != null ? existing.steamId : null;
-        Pz.unbanUser(gameId, steamId);
-        banStore.remove(gameId);
+        banStore.requireUsable();
+        BanStore.Ban existing = banStore.remove(gameId);
+        try {
+            Pz.unbanUser(gameId, existing != null ? existing.steamId : null, existing != null ? existing.role : null);
+        } catch (RuntimeException e) {
+            undo(gameId, existing);
+            throw e;
+        }
+    }
+
+    private void undo(String gameId, BanStore.Ban previous) {
+        try {
+            if (previous != null) {
+                banStore.restore(previous);
+            } else {
+                banStore.remove(gameId);
+            }
+        } catch (RuntimeException e) {
+            AgentLog.error("banstore: could not undo the entry for " + gameId, e);
+        }
     }
 
     @Override
