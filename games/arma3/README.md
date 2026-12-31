@@ -103,5 +103,8 @@ Checked on Arma 3 2.22 (Linux and Windows server), 2026-12-08. ✅ works, ⚠️
   `./arma3server_x64 ... >> server.log 2>&1`.
 - After a kick or an unban, Arma 3 itself can make the player wait about two minutes before they can
   join again. `kickTimeout[]` in `server.cfg` sets that time.
+- If `bans.json` in the connector's data folder cannot be read, the connector keeps a copy named
+  `bans.unreadable-<...>.json` and Takaro's ban list sync stops with an error. Stop the server, add the bans from
+  the copy back to `bans.json`, delete the copy and start the server.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

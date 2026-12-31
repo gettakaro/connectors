@@ -49,7 +49,10 @@ instead; load that with `-serverMod=TakaroArma3Mod/@takaro`.
 - **Server commands.** Kick, shutdown and `#` commands use `serverCommand` with `serverCommandPassword`, read from
   the server.cfg named by `-config=`. The password never reaches a log or Takaro.
 - **Bans.** Arma's ban list has no expiry and no reason, so bans live in `bans.json` in the connector's data folder.
-  The connector kicks a banned player as soon as they appear in the lobby.
+  The connector kicks a banned player as soon as they appear in the lobby. A `bans.json` that cannot be parsed is
+  copied to `bans.unreadable-<hash>.json` and never overwritten; the bans that could be read stay in force, and
+  listBans answers an error until that copy is restored or deleted (Takaro would otherwise forget the missing bans).
+  Only an absent or null `expiresAt` is a permanent ban; anything that is not an ISO 8601 date is refused.
 - **Chat.** On a dedicated server `HandleChatMessage` fires only for global chat. For the other channels the server
   sends each client a few lines that report that player's own messages back, with a token per client so nobody can
   speak for someone else. `RELAY_ALL_CHAT=false` turns this off. Side, command, group and vehicle chat is `team`;
