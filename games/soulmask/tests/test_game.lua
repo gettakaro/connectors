@@ -632,6 +632,70 @@ t.test("ISO dates to epoch seconds, including Takaro's permanent 3021 date", fun
   t.eq(game.iso_to_epoch("2026-12-10T12:30:15.000Z"), 1796905815)
   t.ok(game.iso_to_epoch("3021-01-01T00:00:00.000Z") > 32000000000)
   t.eq(game.iso_to_epoch("soon"), nil)
+  t.eq(game.iso_to_epoch("2027-01-01T12:00:00+05:00"), game.iso_to_epoch("2027-01-01T07:00:00Z"), "offset honoured")
+  t.eq(game.iso_to_epoch("2027-01-01T12:00:00-05:30"), game.iso_to_epoch("2027-01-01T17:30:00Z"))
+  t.eq(game.iso_to_epoch("2027-01-01"), game.iso_to_epoch("2027-01-01T00:00:00Z"))
+  for _, bad in ipairs({ "", "2027-01-01Tsoon", "2027-13-01T00:00:00Z", "2027-02-30T00:00:00Z", "2027-01-01T25:00:00Z",
+    "2027-01-01T12:00:00+5", "2027-01-01T12:00:00Zjunk" }) do
+    t.eq(game.iso_to_epoch(bad), nil, bad)
+  end
+  t.eq(game.iso_to_epoch(1798761600), nil, "a number is not a date")
+end)
+
+t.test("ban expiry: past date bans nobody, a +05:00 expiry is lifted at the right UTC moment", function()
+  local now = game.iso_to_epoch("2027-01-01T06:00:00Z")
+  local w = world({ files = {} })
+  w.env.now_epoch = function() return now end
+  local g = adapter(w)
+  for _ = 1, 5 do tick(w, g) end
+  local r = g:ban_player({ gameId = STEAM2, reason = "x", expiresAt = "2027-01-01T10:00:00+05:00" }, function() end)
+  t.eq(r.ok, true)
+  t.ok(r.value:find("already ended", 1, true), "05:00 UTC is before 06:00 UTC")
+  t.eq(w.blocked[STEAM2], nil, "a past ban blocks nobody")
+  t.deep(g:list_bans().value, {})
+  t.deep(g:ban_player({ gameId = STEAM2, reason = "x", expiresAt = "2027-01-01T12:00:00+05:00" }, function() end), { ok = true })
+  t.ok(w.blocked[STEAM2])
+  now = game.iso_to_epoch("2027-01-01T06:59:00Z")
+  g:maintain_bans(now)
+  t.ok(w.blocked[STEAM2], "still banned before 07:00 UTC")
+  g:maintain_bans(game.iso_to_epoch("2027-01-01T07:00:01Z"))
+  t.eq(w.blocked[STEAM2], nil, "lifted at 07:00 UTC, not 12:00 UTC")
+  t.eq(g:ban_player({ gameId = STEAM2, expiresAt = "garbage" }, function() end).reason:match("^invalid_args") ~= nil, true)
+  t.eq(w.blocked[STEAM2], nil)
+end)
+
+t.test("ban file: an unreadable takaro-bans.json is copied aside, never overwritten; bans and listBans refused until fixed", function()
+  local BANS = MOD .. "/takaro-bans.json"
+  local broken = '[{"gameId":"' .. STEAM .. '","account":"' .. STEAM
+  local w = world({ files = { [BANS] = broken } })
+  local g = adapter(w)
+  for _ = 1, 5 do tick(w, g) end
+  local copy
+  for p, text in pairs(w.files) do if p:find(BANS .. ".unreadable-", 1, true) then copy = text end end
+  t.eq(copy, broken, "copied aside")
+  t.eq(g:list_bans().ok, false, "listBans is an error, never []")
+  t.eq(g:ban_player({ gameId = STEAM2, reason = "x" }, function() end).ok, false)
+  t.eq(g:unban_player({ gameId = STEAM }).ok, false)
+  t.eq(w.blocked[STEAM2], nil, "a refused ban blocks nobody")
+  t.eq(w.files[BANS], broken, "never overwritten")
+  w.files[BANS] = json.encode({ { gameId = STEAM, account = STEAM, name = "Bob", reason = "a" } })
+  local list = g:list_bans()
+  t.eq(list.ok, true, "a restored file is picked up without a restart")
+  t.eq(list.value[1].player.gameId, STEAM)
+end)
+
+t.test("ban file: a save that fails answers an error and undoes the block; a failed unban keeps the ban", function()
+  local w, g = ready()
+  t.deep(g:ban_player({ gameId = STEAM, reason = "keep" }, function() end), { ok = true })
+  w.fs.write = function() return false, "Permission denied" end
+  local r = g:ban_player({ gameId = STEAM2, reason = "x" }, function() end)
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("Permission denied", 1, true))
+  t.eq(w.blocked[STEAM2], nil, "undone")
+  local u = g:unban_player({ gameId = STEAM })
+  t.eq(u.ok, false)
+  t.ok(w.blocked[STEAM], "still banned")
+  t.eq(#g:list_bans().value, 1)
 end)
 
 t.test("console verbs: say/broadcast, players, save; anything else is refused", function()
