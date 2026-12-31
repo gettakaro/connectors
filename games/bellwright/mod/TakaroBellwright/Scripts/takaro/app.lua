@@ -35,20 +35,22 @@ M.READY_MAX_WAIT_MS = 10 * 60 * 1000 -- a world that never reports loaded must n
 local App = {}
 App.__index = App
 
+-- read(path) -> text, or nil, why, errno (errno 2: the file does not exist); write(path, text) -> true when written.
 M.default_fs = {
   read = function(path)
-    local f = io.open(path, "rb")
-    if not f then return nil end
-    local s = f:read("a")
+    local f, why, code = io.open(path, "rb")
+    if not f then return nil, why, code end
+    local s, rwhy = f:read("a")
     f:close()
+    if not s then return nil, rwhy or "read failed", -1 end
     return s
   end,
   write = function(path, text)
     local f = io.open(path, "wb")
     if not f then return false end
-    f:write(text)
-    f:close()
-    return true
+    local wrote = f:write(text)
+    local closed = f:close()
+    return wrote ~= nil and closed == true
   end,
 }
 

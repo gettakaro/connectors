@@ -65,7 +65,10 @@ the server is registered), so the first item sync is never empty.
   `MistOasisPlayerController:ServerKickPlayer(PlayerState)` 1.5 s later. The answer waits until the player is gone.
 - **Bans:** the game has no ban list a mod can drive, so the connector keeps its own (`takaro-bans.json`, SteamID64,
   reason, expiry). A banned player is kicked on join without a player-connected or player-disconnected event; timed
-  bans end by themselves.
+  bans end by themselves. A ban file that cannot be read is copied aside (`takaro-bans.json.unreadable-<time>`) and
+  left alone: ban, unban and listBans answer an error until it is fixed and the server restarted. A ban or unban that
+  cannot be saved answers an error. Only an absent or null `expiresAt` is a permanent ban; other values must be real
+  ISO 8601 dates (offsets honoured, Takaro's year 3021 included), and a date already past applies nothing.
 - **Chat:** `RegisterHook` on the native server RPC `MistPlayerMessengerComponent:ServerTextChat`.
 - **Player deaths:** the character's `State` becoming `Dead` (4), polled every 250 ms. Lua hooks on the death
   delegates and client RPCs do not fire on this server. The attacker is the player behind `LastHitInfo.DamageSource`

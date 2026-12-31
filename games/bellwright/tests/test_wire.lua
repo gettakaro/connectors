@@ -243,6 +243,8 @@ t.test("always respond: every action answers with a stub adapter, in the shape T
       t.eq(frame.text:match('"payload":(....)'), "null", "an unknown player is null, never an error")
     elseif action == "getPlayerInventory" then
       t.ok(type(p.error) == "string", "getPlayerInventory: a failing adapter answers { error }, Takaro keeps the last inventory")
+    elseif action == "listBans" then
+      t.eq(p.success, false, "listBans: a failing adapter answers an error, never [] (Takaro would drop its bans)")
     elseif actions.LIST_ACTIONS[action] then
       t.eq(frame.text:match('"payload":(.)'), "[", action .. " is a bare array")
     end
@@ -344,7 +346,7 @@ t.test("an adapter that throws still produces an answer", function()
   tk.request("listBans", {}, "lb")
   tk.request("kickPlayer", { gameId = STEAM }, "k")
   tk.pump()
-  t.deep(tk.response("lb"), {})
+  t.eq(tk.response("lb").success, false)
   t.eq(tk.response("k").success, false)
 end)
 
@@ -404,6 +406,28 @@ t.test("argument validation answers invalid_args instead of calling the game", f
     t.ok(tk.response(rid).errorMessage:find("^invalid_args"), rid)
   end
   t.eq(#game.calls, 0)
+end)
+
+t.test("banPlayer expiresAt: only absent or null is permanent; dates are checked and kept as UTC", function()
+  local game = F.game({ ban_player = { ok = true } })
+  local _, native, tk = F.app({ game = game })
+  tk.connect()
+  tk.request_raw('{"type":"request","requestId":"null","payload":{"action":"banPlayer","args":' ..
+    '"{\\"gameId\\":\\"' .. STEAM .. '\\",\\"expiresAt\\":null}"}}')
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "3021-01-01T00:00:00.000Z" }, "y3021")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "2027-01-01T05:00:00+05:00" }, "offset")
+  for rid, bad in pairs({ empty = "", garbage = "garbage", month = "2027-13-01T00:00:00Z", feb30 = "2027-02-30",
+      tail = "2027-01-01T00:00:00Zjunk", number = 1798761600, flag = true, obj = { at = 1 } }) do
+    tk.request("banPlayer", { gameId = STEAM, expiresAt = bad }, "bad-" .. rid)
+  end
+  tk.pump()
+  for _, rid in ipairs({ "empty", "garbage", "month", "feb30", "tail", "number", "flag", "obj" }) do
+    t.ok((tk.response("bad-" .. rid).errorMessage or ""):find("^invalid_args"), rid)
+  end
+  t.eq(#game.calls, 3)
+  t.eq(game.calls[1].params.expiresAt, nil, "null = permanent")
+  t.eq(game.calls[2].params.expiresAt, "3021-01-01T00:00:00.000Z")
+  t.eq(game.calls[3].params.expiresAt, "2027-01-01T00:00:00.000Z", "offset applied")
 end)
 
 t.test("giveItem accepts item, code or name and numeric strings", function()
