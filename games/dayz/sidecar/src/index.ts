@@ -1,7 +1,7 @@
 import { loadConfig } from './config.js';
 import { DEBUG, logger } from './logger.js';
 import { TakaroWsClient } from './ws/client.js';
-import { LocalHttpServer } from './local/server.js';
+import { LocalHttpServer, accountKey } from './local/server.js';
 import { rptTailFromEnv } from './local/rptTail.js';
 import { mapServiceFromEnv } from './map/service.js';
 import { buildManifest } from './ws/capabilities.js';
@@ -45,6 +45,7 @@ async function main(): Promise<void> {
   logger.info(map ? 'Map tiles: serving getMapInfo/getMapTile from the world survey' : 'Map tiles: off (no DAYZ_LOG_DIR/DAYZ_MAP_DIR)');
   const local = new LocalHttpServer(config.localPort, ws, config.serverName, config.identityToken, config.bindAddress, map, icon);
   localRef = local;
+  local.setAccount(accountKey(config.registrationToken, config.identityToken, config.takaroWsUrl));
   local.onGameVersion(() => ws.refreshCapabilities());
 
   // F9: forward DayZ .RPT / script log lines to Takaro as `log` events when the

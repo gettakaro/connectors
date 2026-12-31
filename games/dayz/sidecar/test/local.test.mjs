@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { LocalHttpServer, eventTimestamp, reachability } from '../dist/local/server.js';
+import { LocalHttpServer, accountKey, checkBanArgs, eventTimestamp, reachability } from '../dist/local/server.js';
 
 class FakeWs extends EventEmitter {
   responses = [];
@@ -109,5 +109,57 @@ test('reachability follows the mod\'s calls, answered by the sidecar', async () 
     await fetch(`${url}/gameserver/register`, { method: 'POST', body: '{}' });
     ws.emit('request', { requestId: 'r1', payload: { action: 'testReachability', args: '{}' } });
     assert.deepEqual(ws.responses.find((r) => r.id === 'r1').payload, { connectable: true, reason: null });
+  });
+});
+
+test('banPlayer expiresAt: only absent or null is permanent; dates go to the mod as UTC; bad ones are refused', () => {
+  const now = Date.parse('2026-12-31T12:00:00.000Z');
+  const exp = (v) => checkBanArgs(JSON.stringify({ gameId: '1', expiresAt: v }), now);
+  const sent = (r) => JSON.parse(r.argsJson).expiresAt;
+  assert.equal(sent(exp(null)), null);
+  assert.equal(JSON.parse(checkBanArgs('{"gameId":"1"}', now).argsJson).expiresAt, undefined);
+  assert.equal(sent(exp('2027-01-01T12:00:00.000Z')), '2027-01-01T12:00:00Z');
+  assert.equal(sent(exp('2027-01-01T12:00:00+05:00')), '2027-01-01T07:00:00Z', 'the offset counts');
+  assert.equal(sent(exp('2027-01-01T12:00:00-05:00')), '2027-01-01T17:00:00Z');
+  assert.equal(sent(exp('3021-12-31T00:00:00.000Z')), '3021-12-31T00:00:00Z', "Takaro's permanent ban");
+  assert.deepEqual(exp('2026-12-31T11:00:00.000Z'), { ended: '2026-12-31T11:00:00Z' });
+  for (const bad of ['garbage', '', '2027-13-45T00:00:00Z', '2027-02-30T00:00:00Z', '2027-01-01', 1798804800000, true, {}, '+010000-01-01T00:00:00Z']) {
+    assert.ok('error' in exp(bad), `refused: ${JSON.stringify(bad)}`);
+  }
+});
+
+test('banPlayer with a bad date is answered invalid_args and never reaches the mod; a past one applies nothing', async () => {
+  await withServer(null, async ({ ws, url }) => {
+    ws.emit('request', { requestId: 'b1', payload: { action: 'banPlayer', args: '{"gameId":"7","expiresAt":"garbage"}' } });
+    ws.emit('request', { requestId: 'b2', payload: { action: 'banPlayer', args: '{"gameId":"7","expiresAt":"2020-01-01T00:00:00Z"}' } });
+    ws.emit('request', { requestId: 'b3', payload: { action: 'banPlayer', args: '{"gameId":"7","expiresAt":"2999-01-01T00:00:00+01:00"}' } });
+    assert.deepEqual(ws.errors.map((e) => [e.id, e.code]), [['b1', 'invalid_args']]);
+    assert.deepEqual(ws.responses, [{ id: 'b2', payload: null }]);
+    const poll = await (await fetch(`${url}/gameserver/local/poll`)).json();
+    const ops = poll.operations.filter((o) => !o.operationId.startsWith('sidecar-'));
+    assert.deepEqual(ops.map((o) => [o.operationId, JSON.parse(o.argsJson).expiresAt]), [['b3', '2998-12-31T23:00:00Z']]);
+  });
+});
+
+test('the account: told to the mod, and events collected for another account are dropped, not sent', async () => {
+  const a = accountKey('token-a', 'id', 'wss://x/');
+  assert.equal(a, accountKey('token-a', 'id', 'wss://x/'), 'stable');
+  assert.notEqual(a, accountKey('token-b', 'id', 'wss://x/'));
+  assert.notEqual(a, accountKey('token-a', 'id2', 'wss://x/'));
+  assert.notEqual(a, accountKey('token-a', 'id', 'wss://y/'));
+  assert.ok(!a.includes('token'));
+  await withServer(null, async ({ ws, local, url }) => {
+    ws.identified = () => true;
+    ws.connected = () => true;
+    const sent = [];
+    ws.sendGameEvent = (type, data) => sent.push([type, data.msg]);
+    local.setAccount(a);
+    assert.equal((await (await fetch(`${url}/gameserver/register`, { method: 'POST', body: '{}' })).json()).account, a);
+    assert.equal((await (await fetch(`${url}/gameserver/local/poll`)).json()).account, a);
+    const post = async (q, msg) => (await fetch(`${url}/gameserver/local/events${q}`, { method: 'POST', body: JSON.stringify({ events: [{ type: 'log', msg }] }) })).json();
+    assert.deepEqual(await post(`?account=${a}`, 'mine'), { ok: true, forwarded: 1, account: a });
+    assert.deepEqual(await post('?account=0123456789abcdef', 'other'), { ok: false, dropped: 1, account: a });
+    assert.deepEqual(await post('', 'untagged'), { ok: true, forwarded: 1, account: a }, 'an older mod is not refused');
+    assert.deepEqual(sent, [['log', 'mine'], ['log', 'untagged']]);
   });
 });

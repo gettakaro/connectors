@@ -20,6 +20,7 @@
 //                                   →  response(requestId=opId, payload)
 //                                   ←  {ok:true}
 
+import { createHash } from 'node:crypto';
 import http from 'node:http';
 import { DEBUG, logger, truncate } from '../logger.js';
 import type { TakaroWsClient } from '../ws/client.js';
@@ -175,6 +176,9 @@ export class LocalHttpServer {
   private catalogueRequested = false;
   private modContactListener: (() => void) | null = null;
   private modContacted = false;
+  // The Takaro account this sidecar is set up for (see accountKey). Empty: not known, as in
+  // tests that do not set one; the mod then gets no account and holds no events.
+  private account = '';
 
   constructor(
     private port: number,
@@ -229,14 +233,38 @@ export class LocalHttpServer {
         this.answerMap(requestId, payload.action, payload.args);
         return;
       }
+      let argsJson = typeof payload.args === 'string' ? payload.args : JSON.stringify(payload.args ?? {});
+      if (payload.action === 'banPlayer') {
+        const checked = checkBanArgs(argsJson, Date.now());
+        if ('error' in checked) {
+          this.ws.sendError(requestId, checked.error, 'invalid_args');
+          return;
+        }
+        if ('ended' in checked) {
+          // To Takaro a ban past its expiry is valid but no longer in force: nothing to apply.
+          logger.info(`banPlayer: the ban already ended at ${checked.ended}; nothing to apply`);
+          this.ws.sendResponse(requestId, null);
+          return;
+        }
+        argsJson = checked.argsJson;
+      }
       this.operationQueue.push({
         operationId: requestId,
         action: payload.action,
-        argsJson: slimArgs(typeof payload.args === 'string' ? payload.args : JSON.stringify(payload.args ?? {})),
+        argsJson: slimArgs(argsJson),
       });
       this.operationActions.set(requestId, payload.action);
       logger.debug(`Queued ${payload.action} (op=${requestId})`);
     });
+  }
+
+  /**
+   * The Takaro account this sidecar sends to. The mod is told it on register, on every poll and
+   * on every events reply, and tags each events batch with the account it collected it for, so
+   * events never reach an account they were not collected for.
+   */
+  setAccount(account: string): void {
+    this.account = account;
   }
 
   /** The Dimension positions carry on a protocol v1 connection, or null on v0 / without a map. */
@@ -382,6 +410,7 @@ export class LocalHttpServer {
         return this.send(res, 200, {
           identityToken: this.cachedIdentity.identityToken,
           gameServerId: this.cachedIdentity.gameServerId || 'local',
+          ...(this.account ? { account: this.account } : {}),
         });
       }
 
@@ -395,6 +424,14 @@ export class LocalHttpServer {
           if (DEBUG) logger.debug(`HTTP BODY events ${truncate(body)}`);
           const batch = body ? parseModJson(body) : { events: [] };
           const events = (batch.events || []) as TakaroEvent[];
+          // A batch the mod collected for another account (the sidecar's token, identity or
+          // Takaro URL changed since): never send it. 200, so the mod forgets it; the account in
+          // the answer makes it drop the rest of what it holds for the old account.
+          const taggedFor = new URLSearchParams(url.split('?')[1] ?? '').get('account');
+          if (events.length > 0 && taggedFor !== null && this.account && taggedFor !== this.account) {
+            logger.warn(`Dropped ${events.length} event(s) the mod collected for another Takaro account`);
+            return this.send(res, 200, { ok: false, dropped: events.length, account: this.account });
+          }
           // M4 fix: while the Takaro WS is closed (or open but not identified yet),
           // ws.send() only logs "Cannot send gameEvent: WS not open" and drops the
           // frame, yet the mod used to get 200 and forgot the batch. Answer 503 so
@@ -432,7 +469,7 @@ export class LocalHttpServer {
             this.lastEventAt = new Date().toISOString();
           }
           logger.debug(`Forwarded ${events.length} events`);
-          return this.send(res, 200, { ok: true, forwarded: events.length });
+          return this.send(res, 200, { ok: true, forwarded: events.length, ...(this.account ? { account: this.account } : {}) });
         }
 
         if (method === 'GET' && parsed.rest === 'poll') {
@@ -445,7 +482,7 @@ export class LocalHttpServer {
           }
           this.requestCatalogue();
           const ops = this.operationQueue.splice(0, this.operationQueue.length);
-          return this.send(res, 200, { operations: ops });
+          return this.send(res, 200, { operations: ops, ...(this.account ? { account: this.account } : {}) });
         }
 
         const opMatch = parsed.rest.match(/^operation\/([^/]+)\/result$/);
@@ -504,6 +541,47 @@ export function parseModJson(body: string): any {
     );
     return JSON.parse(cleaned);
   }
+}
+
+/**
+ * A short, stable key for the Takaro account the sidecar is set up for: the registration token,
+ * identity and Takaro URL. It changes whenever any of them does, and never carries the token.
+ */
+export function accountKey(registrationToken: string, identityToken: string, takaroWsUrl: string): string {
+  return createHash('sha256').update([registrationToken, identityToken, takaroWsUrl].join('\n')).digest('hex').slice(0, 16);
+}
+
+const ISO_8601 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+
+/** Date.parse rolls 2027-02-30 over into March; such a date is not a date. */
+function realCalendarDate(text: string): boolean {
+  const [y, m, d] = text.slice(0, 10).split('-').map(Number) as [number, number, number];
+  const day = new Date(Date.UTC(y, m - 1, d));
+  return day.getUTCFullYear() === y && day.getUTCMonth() === m - 1 && day.getUTCDate() === d;
+}
+
+/**
+ * banPlayer's expiresAt. Only an absent or null expiresAt is a permanent ban. An ISO 8601 date
+ * (any UTC offset) is handed to the mod as UTC to the second, the form the mod stores and
+ * compares; a date already past means there is nothing to apply; anything else is an error.
+ */
+export function checkBanArgs(argsJson: string, nowMs: number): { argsJson: string } | { ended: string } | { error: string } {
+  let args: unknown;
+  try {
+    args = JSON.parse(argsJson);
+  } catch {
+    return { error: 'banPlayer: args are not JSON' };
+  }
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return { error: 'banPlayer: args are not an object' };
+  const obj = args as Record<string, unknown>;
+  const raw = obj.expiresAt;
+  if (raw === undefined || raw === null) return { argsJson };
+  const parsed = typeof raw === 'string' && ISO_8601.test(raw) && realCalendarDate(raw) ? Date.parse(raw) : NaN;
+  if (!Number.isFinite(parsed)) return { error: 'expiresAt is not an ISO 8601 date' };
+  const utc = new Date(Math.floor(parsed / 1000) * 1000).toISOString().replace('.000Z', 'Z');
+  if (!/^\d{4}-/.test(utc)) return { error: 'expiresAt is out of range' };
+  if (parsed <= nowMs) return { ended: utc };
+  return { argsJson: JSON.stringify({ ...obj, expiresAt: utc }) };
 }
 
 /** Events older than this, or stamped in the future, get the receipt time instead. */
