@@ -59,6 +59,77 @@ public sealed class BanTermsTests
     }
 
     [TestMethod]
+    public void AnUnreadableFileIsCopiedAsideAndNeverOverwritten()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"ban-terms-{Guid.NewGuid():N}")).FullName;
+        var path = Path.Combine(folder, "terms.json");
+        try
+        {
+            const string broken = "{\"Steam_1\":{\"reason\":\"griefing\",\"expiresAt\":\"2031-01-01T00:00:00+00:00\"},\"Steam_2\":{\"rea";
+            File.WriteAllText(path, broken);
+            var terms = new BanTerms(path);
+
+            Assert.ThrowsException<InvalidDataException>(() => terms.Load());
+            Assert.IsNotNull(terms.Problem);
+            Assert.ThrowsException<InvalidOperationException>(() => terms.Record("Steam_3", "spam", Now.AddHours(1)));
+            Assert.ThrowsException<InvalidOperationException>(() => terms.Forget(new[] { "Steam_1" }));
+            Assert.ThrowsException<InvalidOperationException>(() => terms.RequireReadable());
+
+            Assert.AreEqual(broken, File.ReadAllText(path));
+            var copies = Directory.GetFiles(folder, "terms.unreadable-*.json");
+            Assert.AreEqual(1, copies.Length);
+            Assert.AreEqual(broken, File.ReadAllText(copies[0]));
+
+            // Repaired by hand: the next use reads it again and works.
+            File.WriteAllText(path, "{\"Steam_1\":{\"reason\":\"griefing\",\"expiresAt\":\"2031-01-01T00:00:00+00:00\"}}");
+            terms.Record("Steam_3", "spam", Now.AddHours(1));
+            Assert.IsNull(terms.Problem);
+            Assert.IsTrue(terms.TryGet("Steam_1", out _));
+            Assert.IsTrue(terms.TryGet("Steam_3", out _));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public void AFailedSaveThrowsAndChangesNothing()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"ban-terms-{Guid.NewGuid():N}")).FullName;
+        var path = Path.Combine(folder, "terms.json");
+        try
+        {
+            var terms = new BanTerms(path);
+            terms.Record("Steam_1", "griefing", Now.AddHours(1));
+            // A directory where the temporary file goes: every write fails.
+            Directory.CreateDirectory(path + ".tmp");
+
+            Assert.IsTrue(Throws(() => terms.Record("Steam_2", "spam", null)), "a failed save must throw");
+            Assert.IsFalse(terms.TryGet("Steam_2", out _));
+            Assert.IsTrue(Throws(() => terms.Forget(new[] { "Steam_1" })));
+            Assert.IsTrue(terms.TryGet("Steam_1", out _));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static bool Throws(Action action)
+    {
+        try
+        {
+            action();
+            return false;
+        }
+        catch (Exception)
+        {
+            return true;
+        }
+    }
+
+    [TestMethod]
     public void ListBansReportsStoredReasonAndExpiry()
     {
         var entries = ModerationFactory.CreateBanEntries(new[]

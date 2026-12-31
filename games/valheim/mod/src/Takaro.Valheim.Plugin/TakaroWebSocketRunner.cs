@@ -25,7 +25,8 @@ public sealed class TakaroWebSocketRunner : IDisposable
     private readonly WorldMapService? worldMap;
     private readonly CancellationTokenSource shutdown = new();
     private readonly SemaphoreSlim sendLock = new(1, 1);
-    private readonly PlayerLifecyclePollCoordinator lifecycleCoordinator = new();
+    // Replaced, like the event queue's contents and the stream, when the Takaro account changes.
+    private PlayerLifecyclePollCoordinator lifecycleCoordinator = new();
     private readonly SuppressedResponseLogLimiter suppressedResponseLogs = new(TimeSpan.FromMinutes(1));
     private static readonly TimeSpan PlayerLifecyclePollInterval = TimeSpan.FromSeconds(5);
     private readonly PendingEventQueue pendingEvents = new(capacity: 1000);
@@ -48,8 +49,8 @@ public sealed class TakaroWebSocketRunner : IDisposable
     private volatile bool identified;
     // Negotiated per connection; 0 until Takaro picks a version.
     private volatile int protocolVersion;
-    // One event stream per process: kept across reconnects so Takaro dedupes resent events.
-    private readonly string streamId = Guid.NewGuid().ToString("N");
+    // One event stream per Takaro account: kept across reconnects so Takaro dedupes resent events.
+    private volatile string streamId = Guid.NewGuid().ToString("N");
     private Task? runLoop;
     private readonly Func<bool> gameReady;
     private bool loggedWaitForGame;
@@ -96,10 +97,29 @@ public sealed class TakaroWebSocketRunner : IDisposable
             }
 
             var reconnect = !SameConnection(config, next);
+            var otherAccount = !SameAccount(config, next);
             config = next;
             if (!reconnect)
             {
                 return;
+            }
+
+            if (otherAccount)
+            {
+                // Nothing collected for the old account may reach the new one: drop the queued
+                // events and the known online players, and start a new event stream.
+                int dropped;
+                lock (heartbeatLock)
+                {
+                    dropped = pendingEvents.Clear();
+                    streamId = Guid.NewGuid().ToString("N");
+                    lifecycleCoordinator = new PlayerLifecyclePollCoordinator();
+                }
+
+                if (dropped > 0)
+                {
+                    log($"Takaro Valheim dropped {dropped} queued event(s) of the previous Takaro account.");
+                }
             }
 
             settingsVersion++;
@@ -133,6 +153,12 @@ public sealed class TakaroWebSocketRunner : IDisposable
         && a.IdentityToken == b.IdentityToken
         && a.ServerName == b.ServerName;
 
+    /// <summary>Events and player state belong to one registration token, identity and Takaro.</summary>
+    public static bool SameAccount(ConnectorConfig a, ConnectorConfig b) =>
+        a.TakaroWsUrl == b.TakaroWsUrl
+        && a.RegistrationToken == b.RegistrationToken
+        && a.IdentityToken == b.IdentityToken;
+
     public bool IsRunning => runLoop is { IsCompleted: false };
 
     public Task StartAsync()
@@ -144,13 +170,30 @@ public sealed class TakaroWebSocketRunner : IDisposable
     /// <summary>
     /// Queues a game event and delivers it once the socket is open and identified. Called from
     /// game hooks: serialisation and sending run on a pool thread, never on the game thread.
+    /// Without a registration token there is no account to deliver to, so nothing is queued.
     /// </summary>
     public Task SendGameEventAsync(string eventType, object data, CancellationToken cancellationToken = default) =>
         Task.Run(async () =>
         {
+            if (!HasRegistrationToken)
+            {
+                return;
+            }
+
             pendingEvents.Enqueue(TakaroProtocol.CreateGameEvent(eventType, data));
             await FlushPendingEventsAsync(cancellationToken);
         }, cancellationToken);
+
+    private bool HasRegistrationToken
+    {
+        get
+        {
+            lock (settingsLock)
+            {
+                return config.HasRegistrationToken;
+            }
+        }
+    }
 
     // Writes every not-yet-written event, then a ping. Takaro answers pings in order, so the
     // pong for that ping confirms delivery of everything written before it.
@@ -608,6 +651,9 @@ public sealed class TakaroWebSocketRunner : IDisposable
                     continue;
                 }
 
+                // Events of this poll belong to the account that was current when it began.
+                var stream = streamId;
+                var coordinator = lifecycleCoordinator;
                 var onlinePlayers = players.ToArray();
                 var playersWithObservedPositions = new List<string>();
                 IReadOnlyList<PlayerPositionSample>? positions = null;
@@ -639,7 +685,7 @@ public sealed class TakaroWebSocketRunner : IDisposable
                     }
                 }
 
-                var events = lifecycleCoordinator.Update(
+                var events = coordinator.Update(
                     onlinePlayers,
                     playersWithObservedPositions,
                     DateTimeOffset.UtcNow);
@@ -652,7 +698,16 @@ public sealed class TakaroWebSocketRunner : IDisposable
                         continue;
                     }
 
-                    pendingEvents.Enqueue(TakaroProtocol.CreateGameEvent(evt.Type, evt.Data));
+                    lock (heartbeatLock)
+                    {
+                        if (!ReferenceEquals(stream, streamId))
+                        {
+                            break;
+                        }
+
+                        pendingEvents.Enqueue(TakaroProtocol.CreateGameEvent(evt.Type, evt.Data));
+                    }
+
                     log($"Takaro Valheim {evt.Type} lifecycle event queued for {evt.Player.Name} ({evt.Player.GameId}).");
                 }
             }

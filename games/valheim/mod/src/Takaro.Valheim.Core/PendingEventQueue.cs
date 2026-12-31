@@ -163,6 +163,22 @@ public sealed class PendingEventQueue
         }
     }
 
+    /// <summary>
+    /// Another Takaro account: drops every queued frame, sent or not, and numbers the next one 1
+    /// again, for a new stream. Returns how many were dropped.
+    /// </summary>
+    public int Clear()
+    {
+        lock (syncRoot)
+        {
+            var dropped = entries.Count;
+            entries.Clear();
+            checkpoints.Clear();
+            nextStreamSeq = 1;
+            return dropped;
+        }
+    }
+
     /// <summary>The connection is gone: unconfirmed frames must be written again.</summary>
     public int ResetForNewConnection()
     {

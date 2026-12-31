@@ -527,9 +527,14 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
             peer?.m_playerName,
             playerResolver.TryGetKnownName(primaryIdentifier, out var knownName) ? knownName : null);
 
+        // The terms first: a ban whose end could not be stored would never be lifted.
+        if (!TryRecordBanTerms(primaryIdentifier, reason, expiresAt, out var failure))
+        {
+            return Task.FromResult(failure!);
+        }
+
         znet.Ban(primaryIdentifier);
         RememberBanAliases(primaryIdentifier, displayName, identifier, player, peer);
-        RecordBanTerms(primaryIdentifier, reason, expiresAt);
 
         if (peer is not null)
         {
@@ -555,14 +560,17 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
+        if (!TryForgetBanTerms(candidates, out var failure))
+        {
+            return Task.FromResult(failure!);
+        }
+
         foreach (var candidate in candidates)
         {
             znet.Unban(candidate);
             banAliases.Remove(candidate);
             banNames.Remove(candidate);
         }
-
-        ForgetBanTerms(candidates);
 
         logger.LogInfo($"Takaro Valheim unban requested for '{identifier}', removed {candidates.Length} matching alias(es).");
         return Task.FromResult(TakaroActionResult.Ok());
@@ -577,6 +585,16 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
                 sourceAvailable: false,
                 values: null,
                 sourceName: "Valheim ban registry"));
+        }
+
+        // Without the stored terms every timed ban would read as permanent.
+        try
+        {
+            banTerms.RequireReadable();
+        }
+        catch (Exception exception)
+        {
+            return Task.FromResult(TakaroActionResult.Error(ProtocolErrorCodes.GameError, exception.Message));
         }
 
         var bans = network.Banned
@@ -621,6 +639,8 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
     /// Lifts bans whose time is up. Valheim's ban list has no expiry, so the connector ends a timed
     /// ban itself. Runs on the main thread from the plugin's Update; cheap when nothing is due.
     /// </summary>
+    private string? lastExpiryProblem;
+
     public void LiftExpiredBans(DateTimeOffset now)
     {
         var znet = ZNet.instance;
@@ -631,6 +651,7 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
 
         try
         {
+            banTerms.RequireReadable();
             var banned = znet.Banned.ToArray();
             banTerms.Retain(banned);
             foreach (var due in banTerms.Due(now))
@@ -651,31 +672,48 @@ public sealed class ValheimServerAdapter : IValheimTakaroAdapter, IValheimPositi
         }
         catch (Exception exception)
         {
-            logger.LogWarning($"Takaro Valheim could not lift expired bans: {exception.Message}");
+            // Runs every few seconds: say it once per problem, not on every sweep.
+            if (exception.Message != lastExpiryProblem)
+            {
+                lastExpiryProblem = exception.Message;
+                logger.LogWarning($"Takaro Valheim could not lift expired bans: {exception.Message}");
+            }
+
+            return;
         }
+
+        lastExpiryProblem = null;
     }
 
-    private void RecordBanTerms(string gameId, string? reason, DateTimeOffset? expiresAt)
+    private bool TryRecordBanTerms(string gameId, string? reason, DateTimeOffset? expiresAt, out TakaroActionResult? failure)
     {
         try
         {
             banTerms.Record(gameId, reason, expiresAt);
+            failure = null;
+            return true;
         }
         catch (Exception exception)
         {
-            logger.LogWarning($"Takaro Valheim could not store the ban terms of {gameId}: {exception.Message}");
+            logger.LogWarning($"Takaro Valheim did not ban {gameId}: its ban terms could not be stored: {exception.Message}");
+            failure = TakaroActionResult.Error(ProtocolErrorCodes.GameError, $"The ban could not be stored: {exception.Message}");
+            return false;
         }
     }
 
-    private void ForgetBanTerms(IEnumerable<string> gameIds)
+    private bool TryForgetBanTerms(IEnumerable<string> gameIds, out TakaroActionResult? failure)
     {
         try
         {
             banTerms.Forget(gameIds);
+            failure = null;
+            return true;
         }
         catch (Exception exception)
         {
-            logger.LogWarning($"Takaro Valheim could not drop ban terms: {exception.Message}");
+            logger.LogWarning($"Takaro Valheim did not unban: the stored ban terms could not be changed: {exception.Message}");
+            failure = TakaroActionResult.Error(ProtocolErrorCodes.GameError, $"The unban could not be stored: {exception.Message}");
+            return false;
         }
     }
 

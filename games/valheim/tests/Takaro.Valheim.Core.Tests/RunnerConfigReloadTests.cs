@@ -159,6 +159,62 @@ public sealed class RunnerConfigReloadTests
         Assert.IsFalse(runner.IsRunning && takaro.Identifies.Any(i => i.IdentityToken == "id-9"));
     }
 
+    [TestMethod]
+    public async Task EventsWithoutARegistrationTokenAreNeverDelivered()
+    {
+        using var takaro = new FakeTakaro();
+        var logs = new Log();
+        using var runner = Runner(takaro, "", "id-1", logs);
+        await runner.StartAsync();
+        await runner.SendGameEventAsync("chat-message", new { msg = "marker-without-token" });
+
+        runner.UpdateSettings(Config(takaro, "good", "id-1"));
+        await Until(() => logs.Infos.Any(l => l.Contains("identified as gameServerId=gs-id-1", StringComparison.Ordinal)));
+        await runner.SendGameEventAsync("chat-message", new { msg = "marker-with-token" });
+
+        await Until(() => takaro.Events.Any(e => e.Frame.Contains("marker-with-token", StringComparison.Ordinal)));
+        Assert.IsFalse(takaro.Events.Any(e => e.Frame.Contains("marker-without-token", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task AnotherAccountNeverGetsTheEventsOfThePreviousOne()
+    {
+        // Takaro never confirms here, so the event stays queued for a re-send.
+        using var takaro = new FakeTakaro(answerPings: false);
+        var logs = new Log();
+        using var runner = Runner(takaro, "good", "id-1", logs);
+        await runner.StartAsync();
+        await Until(() => logs.Infos.Any(l => l.Contains("gs-id-1", StringComparison.Ordinal)));
+        await runner.SendGameEventAsync("chat-message", new { msg = "marker-for-a" });
+        await Until(() => takaro.Events.Any(e => e.Identity == "id-1" && e.Frame.Contains("marker-for-a", StringComparison.Ordinal)));
+
+        runner.UpdateSettings(Config(takaro, "good", "id-2"));
+        await Until(() => logs.Infos.Any(l => l.Contains("gs-id-2", StringComparison.Ordinal)));
+        await runner.SendGameEventAsync("chat-message", new { msg = "marker-for-b" });
+        await Until(() => takaro.Events.Any(e => e.Identity == "id-2" && e.Frame.Contains("marker-for-b", StringComparison.Ordinal)));
+
+        Assert.IsFalse(takaro.Events.Any(e => e.Identity == "id-2" && e.Frame.Contains("marker-for-a", StringComparison.Ordinal)));
+        Assert.IsTrue(logs.Infos.Any(l => l.Contains("dropped 1 queued event(s)", StringComparison.Ordinal)));
+    }
+
+    [TestMethod]
+    public async Task AReconnectToTheSameAccountStillResendsUnconfirmedEvents()
+    {
+        using var takaro = new FakeTakaro(answerPings: false);
+        var logs = new Log();
+        var config = Config(takaro, "good", "id-1");
+        using var runner = Runner(takaro, "good", "id-1", logs);
+        await runner.StartAsync();
+        await Until(() => logs.Infos.Any(l => l.Contains("gs-id-1", StringComparison.Ordinal)));
+        await runner.SendGameEventAsync("chat-message", new { msg = "marker-kept" });
+        await Until(() => takaro.Events.Count(e => e.Frame.Contains("marker-kept", StringComparison.Ordinal)) == 1);
+
+        // Only the server name changes: same account, a new connection.
+        runner.UpdateSettings(config with { ServerName = "Renamed" });
+
+        await Until(() => takaro.Events.Count(e => e.Frame.Contains("marker-kept", StringComparison.Ordinal)) == 2);
+    }
+
     private static TakaroWebSocketRunner Runner(FakeTakaro takaro, string token, string identity, Log logs, TimeSpan? backoffUnit = null) =>
         new(Config(takaro, token, identity), new IdleAdapter(), logs.Infos.Enqueue, null, logs.Warnings.Enqueue, ConfigPath, backoffUnit);
 
@@ -192,19 +248,24 @@ public sealed class RunnerConfigReloadTests
 
     private sealed record Identify(string RegistrationToken, string IdentityToken);
 
+    private sealed record ReceivedEvent(string Identity, string Frame);
+
     /// <summary>Answers identify like Takaro: an error for token "bad", else a game server id.</summary>
     private sealed class FakeTakaro : IDisposable
     {
         private readonly HttpListener listener = new();
         private readonly CancellationTokenSource stop = new();
         private readonly ConcurrentQueue<Identify> identifies = new();
+        private readonly ConcurrentQueue<ReceivedEvent> events = new();
         private int closed;
 
         private readonly bool conflictOnSecondIdentify;
+        private readonly bool answerPings;
 
-        public FakeTakaro(bool conflictOnSecondIdentify = false)
+        public FakeTakaro(bool conflictOnSecondIdentify = false, bool answerPings = true)
         {
             this.conflictOnSecondIdentify = conflictOnSecondIdentify;
+            this.answerPings = answerPings;
             var probe = new TcpListener(IPAddress.Loopback, 0);
             probe.Start();
             var port = ((IPEndPoint)probe.LocalEndpoint).Port;
@@ -218,6 +279,8 @@ public sealed class RunnerConfigReloadTests
         public string Url { get; }
 
         public IReadOnlyList<Identify> Identifies => identifies.ToArray();
+
+        public IReadOnlyList<ReceivedEvent> Events => events.ToArray();
 
         public int Closed => Volatile.Read(ref closed);
 
@@ -252,6 +315,7 @@ public sealed class RunnerConfigReloadTests
                 var socket = (await context.AcceptWebSocketAsync(null)).WebSocket;
                 var buffer = new byte[16 * 1024];
                 var identifiesOnSocket = 0;
+                var identity = string.Empty;
                 if (conflictOnSecondIdentify)
                 {
                     await socket.SendAsync(Encoding.UTF8.GetBytes("""{"type":"connected"}"""), WebSocketMessageType.Text, true, stop.Token);
@@ -265,11 +329,21 @@ public sealed class RunnerConfigReloadTests
                         break;
                     }
 
-                    using var frame = JsonDocument.Parse(Encoding.UTF8.GetString(buffer, 0, result.Count));
+                    var text = Encoding.UTF8.GetString(buffer, 0, result.Count);
+                    using var frame = JsonDocument.Parse(text);
                     var type = frame.RootElement.GetProperty("type").GetString();
+                    if (type == "identify")
+                    {
+                        identity = frame.RootElement.GetProperty("payload").GetProperty("identityToken").GetString()!;
+                    }
+                    else if (type == "gameEvent")
+                    {
+                        events.Enqueue(new ReceivedEvent(identity, text));
+                    }
+
                     string? reply = type switch
                     {
-                        "ping" => """{"type":"pong"}""",
+                        "ping" when answerPings => """{"type":"pong"}""",
                         "identify" => IdentifyReply(frame.RootElement.GetProperty("payload"), ++identifiesOnSocket),
                         _ => null
                     };

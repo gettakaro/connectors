@@ -292,8 +292,11 @@ public sealed class PluginScaffoldContractTests
 
         var adapter = ReadPluginSource("ValheimServerAdapter.cs");
         var ban = SliceMethod(adapter, "public Task<TakaroActionResult> BanPlayerAsync", "public Task<TakaroActionResult> UnbanPlayerAsync");
-        StringAssert.Contains(ban, "RecordBanTerms(primaryIdentifier, reason, expiresAt);");
-        var sweep = SliceMethod(adapter, "public void LiftExpiredBans", "private void RecordBanTerms");
+        StringAssert.Contains(ban, "TryRecordBanTerms(primaryIdentifier, reason, expiresAt, out var failure)");
+        Assert.IsTrue(
+            ban.IndexOf("TryRecordBanTerms(", StringComparison.Ordinal) < ban.IndexOf("znet.Ban(", StringComparison.Ordinal),
+            "A ban whose terms could not be stored must not be applied.");
+        var sweep = SliceMethod(adapter, "public void LiftExpiredBans", "private bool TryRecordBanTerms");
         StringAssert.Contains(sweep, "znet.Unban(ban);");
     }
 
@@ -379,7 +382,7 @@ public sealed class PluginScaffoldContractTests
         StringAssert.Contains(source, "SuppressedResponseLogLimiter");
         Assert.IsTrue(
             source.IndexOf("GetPlayerLocationAsync(player.GameId", StringComparison.Ordinal)
-                < source.IndexOf("lifecycleCoordinator.Update", StringComparison.Ordinal),
+                < source.IndexOf("coordinator.Update(", StringComparison.Ordinal),
             "Lifecycle tracking must see only players with real server-owned positions.");
     }
 
