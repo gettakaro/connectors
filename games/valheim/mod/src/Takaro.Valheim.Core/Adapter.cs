@@ -191,12 +191,53 @@ public sealed class TakaroRequestDispatcher
             TakaroActionNames.ListLocations => adapter.ListLocationsAsync(cancellationToken).GetAwaiter().GetResult(),
             TakaroActionNames.TeleportPlayer => adapter.TeleportPlayerAsync(RequiredIdentifier(request.Args), RequiredPosition(request.Args), cancellationToken).GetAwaiter().GetResult(),
             TakaroActionNames.KickPlayer => NullPayloadOnSuccess(adapter.KickPlayerAsync(RequiredIdentifier(request.Args), OptionalString(request.Args, "reason"), cancellationToken).GetAwaiter().GetResult()),
-            TakaroActionNames.BanPlayer => NullPayloadOnSuccess(adapter.BanPlayerAsync(RequiredIdentifier(request.Args), OptionalString(request.Args, "reason"), OptionalTimestamp(request.Args, "expiresAt"), cancellationToken).GetAwaiter().GetResult()),
+            TakaroActionNames.BanPlayer => BanPlayer(request.Args, cancellationToken),
             TakaroActionNames.UnbanPlayer => NullPayloadOnSuccess(adapter.UnbanPlayerAsync(RequiredIdentifier(request.Args), cancellationToken).GetAwaiter().GetResult()),
             TakaroActionNames.ListBans => adapter.ListBansAsync(cancellationToken).GetAwaiter().GetResult(),
             TakaroActionNames.Shutdown => NullPayloadOnSuccess(adapter.ShutdownAsync(cancellationToken).GetAwaiter().GetResult()),
             _ => TakaroActionResult.Error("unsupported_action", $"Valheim connector does not support action '{request.Action}' yet.")
         };
+    }
+
+    private TakaroActionResult BanPlayer(JsonElement args, CancellationToken cancellationToken)
+    {
+        var identifier = RequiredIdentifier(args);
+        var expiresAt = BanExpiry(args);
+        if (expiresAt is { } end && end <= DateTimeOffset.UtcNow)
+        {
+            // To Takaro a ban past its end is valid but no longer in force: nothing to apply.
+            return TakaroActionResult.Ok();
+        }
+
+        return NullPayloadOnSuccess(adapter.BanPlayerAsync(identifier, OptionalString(args, "reason"), expiresAt, cancellationToken).GetAwaiter().GetResult());
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Iso8601Shape = new(
+        @"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$");
+
+    /// <summary>
+    /// banPlayer's expiresAt: null when absent or null (a permanent ban), else the moment the ban
+    /// ends. Anything else (not a string, empty, not an ISO 8601 date) is invalid, never permanent.
+    /// </summary>
+    public static DateTimeOffset? BanExpiry(JsonElement args)
+    {
+        if (args.ValueKind != JsonValueKind.Object
+            || !args.TryGetProperty("expiresAt", out var value)
+            || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        var text = value.ValueKind == JsonValueKind.String ? value.GetString()?.Trim() : null;
+        // Only the ISO shape: DateTimeOffset.TryParse alone also takes "10:00" or "Jan 5".
+        if (text is null
+            || !Iso8601Shape.IsMatch(text)
+            || !DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var parsed))
+        {
+            throw new ArgumentException("expiresAt is not an ISO 8601 date.");
+        }
+
+        return parsed.ToUniversalTime();
     }
 
     private static string RequiredIdentifier(JsonElement args) =>
@@ -299,13 +340,6 @@ public sealed class TakaroRequestDispatcher
             RequiredNumber(source, "z"),
             OptionalString(source, "dimension"));
     }
-
-    /// <summary>An ISO 8601 timestamp, or null when absent, null or unreadable (a permanent ban).</summary>
-    private static DateTimeOffset? OptionalTimestamp(JsonElement args, string property) =>
-        OptionalString(args, property) is { } text
-        && DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var value)
-            ? value.ToUniversalTime()
-            : null;
 
     private static string? OptionalString(JsonElement args, string property)
     {

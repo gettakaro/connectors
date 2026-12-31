@@ -104,6 +104,53 @@ public sealed class RequestDispatcherTests
             adapter.Calls);
     }
 
+    [DataTestMethod]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":"garbage"}""")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":"2027-13-45T00:00:00Z"}""")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":"10:00"}""")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":""}""")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":1767225600000}""")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":{}}""")]
+    public async Task AnUnreadableBanEndIsRefusedNeverPermanent(string args)
+    {
+        var adapter = new FakeAdapter();
+        var dispatcher = new TakaroRequestDispatcher(adapter);
+
+        var response = await dispatcher.DispatchAsync(new TakaroRequest("b", "banPlayer", JsonDocument.Parse(args).RootElement));
+
+        Assert.IsFalse(response.Success);
+        Assert.AreEqual("invalid_args", response.ErrorCode);
+        Assert.AreEqual(0, adapter.Calls.Count);
+    }
+
+    [DataTestMethod]
+    [DataRow("""{"gameId":"Steam_3"}""", "ban:Steam_3::")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":null}""", "ban:Steam_3::")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":"3021-01-01T00:00:00.000Z"}""", "ban:Steam_3::3021-01-01T00:00:00.0000000+00:00")]
+    [DataRow("""{"gameId":"Steam_3","expiresAt":"2031-06-01T12:00:00+02:00"}""", "ban:Steam_3::2031-06-01T10:00:00.0000000+00:00")]
+    public async Task OnlyAnAbsentBanEndIsPermanent(string args, string call)
+    {
+        var adapter = new FakeAdapter();
+        var dispatcher = new TakaroRequestDispatcher(adapter);
+
+        var response = await dispatcher.DispatchAsync(new TakaroRequest("b", "banPlayer", JsonDocument.Parse(args).RootElement));
+
+        Assert.IsTrue(response.Success);
+        CollectionAssert.AreEqual(new[] { call }, adapter.Calls);
+    }
+
+    [TestMethod]
+    public async Task ABanThatAlreadyEndedBansNobody()
+    {
+        var adapter = new FakeAdapter();
+        var dispatcher = new TakaroRequestDispatcher(adapter);
+
+        var response = await dispatcher.DispatchAsync(new TakaroRequest("b", "banPlayer", JsonDocument.Parse("""{"gameId":"Steam_3","expiresAt":"2020-01-01T00:00:00Z"}""").RootElement));
+
+        Assert.IsTrue(response.Success);
+        Assert.AreEqual(0, adapter.Calls.Count);
+    }
+
     [TestMethod]
     public async Task DispatchesSendMessageRecipientWithoutBroadcasting()
     {

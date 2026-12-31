@@ -11,37 +11,56 @@ public sealed record BanTerm(
 /// <summary>
 /// Reason and expiry per banned player, persisted across restarts. Valheim's ban list holds ids
 /// only, so without this a timed ban from Takaro would never end and listBans could not report
-/// what the operator set.
+/// what the operator set. A change is on disk or it did not happen: a failed save undoes it and
+/// throws. A file that cannot be read is copied aside and never written; every use throws until
+/// someone repairs or deletes it.
 /// </summary>
 public sealed class BanTerms
 {
     private readonly string? path;
     private readonly object gate = new();
     private readonly Dictionary<string, BanTerm> terms = new(StringComparer.OrdinalIgnoreCase);
+    private string? problem;
 
     public BanTerms(string? path = null)
     {
         this.path = path;
     }
 
-    /// <summary>Reads the persisted terms; a missing file starts empty.</summary>
+    /// <summary>Why the stored terms cannot be used, or null when they can.</summary>
+    public string? Problem
+    {
+        get
+        {
+            lock (gate)
+            {
+                return problem;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reads the persisted terms; a missing file starts empty. An unreadable file is copied
+    /// aside, kept as it is, and reported by <see cref="Problem"/>; this then throws.
+    /// </summary>
     public void Load()
     {
-        if (path is null || !File.Exists(path))
-        {
-            return;
-        }
-
-        var stored = JsonSerializer.Deserialize<Dictionary<string, BanTerm>>(File.ReadAllText(path));
         lock (gate)
         {
-            foreach (var entry in stored ?? new Dictionary<string, BanTerm>())
+            LoadLocked();
+            if (problem is not null)
             {
-                if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Value is not null)
-                {
-                    terms[Key(entry.Key)] = entry.Value with { Reason = entry.Value.Reason ?? string.Empty };
-                }
+                throw new InvalidDataException(problem);
             }
+        }
+    }
+
+    /// <summary>Throws while the stored terms cannot be read; a repaired file is read again.</summary>
+    public void RequireReadable()
+    {
+        lock (gate)
+        {
+            RequireReadableLocked();
         }
     }
 
@@ -53,41 +72,69 @@ public sealed class BanTerms
             return;
         }
 
-        string snapshot;
         lock (gate)
         {
-            terms[Key(gameId)] = new BanTerm(reason?.Trim() ?? string.Empty, expiresAt);
-            snapshot = JsonSerializer.Serialize(terms);
-        }
+            RequireReadableLocked();
+            var key = Key(gameId);
+            var had = terms.TryGetValue(key, out var previous);
+            terms[key] = new BanTerm(reason?.Trim() ?? string.Empty, expiresAt);
+            try
+            {
+                Save(JsonSerializer.Serialize(terms));
+            }
+            catch
+            {
+                if (had)
+                {
+                    terms[key] = previous!;
+                }
+                else
+                {
+                    terms.Remove(key);
+                }
 
-        Save(snapshot);
+                throw;
+            }
+        }
     }
 
     /// <summary>Drops the terms of the given players; returns how many were stored.</summary>
     public int Forget(IEnumerable<string> gameIds)
     {
-        string snapshot;
-        var removed = 0;
         lock (gate)
         {
+            RequireReadableLocked();
+            var removed = new Dictionary<string, BanTerm>(StringComparer.OrdinalIgnoreCase);
             foreach (var gameId in gameIds.Where(id => !string.IsNullOrWhiteSpace(id)))
             {
-                if (terms.Remove(Key(gameId)))
+                var key = Key(gameId);
+                if (terms.TryGetValue(key, out var term) && terms.Remove(key))
                 {
-                    removed++;
+                    removed[key] = term;
                 }
             }
 
-            if (removed == 0)
+            if (removed.Count == 0)
             {
                 return 0;
             }
 
-            snapshot = JsonSerializer.Serialize(terms);
-        }
+            try
+            {
+                Save(JsonSerializer.Serialize(terms));
+            }
+            catch
+            {
+                foreach (var entry in removed)
+                {
+                    terms[entry.Key] = entry.Value;
+                }
 
-        Save(snapshot);
-        return removed;
+                throw;
+            }
+
+            return removed.Count;
+        }
     }
 
     public bool TryGet(string? gameId, out BanTerm term)
@@ -137,6 +184,99 @@ public sealed class BanTerms
 
     private static string Key(string gameId) => PlayerMapper.ToCanonicalPlatformUserId(gameId.Trim());
 
+    private void RequireReadableLocked()
+    {
+        if (problem is null)
+        {
+            return;
+        }
+
+        LoadLocked();
+        if (problem is not null)
+        {
+            throw new InvalidOperationException(problem);
+        }
+    }
+
+    private void LoadLocked()
+    {
+        if (path is null)
+        {
+            return;
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(path);
+        }
+        catch (FileNotFoundException)
+        {
+            terms.Clear();
+            problem = null;
+            return;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            terms.Clear();
+            problem = null;
+            return;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            problem = $"The stored ban terms in {path} could not be read ({exception.Message}). "
+                + "No ban can be changed or listed until that works.";
+            return;
+        }
+
+        Dictionary<string, BanTerm>? stored;
+        try
+        {
+            stored = JsonSerializer.Deserialize<Dictionary<string, BanTerm>>(bytes);
+        }
+        catch (Exception exception)
+        {
+            problem = $"The stored ban terms in {path} could not be read ({exception.Message}). "
+                + "No ban can be changed or listed until that file is repaired or deleted.";
+            try
+            {
+                problem += $" A copy is in {KeepCopy(bytes)}.";
+            }
+            catch (Exception copyFailure)
+            {
+                problem += $" Copying it aside failed too ({copyFailure.Message}).";
+            }
+
+            return;
+        }
+
+        terms.Clear();
+        foreach (var entry in stored ?? new Dictionary<string, BanTerm>())
+        {
+            if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Value is not null)
+            {
+                terms[Key(entry.Key)] = entry.Value with { Reason = entry.Value.Reason ?? string.Empty };
+            }
+        }
+
+        problem = null;
+    }
+
+    // Named after the content, so loading the same broken file again keeps one copy.
+    private string KeepCopy(byte[] bytes)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        var hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", string.Empty).Substring(0, 12).ToLowerInvariant();
+        var copy = Path.ChangeExtension(path!, $".unreadable-{hash}.json");
+        if (!File.Exists(copy))
+        {
+            File.WriteAllBytes(copy, bytes);
+        }
+
+        return copy;
+    }
+
+    // A failed write leaves the previous file, never half of the new one.
     private void Save(string snapshot)
     {
         if (path is null)
@@ -148,9 +288,11 @@ public sealed class BanTerms
         File.WriteAllText(temp, snapshot);
         if (File.Exists(path))
         {
-            File.Delete(path);
+            File.Replace(temp, path, null);
         }
-
-        File.Move(temp, path);
+        else
+        {
+            File.Move(temp, path);
+        }
     }
 }
