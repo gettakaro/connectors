@@ -6,6 +6,8 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <string>
+#include <vector>
 
 using namespace takaro;
 namespace fs = std::filesystem;
@@ -207,6 +209,91 @@ static void test_corrupt_files(const fs::path& dir) {
     CHECK(KnownPlayers(file).Name("a").empty());
 }
 
+static std::string Slurp(const fs::path& file) {
+    std::FILE* f = std::fopen(file.string().c_str(), "rb");
+    if (f == nullptr) return {};
+    std::string out;
+    char buf[4096];
+    for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) out.append(buf, n);
+    std::fclose(f);
+    return out;
+}
+
+static std::vector<fs::path> Copies(const fs::path& folder) {
+    std::vector<fs::path> out;
+    for (const auto& entry : fs::directory_iterator(folder))
+        if (entry.path().filename().string().rfind("bans.unreadable-", 0) == 0) out.push_back(entry.path());
+    return out;
+}
+
+// A bans file that cannot be read in full is copied aside and never written over; nothing is saved until the bans
+// are back and the copy is gone.
+static void test_unreadable_bans_kept(const fs::path& dir) {
+    const fs::path folder = dir / "unreadable", file = folder / "bans.json";
+    const std::string broken = "{\"a\":{\"reason\":\"timed\",\"expiresAt\":\"2030-01-01T00:00:00Z\"},\"b\":{\"rea";
+    WriteFileAtomic(file, broken);
+    {
+        BanStore store(file);
+        CHECK(!store.Problem().empty());
+        CHECK(!store.Set("c", Ban{"new", "", 0}));
+        CHECK(!store.Erase("a"));
+        CHECK(store.Expired(4102444800).empty());
+        CHECK(Slurp(file) == broken);
+        const auto copies = Copies(folder);
+        CHECK(copies.size() == 1 && Slurp(copies[0]) == broken);
+    }
+    BanStore again(file);  // the same broken file again keeps one copy
+    CHECK(Copies(folder).size() == 1);
+    // Restored by hand, copy deleted: the store works again without a restart.
+    WriteFileAtomic(file, "{\"a\":{\"reason\":\"timed\",\"expiresAt\":\"2030-01-01T00:00:00Z\"}}");
+    CHECK(!again.Problem().empty());
+    for (const auto& copy : Copies(folder)) fs::remove(copy);
+    CHECK(again.Problem().empty());
+    CHECK(again.Set("c", Ban{"new", "", 0}));
+    CHECK(again.Rows().size() == 2);
+
+    // Empty file: cut off, so also kept.
+    const fs::path emptyFolder = dir / "empty", empty = emptyFolder / "bans.json";
+    WriteFileAtomic(empty, "");
+    CHECK(!BanStore(empty).Problem().empty());
+    CHECK(Copies(emptyFolder).size() == 1);
+
+    // No file at all is an empty, working store.
+    CHECK(BanStore(dir / "fresh" / "bans.json").Problem().empty());
+}
+
+// A row whose end cannot be read is not loaded as a permanent ban.
+static void test_unreadable_expiry_not_permanent(const fs::path& dir) {
+    const fs::path folder = dir / "bad-expiry", file = folder / "bans.json";
+    for (const char* text : {"{\"a\":{\"reason\":\"x\",\"expiresAt\":\"garbage\"},\"b\":{\"reason\":\"y\"}}",
+                             "{\"a\":{\"reason\":\"x\",\"expiresAt\":12},\"b\":{\"reason\":\"y\"}}",
+                             "{\"a\":\"x\",\"b\":{\"reason\":\"y\"}}"}) {
+        fs::remove_all(folder);
+        WriteFileAtomic(file, text);
+        BanStore store(file);
+        const auto rows = store.Rows();
+        CHECK(rows.count("a") == 0 && rows.count("b") == 1);
+        CHECK(!store.Problem().empty());
+        CHECK(Slurp(file) == text);
+    }
+}
+
+// A removal that cannot be written is reported, and the ban stays.
+static void test_failed_erase(const fs::path& dir) {
+    const fs::path folder = dir / "readonly", file = folder / "bans.json";
+    BanStore store(file);
+    CHECK(store.Set("a", Ban{"x", "", 0}));
+    fs::permissions(folder, fs::perms::owner_read | fs::perms::owner_exec);
+    const bool writable = WriteFileAtomic(folder / "probe", "x");  // root ignores the mode
+    if (!writable) {
+        CHECK(!store.Erase("a"));
+        CHECK(store.Rows().count("a") == 1);
+    }
+    fs::permissions(folder, fs::perms::owner_all);
+    CHECK(store.Erase("a"));
+    CHECK(BanStore(file).Rows().empty());
+}
+
 int main() {
     const fs::path dir = fs::temp_directory_path() / ("logic-test-" + std::to_string(::getpid()));
     test_iso();
@@ -222,6 +309,9 @@ int main() {
     test_persistence(dir);
     test_unwritable_ban_store(dir);
     test_corrupt_files(dir);
+    test_unreadable_bans_kept(dir);
+    test_unreadable_expiry_not_permanent(dir);
+    test_failed_erase(dir);
     fs::remove_all(dir);
     if (failures) { std::printf("%d check(s) failed\n", failures); return 1; }
     std::printf("logic tests passed\n");
