@@ -15,7 +15,9 @@ import java.util.UUID;
  * instead of being lost.
  *
  * <p>One outbox lives as long as the server process, across reconnects: a reconnect keeps the
- * stream and a restart starts a new one, as the protocol requires. Bounded: on overflow the
+ * stream and a restart starts a new one, as the protocol requires. A change of Takaro account
+ * (token, identity or URL) calls {@link #reset}: what was collected for the old account is
+ * dropped and a new stream starts. Bounded: on overflow the
  * oldest event is dropped and Takaro sees a seq gap, which it accepts (it only needs seq to grow).
  *
  * <p>No Hytale imports, so this is unit-testable without the server jar.
@@ -26,7 +28,7 @@ public final class EventOutbox {
     public record Pending(long seq, Map<String, Object> payload) {
     }
 
-    private final String streamId;
+    private String streamId;
     private final int capacity;
     private final Deque<Pending> pending = new ArrayDeque<>();
     private long nextSeq = 1;
@@ -41,7 +43,7 @@ public final class EventOutbox {
         this.capacity = Math.max(1, capacity);
     }
 
-    public String streamId() {
+    public synchronized String streamId() {
         return streamId;
     }
 
@@ -116,6 +118,14 @@ public final class EventOutbox {
 
     public synchronized void clear() {
         pending.clear();
+    }
+
+    /** Drops every buffered event and starts a new stream at seq 1. */
+    public synchronized void reset(String newStreamId) {
+        pending.clear();
+        streamId = newStreamId;
+        nextSeq = 1;
+        dropped = 0;
     }
 
     /**

@@ -56,6 +56,10 @@ public class TakaroWebSocket extends WebSocketClient {
     private volatile String declaredMapJson;
     private static final long MAP_CHECK_SECONDS = 15;
     private static final long DROP_LOG_INTERVAL_MS = 30_000L;
+    /** URL, identity and registration token the outbox collects for; guarded by the outbox lock. */
+    private String account;
+    /** False while no registration token is set; guarded by the outbox lock. */
+    private boolean collectsEvents;
 
     public TakaroWebSocket(TakaroPlugin plugin, TakaroConfig config) throws Exception {
         super(new URI(config.getConnectionTarget().url()));
@@ -63,6 +67,11 @@ public class TakaroWebSocket extends WebSocketClient {
         this.config = config;
         this.gson = new Gson();
         this.outbox = new EventOutbox(config.getEventQueueSize());
+        ConnectionTarget target = config.getConnectionTarget();
+        synchronized (outbox) {
+            this.account = accountOf(target);
+            this.collectsEvents = !target.registrationToken().isEmpty();
+        }
         scheduler.scheduleWithFixedDelay(this::checkMapDeclaration, MAP_CHECK_SECONDS, MAP_CHECK_SECONDS, TimeUnit.SECONDS);
         scheduler.scheduleWithFixedDelay(this::pumpSafely, PUMP_INTERVAL_MS, PUMP_INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
@@ -172,6 +181,7 @@ public class TakaroWebSocket extends WebSocketClient {
         ConnectionTarget target = config.getConnectionTarget();
         String identityToken = target.identityToken();
         String registrationToken = target.registrationToken();
+        switchAccountIfChanged(target);
 
         payload.put("identityToken", identityToken);
         if (!registrationToken.isEmpty()) {
@@ -190,6 +200,34 @@ public class TakaroWebSocket extends WebSocketClient {
             + "Sending identify (protocol versions 0 and 1"
             + (mapDeclaration != null ? ", map dimension '" + mapDeclaration.get("id") + "'" : ", no map yet") + ")");
         send(gson.toJson(identify));
+    }
+
+    private static String accountOf(ConnectionTarget target) {
+        return target.url() + "\n" + target.identityToken() + "\n" + target.registrationToken();
+    }
+
+    /**
+     * After a config reload: when the token, identity or URL changed, what was collected for the
+     * previous account is dropped and a new event stream starts. A plain reconnect keeps both.
+     */
+    private void switchAccountIfChanged(ConnectionTarget target) {
+        String now = accountOf(target);
+        synchronized (outbox) {
+            collectsEvents = !target.registrationToken().isEmpty();
+            if (now.equals(account)) {
+                return;
+            }
+            account = now;
+            int dropped = outbox.size();
+            outbox.reset(java.util.UUID.randomUUID().toString());
+            sentSeq = 0;
+            if (plugin.getPlayerListener() != null) {
+                plugin.getPlayerListener().forgetPositions();
+            }
+            plugin.getLogger().at(java.util.logging.Level.INFO).log(getLogPrefix()
+                + "Takaro token, identity or URL changed: starting a new event stream"
+                + (dropped > 0 ? ", " + dropped + " event(s) collected for the previous account dropped" : ""));
+        }
     }
 
     private void handleIdentifyResponse(JsonObject message) {
@@ -387,6 +425,10 @@ public class TakaroWebSocket extends WebSocketClient {
         // Events come from several threads, and Takaro ignores a seq at or below one it has
         // already seen, so numbering and sending share one lock and leave in seq order.
         synchronized (outbox) {
+            // Without a registration token there is no account to collect player data for.
+            if (!collectsEvents) {
+                return;
+            }
             EventOutbox.Pending event = outbox.add(eventType, data);
             logDropsIfAny();
             // Nothing goes out before identifyResponse; the outbox keeps it until then.

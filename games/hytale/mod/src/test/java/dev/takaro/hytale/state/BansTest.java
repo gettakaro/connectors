@@ -1,5 +1,6 @@
 package dev.takaro.hytale.state;
 
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -9,25 +10,34 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BansTest {
 
-    @Test
-    void expiresAtParsesIsoInstants() {
-        assertEquals(Instant.parse("2026-12-31T23:59:59Z"), Bans.parseExpiresAt("2026-12-31T23:59:59Z"));
-        assertEquals(Instant.parse("2026-09-21T18:00:00Z"), Bans.parseExpiresAt("2026-09-21T20:00:00+02:00"));
+    private static Instant expiry(String json) {
+        return Bans.readExpiresAt(JsonParser.parseString("{\"e\":" + json + "}").getAsJsonObject().get("e"));
     }
 
     @Test
-    void absentOrBlankExpiryMeansPermanent() {
-        assertNull(Bans.parseExpiresAt(null));
-        assertNull(Bans.parseExpiresAt(""));
-        assertNull(Bans.parseExpiresAt("   "));
-        assertFalse(Bans.isUnparseableExpiry(null));
-        assertFalse(Bans.isUnparseableExpiry(""));
+    void expiresAtParsesIsoDatesInUtc() {
+        assertEquals(Instant.parse("2026-12-31T23:59:59Z"), expiry("\"2026-12-31T23:59:59Z\""));
+        assertEquals(Instant.parse("2026-12-31T23:59:59.123Z"), expiry("\"2026-12-31T23:59:59.123Z\""));
+        assertEquals(Instant.parse("2026-09-21T18:00:00Z"), expiry("\"2026-09-21T20:00:00+02:00\""));
+        assertEquals(Instant.parse("2026-09-21T20:00:00Z"), expiry("\"2026-09-21T20:00:00\""));
+        assertEquals(Instant.parse("2026-09-21T00:00:00Z"), expiry("\"2026-09-21\""));
+        // Takaro's own "permanent" is a timed ban in 3021.
+        assertEquals(Instant.parse("3021-01-01T00:00:00Z"), expiry("\"3021-01-01T00:00:00.000Z\""));
     }
 
     @Test
-    void garbageExpiryIsReportedRatherThanSilentlyIgnored() {
-        assertNull(Bans.parseExpiresAt("tomorrow"));
-        assertTrue(Bans.isUnparseableExpiry("tomorrow"));
+    void onlyAbsentOrNullExpiryMeansPermanent() {
+        assertNull(Bans.readExpiresAt(null));
+        assertNull(expiry("null"));
+    }
+
+    @Test
+    void anyOtherExpiryIsRefusedNeverPermanent() {
+        for (String bad : new String[]{"\"\"", "\"   \"", "\"tomorrow\"", "\"2027-13-45T00:00:00Z\"",
+                "1767225600", "true", "{}", "[]"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> expiry(bad), bad);
+            assertTrue(e.getMessage().startsWith("invalid_args"), e.getMessage());
+        }
     }
 
     @Test

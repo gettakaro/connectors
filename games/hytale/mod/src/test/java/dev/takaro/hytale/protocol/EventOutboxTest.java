@@ -34,6 +34,24 @@ class EventOutboxTest {
     }
 
     @Test
+    void resetDropsTheBacklogAndStartsANewStream() {
+        EventOutbox outbox = new EventOutbox("old", 2);
+        outbox.add("log", data("a"));
+        outbox.add("log", data("b"));
+        outbox.add("log", data("c"));
+        assertEquals(1, outbox.dropped());
+
+        outbox.reset("new");
+        assertEquals(0, outbox.size());
+        assertEquals(0, outbox.dropped());
+        assertEquals("new", outbox.streamId());
+        EventOutbox.Pending next = outbox.add("log", data("d"));
+        assertEquals(1, next.seq());
+        assertEquals("new", next.payload().get("streamId"));
+        assertEquals(0, outbox.acknowledge("old", 10));
+    }
+
+    @Test
     void eachProcessGetsItsOwnRandomStream() {
         assertNotEquals(new EventOutbox(5).streamId(), new EventOutbox(5).streamId());
     }
