@@ -218,10 +218,18 @@ local function world()
       return true, json.encode({ playerInfo = list })
     end,
     now_us = function() return W.now * 1000 end,
+    now_epoch = function() return W.epoch or os.time() end,
   }
   W.fs = {
-    read = function(p) return W.files[p] end,
-    write = function(p, s) W.files[p] = s return true end,
+    read = function(p)
+      if W.unreadable and W.unreadable[p] then return nil, p .. ": Permission denied", 13 end
+      return W.files[p]
+    end,
+    write = function(p, s)
+      if W.readOnly then return false, p .. ": Permission denied" end
+      W.files[p] = s
+      return true
+    end,
   }
   return W
 end
@@ -516,6 +524,7 @@ end)
 t.test("a timed ban is lifted by the connector when expiresAt passes", function()
   local W = world()
   W.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  W.epoch = game.iso_to_epoch("2025-12-31T00:00:00Z")
   local g = new(W)
   g:ban_player({ gameId = G2, reason = "x", expiresAt = "2026-01-01T00:00:00Z" })
   settle(g, W, 1500)
@@ -524,6 +533,137 @@ t.test("a timed ban is lifted by the connector when expiresAt passes", function(
   g:expire_bans(game.iso_to_epoch("2026-01-01T00:00:01Z"))
   settle(g, W, 300)
   t.eq(W.registry[1].category, game.CATEGORY.Unlisted)
+end)
+
+t.test("dates: ISO 8601 with offsets and Takaro's year-3021 permanent ban, without os.time", function()
+  t.eq(game.iso_to_epoch("1970-01-01T00:00:00Z"), 0)
+  t.eq(game.iso_to_epoch("2026-01-01T00:00:00.000Z"), 1767225600)
+  t.eq(game.iso_to_epoch("2026-01-01T05:00:00+05:00"), 1767225600, "the offset is honoured")
+  t.eq(game.iso_to_epoch("3021-01-01T00:00:00.000Z"), 33166368000, "past year 3000 (Windows os.time ends there)")
+  t.eq(game.iso_to_epoch("2026-13-45T00:00:00Z"), nil)
+  t.eq(game.iso_to_epoch("tomorrow"), nil)
+  t.eq(game.iso_to_epoch(""), nil)
+  t.eq(game.iso_to_epoch(12345), nil)
+end)
+
+t.test("a Takaro permanent ban (year 3021) never holds up the expiry of other timed bans", function()
+  local W = world()
+  W.epoch = game.iso_to_epoch("2026-06-01T00:00:00Z")
+  local ids = { "1048576000000011", "1048576000000012", "1048576000000013", "1048576000000014" }
+  for i, id in ipairs(ids) do W.registry[i] = { guid = id, name = "P" .. i, category = 1 } end
+  local g = new(W)
+  settle(g, W, 200)
+  g:ban_player({ gameId = ids[1], reason = "perm", expiresAt = "3021-01-01T00:00:00.000Z" })
+  for i = 2, 4 do g:ban_player({ gameId = ids[i], reason = "timed", expiresAt = "2026-06-01T00:01:00Z" }) end
+  settle(g, W, 1500)
+  for i = 1, 4 do t.eq(W.registry[i].category, game.CATEGORY.Blacklisted) end
+  W.epoch = game.iso_to_epoch("2026-06-01T00:02:00Z")
+  g:expire_bans(W.epoch)
+  settle(g, W, 1500)
+  t.eq(W.registry[1].category, game.CATEGORY.Blacklisted, "the year-3021 ban stays")
+  for i = 2, 4 do t.eq(W.registry[i].category, game.CATEGORY.Unlisted, "timed ban " .. i .. " lifted") end
+end)
+
+t.test("a ban whose expiresAt already passed applies nothing; an unreadable expiresAt is refused", function()
+  local W = world()
+  W.epoch = game.iso_to_epoch("2026-06-01T00:00:00Z")
+  W.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  local g = new(W)
+  settle(g, W, 200)
+  local r = g:ban_player({ gameId = G2, reason = "x", expiresAt = "2026-05-31T23:00:00Z" })
+  t.eq(r.ok, true)
+  t.eq(#calls(W, "SetCategory"), 0)
+  r = g:ban_player({ gameId = G2, reason = "x", expiresAt = "2026-13-45T00:00:00Z" })
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("^invalid_args"), r.reason)
+  t.eq(#calls(W, "SetCategory"), 0)
+  t.eq(W.registry[1].category, game.CATEGORY.Unlisted)
+end)
+
+t.test("ban and unban give an Admin or Whitelisted player their category back (unban and expiry)", function()
+  local W = world()
+  W.epoch = game.iso_to_epoch("2026-06-01T00:00:00Z")
+  W.registry[1] = { guid = G1, name = "Alice", category = game.CATEGORY.Admin }
+  W.registry[2] = { guid = G2, name = "Bob", category = game.CATEGORY.Whitelisted }
+  local g = new(W)
+  settle(g, W, 200)
+  local a1, a2
+  g:ban_player({ gameId = G1, reason = "x" }, function(r) a1 = r end)
+  g:ban_player({ gameId = G2, reason = "x", expiresAt = "2026-06-01T00:01:00Z" }, function(r) a2 = r end)
+  settle(g, W, 1500)
+  t.deep(a1, { ok = true })
+  t.deep(a2, { ok = true })
+  t.eq(W.registry[1].category, game.CATEGORY.Blacklisted)
+  -- banned again while banned: the category from before the first ban is kept
+  g:ban_player({ gameId = G1, reason = "again" })
+  settle(g, W, 1500)
+  local u
+  g:unban_player({ gameId = G1 }, function(r) u = r end)
+  settle(g, W, 1500)
+  t.deep(u, { ok = true })
+  t.eq(W.registry[1].category, game.CATEGORY.Admin, "Admin again after the unban")
+  g:expire_bans(game.iso_to_epoch("2026-06-01T00:02:00Z"))
+  settle(g, W, 1500)
+  t.eq(W.registry[2].category, game.CATEGORY.Whitelisted, "Whitelisted again after the timed ban ended")
+  t.deep(g:list_bans().value, {})
+  -- unban of an Admin who is not banned changes nothing
+  g:unban_player({ gameId = G1 })
+  settle(g, W, 1500)
+  t.eq(W.registry[1].category, game.CATEGORY.Admin)
+end)
+
+t.test("an unreadable takaro-bans.json is copied aside and never overwritten; bans answer errors until fixed", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "Bob", category = 2 }
+  W.files["/mod/takaro-bans.json"] = '{"bans":{"' .. G2 .. '":{"reason":"grief","expiresAt":"2099'
+  local g, logs = new(W)
+  settle(g, W, 200)
+  local r = g:ban_player({ gameId = G1, name = "Alice", reason = "x" })
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("takaro-bans.json", 1, true), r.reason)
+  t.eq(g:unban_player({ gameId = G2 }).ok, false)
+  t.eq(g:list_bans().ok, false, "never [] or a list without the expiries")
+  t.eq(#calls(W, "SetCategory"), 0)
+  t.eq(W.files["/mod/takaro-bans.json"], '{"bans":{"' .. G2 .. '":{"reason":"grief","expiresAt":"2099', "file untouched")
+  local copies = 0
+  for p, text in pairs(W.files) do
+    if p:find("takaro-bans.json.unreadable-", 1, true) and text:find("grief", 1, true) then copies = copies + 1 end
+  end
+  t.eq(copies, 1, "one copy aside")
+  -- a file that cannot be read at all (not missing) is refused too
+  local W2 = world()
+  W2.unreadable = { ["/mod/takaro-bans.json"] = true }
+  W2.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  local g2 = new(W2)
+  settle(g2, W2, 200)
+  t.eq(g2:ban_player({ gameId = G2, reason = "x" }).ok, false)
+  t.eq(g2:list_bans().ok, false)
+end)
+
+t.test("a ban that cannot be saved answers an error and changes nothing in the game", function()
+  local W = world()
+  W.registry[1] = { guid = G2, name = "Bob", category = 1 }
+  local g = new(W)
+  settle(g, W, 200)
+  W.readOnly = true
+  local r = g:ban_player({ gameId = G2, reason = "x", expiresAt = "2099-01-01T00:00:00Z" })
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("cannot write", 1, true), r.reason)
+  settle(g, W, 1500)
+  t.eq(#calls(W, "SetCategory"), 0)
+  t.eq(W.registry[1].category, game.CATEGORY.Unlisted)
+end)
+
+t.test("listBans before the server's player list was read answers an error, never []", function()
+  local W = world()
+  W.propsEmpty = true
+  W.registry[1] = { guid = G2, name = "Bob", category = 2 }
+  local g = new(W)
+  local r = g:list_bans()
+  t.eq(r.ok, false)
+  t.ok(r.reason:find("not read yet", 1, true), r.reason)
+  settle(g, W, 200)
+  t.deep(g:list_bans().value, { { player = { gameId = G2, name = "Bob" } } })
 end)
 
 t.test("events: connect/disconnect from the controller poll, a banned join is kicked not announced", function()

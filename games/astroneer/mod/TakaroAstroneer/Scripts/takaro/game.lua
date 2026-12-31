@@ -81,18 +81,23 @@ end
 
 function M.default_fs()
   return {
+    -- text, or nil + message + errno (2 = the file does not exist).
     read = function(p)
-      local f = io.open(p, "rb")
-      if not f then return nil end
-      local s = f:read("a")
+      local f, err, code = io.open(p, "rb")
+      if not f then return nil, err, code end
+      local s, rerr = f:read("a")
       f:close()
+      if not s then return nil, rerr or "read failed", -1 end
       return s
     end,
+    -- true, or false + message.
     write = function(p, text)
-      local f = io.open(p, "wb")
-      if not f then return false end
-      f:write(text)
-      f:close()
+      local f, err = io.open(p, "wb")
+      if not f then return false, err end
+      local ok, werr = f:write(text)
+      local closed, cerr = f:close()
+      if not ok then return false, werr end
+      if not closed then return false, cerr end
       return true
     end,
   }
@@ -595,18 +600,62 @@ end
 
 function Game:bans_path() return self.modDir .. "/takaro-bans.json" end
 
-function Game:load_bans()
-  if self.bansLoaded then return end
-  self.bansLoaded = true
-  local text = self.fs.read(self:bans_path())
-  if text then
-    local ok, data = pcall(json.decode, text)
-    if ok and type(data) == "table" and type(data.bans) == "table" then self.bans = data.bans end
-  end
+-- The current time in epoch seconds (UTC).
+function Game:now_epoch()
+  if self.env.now_epoch then return self.env.now_epoch() end
+  return os.time()
 end
 
+-- text, or nil + "missing" when the file does not exist, or nil + why when it exists but cannot be read.
+function Game:read_file(path)
+  local text, err, code = self.fs.read(path)
+  if text then return text end
+  if err == nil or code == 2 then return nil, "missing" end
+  return nil, tostring(err)
+end
+
+-- true, or false + why. A takaro-bans.json that exists but cannot be read or parsed is copied aside once and every
+-- ban change is refused until it is fixed: starting empty would rewrite it and lose every expiry, reason and the
+-- category each banned player had before.
+function Game:load_bans()
+  if self.bansLoaded then return true end
+  local text, err = self:read_file(self:bans_path())
+  local data
+  if text then
+    local ok, d = pcall(json.decode, text)
+    if ok and type(d) == "table" and type(d.bans) == "table" then data = d else err = "is not valid JSON" end
+  elseif err == "missing" then
+    data = { bans = {} }
+  else
+    err = "cannot be read (" .. err .. ")"
+  end
+  if not data then
+    local why = "takaro-bans.json " .. err .. "; ban changes are refused until it is fixed or removed"
+    if self.bansBroken ~= why then
+      self.bansBroken = why
+      local copy
+      if text then
+        copy = self:bans_path() .. ".unreadable-" .. os.date("!%Y%m%dT%H%M%SZ")
+        if not self.fs.write(copy, text) then copy = nil end
+      end
+      self.log:error("%s%s", why, copy and ("; a copy is in " .. copy) or "")
+    end
+    return false, why
+  end
+  self.bansBroken = nil
+  self.bans = data.bans
+  self.bansLoaded = true
+  return true
+end
+
+-- true, or false + why.
 function Game:save_bans()
-  self.fs.write(self:bans_path(), json.encode({ bans = self.bans }))
+  if self.bansBroken then return false, self.bansBroken end
+  local ok, err = self.fs.write(self:bans_path(), json.encode({ bans = self.bans }))
+  if ok then return true end
+  err = "cannot write takaro-bans.json (" .. tostring(err or "write failed") .. ")"
+  self.log:error("%s", err)
+  return false, err
 end
 
 -- Categories go by player name (DSSetPlayerCategoryForPlayerName): the server's guid and index forms do nothing
@@ -632,21 +681,61 @@ function Game:set_category(id, category, nameHint)
   return true
 end
 
+-- nil once the server's player registry has been read (console roster, or PlayerProperties on builds that fill it),
+-- else why not.
+function Game:registry_unread()
+  local reg = self:registry()
+  if self.roster.ready or next(reg) ~= nil then return nil end
+  return "the server's player list is not read yet (" .. tostring(self.rosterError or "no console answer yet") .. ")"
+end
+
+-- Categories a ban keeps and an unban gives back: a player is banned by setting Blacklisted, which replaces the one
+-- category the server keeps per player, so an Admin or Whitelisted player would otherwise come back Unlisted.
+M.RESTORE = { Whitelisted = true, Admin = true }
+
 -- Ban = the game's own category Blacklisted (refused at join), confirmed by a roster read before answering; an
--- online player is then shown the reason and kicked.
+-- online player is then shown the reason and kicked. The category the player had is kept in the ban record and
+-- given back by unban or expiry.
 function Game:ban_player(params, done)
-  self:load_bans()
   local id = tostring(params.gameId)
+  -- Only an absent expiresAt is a permanent ban; one that cannot be read is refused, never made permanent.
+  local exp = params.expiresAt and util.iso_to_epoch(params.expiresAt)
+  if params.expiresAt and not exp then
+    return { ok = false, reason = "invalid_args: expiresAt must be an ISO 8601 date" }
+  end
+  if exp and exp <= self:now_epoch() then
+    self.log:info("ban of %s already ended at %s; nothing to apply", id, params.expiresAt)
+    return { ok = true, value = "the ban already ended at " .. params.expiresAt .. "; nothing applied" }
+  end
+  local okL, why = self:load_bans()
+  if not okL then return { ok = false, reason = "ban failed: " .. why } end
+  -- without the server's player list the category to give back later is unknown
+  local unread = self:registry_unread()
+  if unread then return { ok = false, reason = "ban failed: " .. unread } end
   local online = self:find(id)
   if params.name and params.name ~= "" and not self.names[id] then self.names[id] = params.name end
-  if self:category_of(id) == M.CATEGORY.Owner then
+  local cat = self:category_of(id)
+  if cat == M.CATEGORY.Owner then
     -- the game refuses ("attempt to change owner category"); say so at once instead of timing out
     return { ok = false, reason = "ban failed: the server owner cannot be banned (OwnerName in AstroServerSettings.ini)" }
   end
-  local ok, why = self:set_category(id, "Blacklisted")
-  if not ok then return { ok = false, reason = "ban failed: " .. tostring(why) } end
-  self.bans[id] = { reason = params.reason, expiresAt = params.expiresAt, at = os.time(), name = params.name or self.names[id] }
-  self:save_bans()
+  local prev = self.bans[id]
+  local before = M.CATEGORY_NAME[cat]
+  if cat == M.CATEGORY.Blacklisted then before = prev and prev.before or nil end
+  if not M.RESTORE[before] then before = nil end
+  self.bans[id] = { reason = params.reason, expiresAt = params.expiresAt, at = os.time(), name = params.name or self.names[id],
+    before = before }
+  local okS, err = self:save_bans()
+  if not okS then
+    self.bans[id] = prev
+    return { ok = false, reason = "ban failed: " .. err .. "; the ban was not applied" }
+  end
+  local ok, whyC = self:set_category(id, "Blacklisted")
+  if not ok then
+    self.bans[id] = prev
+    self:save_bans()
+    return { ok = false, reason = "ban failed: " .. tostring(whyC) }
+  end
   local finish = done or function() end
   self:wait_category(id, "Blacklisted", function(res)
     if not res.ok then return finish({ ok = false, reason = "ban failed: " .. tostring(res.reason) }) end
@@ -660,28 +749,43 @@ function Game:ban_player(params, done)
   return nil
 end
 
+-- Unban sets the category the player had before the ban (Admin, Whitelisted), else Unlisted. The ban record goes
+-- only once the server confirms it, and a failed save answers an error.
 function Game:unban_player(params, done)
-  self:load_bans()
+  local okL, why = self:load_bans()
+  if not okL then return { ok = false, reason = "unban failed: " .. why } end
   local id = tostring(params.gameId)
   local finish = done or function() end
   local name = self:name_of(id)  -- before the ban record (which may hold the only name) goes
   local cat = self:category_of(id)
-  self.bans[id] = nil
-  self:save_bans()
-  if cat ~= nil and cat ~= M.CATEGORY.Blacklisted then return { ok = true } end
-  -- Blacklisted, or not known yet (a roster read is pending): set Unlisted and confirm it.
-  local ok, why = self:set_category(id, "Unlisted", name)
-  if not ok then return { ok = false, reason = "unban failed: " .. tostring(why) } end
-  self:wait_category(id, "Unlisted", function(res)
-    if res.ok then return finish({ ok = true }) end
-    finish({ ok = false, reason = "unban failed: " .. tostring(res.reason) })
+  local rec = self.bans[id]
+  local function drop()
+    if self.bans[id] == nil then return { ok = true } end
+    self.bans[id] = nil
+    local okS, err = self:save_bans()
+    if okS then return { ok = true } end
+    self.bans[id] = rec
+    return { ok = false, reason = "unban failed: " .. err }
+  end
+  if cat ~= nil and cat ~= M.CATEGORY.Blacklisted then return drop() end
+  -- Blacklisted, or not known yet (a roster read is pending): set the earlier category (or Unlisted) and confirm it.
+  local target = rec and M.RESTORE[rec.before] and rec.before or "Unlisted"
+  local ok, whyC = self:set_category(id, target, name)
+  if not ok then return { ok = false, reason = "unban failed: " .. tostring(whyC) } end
+  self:wait_category(id, target, function(res)
+    if not res.ok then return finish({ ok = false, reason = "unban failed: " .. tostring(res.reason) }) end
+    finish(drop())
   end, self:now_ms())
   return nil
 end
 
--- Every Blacklisted player in the server's registry, with the reason and expiry the connector kept for it.
+-- Every Blacklisted player in the server's registry, with the reason and expiry the connector kept for it. Never an
+-- empty list on a read failure: Takaro would take that as "every ban was lifted".
 function Game:list_bans()
-  self:load_bans()
+  local okL, why = self:load_bans()
+  if not okL then return { ok = false, reason = why } end
+  local unread = self:registry_unread()
+  if unread then return { ok = false, reason = unread } end
   local out = {}
   local ids = {}
   for guid in pairs(self:registry()) do ids[guid] = true end
@@ -698,27 +802,25 @@ function Game:list_bans()
   return { ok = true, value = out }
 end
 
--- "2026-10-14T01:02:03.000Z" -> epoch seconds (UTC)
-function M.iso_to_epoch(s)
-  local y, mo, d, h, mi, se = tostring(s):match("^(%d+)%-(%d+)%-(%d+)T?(%d*):?(%d*):?(%d*)")
-  if not y then return nil end
-  local t = { year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h) or 0,
-    min = tonumber(mi) or 0, sec = tonumber(se) or 0, isdst = false }
-  local localT = os.time(t)
-  local utcOffset = os.time(os.date("*t", localT)) - os.time(os.date("!*t", localT))
-  return localT + utcOffset
-end
+-- "2026-10-14T01:02:03.000Z" -> epoch seconds (UTC); no os.time, which ends at year 3000 on Windows.
+M.iso_to_epoch = util.iso_to_epoch
 
+-- Lifts every timed ban whose expiresAt has passed, each on its own: one ban that fails never holds up the others.
 function Game:expire_bans(nowEpoch)
-  self:load_bans()
+  if not self:load_bans() then return end
+  self.lifting = self.lifting or {}
   for id, b in pairs(self.bans) do
-    local exp = b.expiresAt and M.iso_to_epoch(b.expiresAt)
-    if exp and exp <= nowEpoch then
+    local exp = type(b) == "table" and b.expiresAt and M.iso_to_epoch(b.expiresAt)
+    if exp and exp <= nowEpoch and not self.lifting[id] then
       self.log:info("timed ban of %s expired (%s); lifting it", id, b.expiresAt)
+      self.lifting[id] = true
       local function lifted(r)
-        if r and not r.ok then self.log:warn("lifting the timed ban of %s failed: %s", id, tostring(r.reason)) end
+        if not r then return end
+        self.lifting[id] = nil
+        if not r.ok then self.log:warn("lifting the timed ban of %s failed: %s", id, tostring(r.reason)) end
       end
-      lifted(self:unban_player({ gameId = id }, lifted))
+      local ok, r = pcall(self.unban_player, self, { gameId = id }, lifted)
+      if not ok then lifted({ ok = false, reason = tostring(r) }) else lifted(r) end
     end
   end
 end
@@ -1174,7 +1276,7 @@ function Game:tick(nowMs)
   mark("poll")
   if nowMs - self.lastBanCheck >= M.BAN_CHECK_EVERY_MS then
     self.lastBanCheck = nowMs
-    pcall(self.expire_bans, self, os.time())
+    pcall(self.expire_bans, self, self:now_epoch())
   end
   mark("bans")
   local dt = self:now_us() - t0
