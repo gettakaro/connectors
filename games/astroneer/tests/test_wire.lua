@@ -243,6 +243,8 @@ t.test("always respond: every action answers with a stub adapter, in the shape T
       t.eq(frame.text:match('"payload":(....)'), "null", "an unknown player is null, never an error")
     elseif action == "getPlayerInventory" then
       t.ok(type(p.error) == "string", "getPlayerInventory: a failing adapter answers { error }, Takaro keeps the last inventory")
+    elseif action == "listBans" then
+      t.eq(p.success, false, "listBans: a failing adapter answers an error, never [] (Takaro would lift every ban)")
     elseif actions.LIST_ACTIONS[action] then
       t.eq(frame.text:match('"payload":(.)'), "[", action .. " is a bare array")
     end
@@ -344,7 +346,7 @@ t.test("an adapter that throws still produces an answer", function()
   tk.request("listBans", {}, "lb")
   tk.request("kickPlayer", { gameId = STEAM }, "k")
   tk.pump()
-  t.deep(tk.response("lb"), {})
+  t.eq(tk.response("lb").success, false, "never [] on a failure")
   t.eq(tk.response("k").success, false)
 end)
 
@@ -396,10 +398,14 @@ t.test("argument validation answers invalid_args instead of calling the game", f
   tk.request("giveItem", { gameId = STEAM, item = "X", amount = 0 }, "gi0")
   tk.request("giveItem", { gameId = STEAM, item = "X", amount = 50.9 }, "gifrac")
   tk.request("banPlayer", { gameId = STEAM, expiresAt = "tomorrow" }, "ban")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "2026-13-45T00:00:00Z" }, "ban13")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "" }, "banEmpty")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = true }, "banBool")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = 1767225600 }, "banNum")
   tk.request("kickPlayer", {}, "kick")
   tk.request("sendMessage", { message = "" }, "msg")
   tk.pump()
-  for _, rid in ipairs({ "tp", "gi", "gi0", "gifrac", "ban", "kick", "msg" }) do
+  for _, rid in ipairs({ "tp", "gi", "gi0", "gifrac", "ban", "ban13", "banEmpty", "banBool", "banNum", "kick", "msg" }) do
     t.ok(tk.response(rid).errorMessage:find("^invalid_args"), rid)
   end
   t.eq(#game.calls, 0)
