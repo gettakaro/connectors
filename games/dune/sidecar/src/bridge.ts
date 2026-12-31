@@ -1,4 +1,4 @@
-import { DuneAdapter, playerId, UnsupportedActionError } from './dune/adapter.js';
+import { DuneAdapter, InvalidArgsError, playerId, UnsupportedActionError } from './dune/adapter.js';
 import type { CursorStore } from './dune/cursorStore.js';
 import { EventPoller } from './dune/eventPoller.js';
 import { switchedCharacter } from './dune/identity.js';
@@ -54,6 +54,8 @@ export interface TakaroSink {
   onConfirmed?(cb: (sendId: number) => void): void;
   /** False until Takaro has identified the socket; sinks without it are treated as always ready. */
   identified?(): boolean;
+  /** False while no registration token is set; events are then dropped, not queued. Absent = always configured. */
+  configured?(): boolean;
 }
 
 /** Anything that produces events: the presence poller, the chat consumer, the log tail, the plugin event poller. */
@@ -125,6 +127,10 @@ export class Bridge {
   private readonly unconfirmedEvents: PendingEvent[] = [];
   private readonly confirms: boolean;
   private droppedEvents = 0;
+  /** Events dropped because no registration token was set. */
+  private droppedUnconfigured = 0;
+  /** Events dropped because the Takaro account (token, identity or URL) changed before they were delivered. */
+  private droppedAccountChange = 0;
   /** Chat lines dropped at reconnect because they were older than `outageChatMaxAgeMs`. */
   private droppedStaleChat = 0;
   /** Queued `log` lines dropped at reconnect beyond the log budget (Takaro keeps no logs and rate-limits a burst). */
@@ -190,6 +196,8 @@ export class Bridge {
       droppedEvents: this.droppedEvents,
       droppedStaleChat: this.droppedStaleChat,
       droppedQueuedLogs: this.droppedQueuedLogs,
+      droppedUnconfigured: this.droppedUnconfigured,
+      droppedAccountChange: this.droppedAccountChange,
       collapsedPresence: this.collapsedPresence,
       reconciled: { ...this.reconciled },
       chatMaxAgeMs: this.options.outageChatMaxAgeMs ?? DEFAULT_OUTAGE_CHAT_MAX_AGE_MS,
@@ -214,6 +222,13 @@ export class Bridge {
     // Takaro validates inbound gameEvents with `forbidNonWhitelisted: true`, so ONE extra key destroys the whole
     // event (measured: an `entity-killed` lost to `entityCode … whitelistValidation`). Every event passes through
     // here, so this is the one place that can guarantee it, and what was stripped is logged rather than hidden.
+    // Without a registration token there is no Takaro account yet: queueing would hand these events to whichever
+    // gameserver the token later names. They are dropped (and their plugin cursor released) instead.
+    if (this.options.takaro.configured?.() === false) {
+      this.droppedUnconfigured += 1;
+      if (seq !== undefined) this.options.pluginEvents?.markDelivered(seq);
+      return true;
+    }
     const { data, removed } = sanitizeGameEvent(type, this.withDimension(type, rawData));
     if (removed.length) {
       logger.debug(`Stripped ${removed.length} non-DTO field(s) from ${type} before sending: ${removed.join(', ')}`);
@@ -354,7 +369,8 @@ export class Bridge {
     } catch (err) {
       const text = err instanceof Error ? err.message : String(err);
       logger.warn(`Takaro request ${message.requestId} failed: ${text}`);
-      reply = createErrorResponse(message.requestId, { code: err instanceof UnsupportedActionError ? 'unsupported' : 'game_error', message: text });
+      const code = err instanceof UnsupportedActionError ? 'unsupported' : err instanceof InvalidArgsError ? 'invalid_args' : 'game_error';
+      reply = createErrorResponse(message.requestId, { code, message: text });
     }
     this.options.takaro.send(reply);
     return reply;
@@ -597,6 +613,25 @@ export class Bridge {
     this.takaroDownSince = this.now();
     this.takaroUpSince = null;
     this.requeueUnconfirmed();
+  }
+
+  /**
+   * The registration token, identity or Takaro URL changed. Everything collected for the previous account is dropped:
+   * the queue, the unconfirmed window (their plugin cursor is released so a restart does not replay them either), the
+   * set of players that account was told are online, last positions and location fallback windows. The next identify
+   * then reconciles presence from scratch, so the new account learns who is online. A plain reconnect never calls this.
+   */
+  resetAccount(): void {
+    const dropped = [...this.unconfirmedEvents.splice(0), ...this.pendingEvents.splice(0)];
+    for (const event of dropped) this.releaseCursor(event);
+    this.droppedAccountChange += dropped.length;
+    if (this.drainTimer) clearTimeout(this.drainTimer);
+    this.drainTimer = null;
+    this.online.clear();
+    this.saveOnline();
+    this.lastPositions.clear();
+    this.eventWindows.clear();
+    logger.info(`Takaro account changed: dropped ${dropped.length} undelivered event(s) and the cached player state of the previous account`);
   }
 
   /** Removes every queued connect/disconnect event; they are superseded by `reconcilePresence`. */

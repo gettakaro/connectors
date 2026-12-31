@@ -46,7 +46,8 @@ export interface TakaroClientOptions {
 
 /**
  * Outbound WebSocket to Takaro. Emits: 'identified' (gameServerId|null), 'request' (WsMessage), 'disconnected',
- * 'rejected' (reason — Takaro refused a frame we pushed, i.e. an event lost to DTO validation), 'confirmed' (sendId) — every gameEvent up to and including that sendId is PROVEN to have reached Takaro's kernel.
+ * 'rejected' (reason — Takaro refused a frame we pushed, i.e. an event lost to DTO validation), 'confirmed' (sendId) — every gameEvent up to and including that sendId is PROVEN to have reached Takaro's kernel,
+ * 'account-changed' — the token, identity or URL changed; whatever was collected for the old account must be dropped.
  *
  * Why a pong and not "any inbound frame" (finding F20): during a `rig-outage` our egress is REJECTed, so `ws.send()`
  * still succeeds into the local kernel buffers while nothing reaches the peer, and the peer may still be able to send
@@ -87,10 +88,11 @@ export class TakaroWsClient extends EventEmitter {
   /** The version Takaro chose in identifyResponse (0 until identified). */
   private protocolVersion = 0;
   /**
-   * Version 1 event stream: one per process. `seq` is the sendId, which only ever grows, so it stays strictly
-   * increasing across reconnects as the protocol requires.
+   * Version 1 event stream: one per process and Takaro account. `seq` is the sendId, which only grows within a stream,
+   * so it stays strictly increasing across reconnects as the protocol requires. A new token, identity or URL starts a
+   * new stream at seq 1 (see `reconfigure`).
    */
-  private readonly streamId = randomUUID();
+  private streamId = randomUUID();
   private connectionEpoch = 0;
 
   private configHint: ConfigHint = { file: '', hasFile: false };
@@ -122,6 +124,11 @@ export class TakaroWsClient extends EventEmitter {
   /** Where the operator edits the settings; named in the banners. */
   setConfigHint(hint: ConfigHint): void {
     this.configHint = hint;
+  }
+
+  /** False while no registration token is set: there is no Takaro account to collect player events for. */
+  configured(): boolean {
+    return Boolean(this.identifyConfig.registrationToken);
   }
 
   connect(): void {
@@ -356,6 +363,10 @@ export class TakaroWsClient extends EventEmitter {
    */
   reconfigure(url: string, identifyConfig: IdentifyConfig): void {
     if (this.shuttingDown) return;
+    const accountChanged =
+      url !== this.url ||
+      identifyConfig.registrationToken !== this.identifyConfig.registrationToken ||
+      identifyConfig.identityToken !== this.identifyConfig.identityToken;
     this.url = url;
     this.identifyConfig = identifyConfig;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -377,6 +388,15 @@ export class TakaroWsClient extends EventEmitter {
       }
       // The old socket's own `close` is ignored (it is no longer `this.ws`), so report the drop here.
       this.emit('disconnected');
+    }
+    if (accountChanged) {
+      // Another Takaro account: nothing collected for the previous one may reach it, so a new stream starts at seq 1
+      // and the bridge drops its queue ('account-changed'). A plain reconnect never comes through here.
+      this.streamId = randomUUID();
+      this.sendId = 0;
+      this.confirmedId = 0;
+      this.outstandingPings = [];
+      this.emit('account-changed');
     }
     logger.info('Takaro settings changed, reconnecting now');
     this.connect();

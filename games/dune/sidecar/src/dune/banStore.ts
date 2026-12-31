@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { logger } from '../logger.js';
 
 export interface PendingBan {
   gameId: string;
@@ -16,42 +18,102 @@ export interface PendingBan {
 export interface BanStore {
   load(): PendingBan[];
   save(bans: PendingBan[]): void;
+  /**
+   * A copy of a ban file that could not be fully read, still waiting for an operator to restore or delete it. While
+   * one exists the stored list is known to be incomplete, so `listBans` must fail (Takaro would prune the missing bans).
+   */
+  unrestoredCopy?(): string | null;
 }
 
+/**
+ * The connector's own ban file. A file that cannot be read at all THROWS (nothing may be written over it). A file
+ * that can be read but not parsed, or holds entries that cannot be read, is first copied aside to
+ * `<file>.unreadable-<hash>.json`; the entries that could be read are returned and enforced, and `unrestoredCopy`
+ * names the copy until an operator restores or deletes it.
+ */
 export class FileBanStore implements BanStore {
   constructor(private readonly file: string) {}
 
-  /**
-   * Reads the persisted timed bans. A missing file means "no timed bans" and is the normal first-boot state, but a
-   * file that exists and cannot be read or parsed THROWS: answering a `listBans` from an empty store would report a
-   * live timed ban as permanent, and Takaro then creates an unmanaged `until: null` ban row that survives our own
-   * lift (finding F16). Callers must fail the request instead.
-   */
   load(): PendingBan[] {
-    let raw: string;
+    let raw: Buffer;
     try {
-      raw = fs.readFileSync(this.file, 'utf8');
+      raw = fs.readFileSync(this.file);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
       throw new Error(`Cannot read ban store ${this.file}: ${(err as Error).message}`);
     }
-    if (!raw.trim()) return [];
+    const text = raw.toString('utf8');
+    if (!text.trim()) return [];
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw) as unknown;
+      parsed = JSON.parse(text) as unknown;
     } catch (err) {
-      throw new Error(`Ban store ${this.file} is corrupt: ${(err as Error).message}`);
+      this.keepCopy(raw, `is corrupt (${(err as Error).message})`);
+      return [];
     }
-    if (!Array.isArray(parsed)) throw new Error(`Ban store ${this.file} is not a JSON array`);
-    return parsed.filter((b): b is PendingBan => typeof b?.gameId === 'string' && typeof b?.expiresAt === 'string');
+    if (!Array.isArray(parsed)) {
+      this.keepCopy(raw, 'is not a JSON array');
+      return [];
+    }
+    const bans: PendingBan[] = [];
+    let unreadable = 0;
+    for (const entry of parsed) {
+      const ban = readEntry(entry);
+      if (ban) bans.push(ban);
+      else unreadable += 1;
+    }
+    if (unreadable) this.keepCopy(raw, `has ${unreadable} entr${unreadable === 1 ? 'y' : 'ies'} that could not be read`);
+    return bans;
   }
 
+  /** Writes atomically; throws on any IO error so the caller can undo the change and answer an error. */
   save(bans: PendingBan[]): void {
     fs.mkdirSync(path.dirname(path.resolve(this.file)), { recursive: true });
     const tmp = `${this.file}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(bans));
     fs.renameSync(tmp, this.file);
   }
+
+  unrestoredCopy(): string | null {
+    const dir = path.dirname(path.resolve(this.file));
+    const prefix = `${path.basename(this.file)}.unreadable-`;
+    let names: string[];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      return null;
+    }
+    const copy = names.find((n) => n.startsWith(prefix) && n.endsWith('.json'));
+    return copy ? path.join(dir, copy) : null;
+  }
+
+  /** Copies the file aside (once per content). Throws when the copy cannot be made, so nothing overwrites the file. */
+  private keepCopy(raw: Buffer, problem: string): void {
+    const hash = createHash('sha256').update(raw).digest('hex').slice(0, 12);
+    const copy = `${this.file}.unreadable-${hash}.json`;
+    if (fs.existsSync(copy)) return;
+    try {
+      fs.writeFileSync(copy, raw, { flag: 'wx' });
+    } catch (err) {
+      throw new Error(`Ban store ${this.file} ${problem}, and it could not be copied aside: ${(err as Error).message}`);
+    }
+    logger.warn(
+      `Ban store ${this.file} ${problem}. The original is kept in ${copy}; those bans are not enforced and listBans fails ` +
+        'until an operator restores them into the ban file and deletes the copy.',
+    );
+  }
+}
+
+/** One stored ban. `expiresAt` null/absent is permanent (an operator may write it that way by hand). */
+function readEntry(entry: unknown): PendingBan | null {
+  if (!entry || typeof entry !== 'object') return null;
+  const b = entry as Record<string, unknown>;
+  if (typeof b.gameId !== 'string' || !b.gameId.trim()) return null;
+  let expiresAt: string;
+  if (b.expiresAt === undefined || b.expiresAt === null || b.expiresAt === '') expiresAt = '';
+  else if (typeof b.expiresAt === 'string' && Number.isFinite(Date.parse(b.expiresAt))) expiresAt = b.expiresAt;
+  else return null;
+  return { ...(b as unknown as PendingBan), expiresAt };
 }
 
 export class MemoryBanStore implements BanStore {
