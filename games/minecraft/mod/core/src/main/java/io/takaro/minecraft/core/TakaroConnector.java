@@ -37,7 +37,8 @@ public class TakaroConnector {
     private ScheduledExecutorService watcher;
     private boolean stopped;
     // These outlive a reconnect: the event stream must keep its id and sequence, and the map and icons their caches.
-    private final EventOutbox outbox = new EventOutbox();
+    // A new URL, token or identity is another game server, so it gets a new, empty event stream.
+    private EventOutbox outbox = new EventOutbox();
     private WorldMap worldMap;
     private ItemIconCatalog itemIcons;
     private boolean mapUnavailableLogged;
@@ -187,6 +188,7 @@ public class TakaroConnector {
                 return;
             }
             boolean reconnect = !config.sameConnection(next);
+            boolean otherServer = !config.sameGameServer(next);
             config.copyFrom(next);
             if (!reconnect) {
                 if (wsClient != null) {
@@ -197,6 +199,14 @@ public class TakaroConnector {
             }
             adapter.logInfo(configPath() + " changed; reconnecting with the new settings");
             closeClientLocked();
+            if (otherServer) {
+                // Events not yet acknowledged belong to the previous game server; never send them to this one.
+                int dropped = outbox.size();
+                outbox = new EventOutbox();
+                if (dropped > 0) {
+                    adapter.logInfo("Dropped " + dropped + " unsent events of the previous Takaro game server");
+                }
+            }
             connectLocked();
         }
     }

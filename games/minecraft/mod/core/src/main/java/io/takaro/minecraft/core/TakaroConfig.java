@@ -104,6 +104,13 @@ public class TakaroConfig {
     }
 
     /** True when switching from this config to {@code other} needs a new connection. */
+    /** Same Takaro and same game server: queued events may still go there. */
+    public boolean sameGameServer(TakaroConfig other) {
+        return Objects.equals(wsUrl, other.wsUrl)
+                && Objects.equals(identityToken, other.identityToken)
+                && Objects.equals(registrationToken, other.registrationToken);
+    }
+
     public boolean sameConnection(TakaroConfig other) {
         return Objects.equals(wsUrl, other.wsUrl)
                 && Objects.equals(identityToken, other.identityToken)

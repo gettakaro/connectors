@@ -11,8 +11,8 @@ import java.util.UUID;
 /**
  * Protocol-v1 event stream: every event gets the next {@code seq} of one {@code streamId} and
  * stays here until Takaro acknowledges it, so events raised while the connection is down are
- * resent after the next identify. One outbox lives as long as the server process, across
- * reconnects and config reloads; a restart starts a new stream.
+ * resent after the next identify. One outbox lives across reconnects to the same game server;
+ * a new URL, token or identity, or a restart, starts a new stream.
  */
 public final class EventOutbox {
 
