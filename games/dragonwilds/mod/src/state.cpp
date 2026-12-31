@@ -197,9 +197,14 @@ void state::BansLoad() {
         g_banError = "game-enforcement bans.json has no bans array";
         return;
     }
+    size_t unreadable = 0;
     for (const JsonValue& e : arr->arr) {
         const JsonValue* id = e.get("gameId");
-        if (!id || !id->isStr() || id->str.empty()) continue;
+        const JsonValue* expiry = e.get("expiresAt");
+        if (!id || !id->isStr() || id->str.empty() || (expiry && !expiry->isStr() && expiry->type != JsonValue::Null)) {
+            ++unreadable;
+            continue;
+        }
         BanRecord b;
         b.gameId = LowerId(id->str);
         const JsonValue* n = e.get("name");
@@ -211,6 +216,13 @@ void state::BansLoad() {
         if (c && c->isStr()) b.createdAt = c->str;
         if (x && x->isStr()) b.expiresAt = x->str;
         g_bans[b.gameId] = b;
+    }
+    if (unreadable) {
+        // The readable bans are enforced, but the file is never rewritten without the others.
+        g_banLoadFailed = true;
+        g_banError = "game-enforcement bans.json has " + std::to_string(unreadable) +
+                     " unreadable ban(s); refusing to overwrite it";
+        PluginLog("state: %s", g_banError.c_str());
     }
     PluginLog("state: loaded %zu plugin ban(s) from %s", g_bans.size(), g_bansPath.c_str());
 }

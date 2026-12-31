@@ -36,7 +36,10 @@ wire.send_frame = controlled_send
 
 class Run(wire.Run):
     def __init__(self, cert, key, state, env=None, identify=True):
-        self.peer = wire.Peer(cert, key)
+        # A restart reaches Takaro at the same URL: another URL is another Takaro account.
+        port_file = state / '.peer-port'
+        self.peer = wire.Peer(cert, key, int(port_file.read_text()) if port_file.exists() else 0)
+        port_file.write_text(str(self.peer.port))
         child_env = os.environ.copy()
         child_env.update(env or {})
         self.proc = subprocess.Popen(
@@ -357,6 +360,63 @@ def native_commands(cert, key, state):
         log = ''.join(p.read_text(errors='replace') for p in state.rglob('*.log'))
         assert 'commandInvocation' in log and 'secretcode' not in log, 'link code logged'
         print('production bridge native commands: pass', flush=True)
+    finally:
+        run.close()
+
+
+def account_switch(cert, key, state):
+    # Events are collected for one Takaro account only: none without a registration token, and a
+    # change of token drops what the previous account had not acknowledged, also across a restart.
+    env = {'TAKARO_REGISTRATION_TOKEN': '', 'TAKARO_TEST_CONFIG_POLL_MS': '400'}
+    cfg = state / 'takaro.cfg'
+    wire.write_cfg(cfg, 'TAKARO_REGISTRATION_TOKEN=\n')
+    v1 = {'type': 'identifyResponse', 'payload': V1Run.identify_reply}
+
+    def connect(run, token):
+        if token is not None:
+            wire.write_cfg(cfg, f'TAKARO_REGISTRATION_TOKEN={token}\n')
+        run.index, offered = wire.next_identify(run, timeout=15)
+        run.pending = []
+        run.peer.send(run.index, v1)
+        eventually(lambda: run.health()['connection']['identified'])
+        return offered
+
+    def never(run, nonce, wait=2.5):
+        try:
+            run.event(nonce, timeout=wait)
+        except AssertionError:
+            return
+        raise AssertionError(f'{nonce} reached the wrong account')
+
+    run = Run(cert, key, state, env=env, identify=False)
+    try:
+        run.command('emit:before-token', 'EMITTED')
+        time.sleep(1.5)
+        assert not read(state / 'event-outbox.json')['pending'], 'an event was queued without a token'
+        assert connect(run, 'tok-a')['registrationToken'] == 'tok-a'
+        run.command('emit:for-a', 'EMITTED')
+        stream_a = run.event('for-a')['payload']['streamId']
+        never(run, 'before-token')
+        # A dropped connection keeps the unacknowledged event for the same account.
+        run.peer.close_session(run.index)
+        connect(run, None)
+        assert run.event('for-a')['payload']['streamId'] == stream_a
+        run.command('emit:unacked-a', 'EMITTED')
+        run.event('unacked-a')
+        assert connect(run, 'tok-b')['registrationToken'] == 'tok-b'
+        never(run, 'unacked-a')
+        never(run, 'for-a', 0.5)
+        run.command('emit:unacked-b', 'EMITTED')
+        assert run.event('unacked-b')['payload']['streamId'] != stream_a
+    finally:
+        run.crash()
+    wire.write_cfg(cfg, 'TAKARO_REGISTRATION_TOKEN=tok-c\n')
+    run = Run(cert, key, state, env=env, identify=False)
+    try:
+        connect(run, None)
+        never(run, 'unacked-b')
+        assert not read(state / 'event-outbox.json')['pending'], 'account B events kept for account C'
+        print('production bridge events stay with their Takaro account: pass', flush=True)
     finally:
         run.close()
 
@@ -1092,7 +1152,7 @@ def main():
         subprocess.run(['openssl', 'x509', '-req', '-in', str(csr), '-signkey', str(key),
                         '-days', '1', '-extfile', str(ext), '-out', str(cert)],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for test in (blocked_position_read, position_ack_cadence, protocol_v1, native_commands, native_commands_off, protocol_v0_forced, early_request, early_request_limits, answer_deadline, outage, reconcile_after_crash, log_events, whitelist, args_shapes, timed_expiry_restart, legacy_import,
+        for test in (blocked_position_read, position_ack_cadence, protocol_v1, native_commands, native_commands_off, account_switch, protocol_v0_forced, early_request, early_request_limits, answer_deadline, outage, reconcile_after_crash, log_events, whitelist, args_shapes, timed_expiry_restart, legacy_import,
                      replay, backlog_request_latency, crash_write, directory_sync, mutations, stale_effect,
                      engine_before_plugin, ambiguous_engine_ban, newer_ban_after_crash, permanent_restart, timed_replacement,
                      failed_ban_write,

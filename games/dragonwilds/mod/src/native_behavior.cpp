@@ -463,13 +463,30 @@ int64_t DateMs(const Json& v) {
         ++end;
     return *end ? 0 : ms;
 }
-std::string Expiry(const Json& v) {
-    int64_t ms = DateMs(v);
-    return ms > 0 ? IsoMs(ms) : "";
-}
 int64_t WallMs() {
     using namespace std::chrono;
     return duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+}
+// banPlayer's expiresAt: absent or null is a permanent ban (0). Anything else must be an ISO-8601
+// date or positive epoch milliseconds; an unreadable value is an invalid_args answer, never a
+// permanent ban. A date before 1970 is returned as -1, an ended ban.
+int64_t BanExpiryMs(const Json& v) {
+    if (v.is_null()) return 0;
+    const bool text = v.is_string() && !Trim(v.get<std::string>()).empty();
+    const int64_t ms = text || v.is_number() ? DateMs(v) : 0;
+    if (ms > 0) return ms;
+    if (text && ms < 0) return -1;
+    throw std::runtime_error("expiresAt must be an ISO 8601 date or null");
+}
+// The ban already ended: Takaro counts it as valid but not in force, so nothing is applied.
+bool BanEnded(const PreparedAction& p) {
+    if (p.action != "banPlayer") return false;
+    const int64_t ms = BanExpiryMs(Object(Parse(p.argsJson)).value("expiresAt", Json()));
+    return ms != 0 && ms <= WallMs();
+}
+std::string Expiry(const Json& v) {
+    int64_t ms = BanExpiryMs(v);
+    return ms > 0 ? IsoMs(ms) : "";
 }
 bool ShutdownCommand(std::string s) {
     s = Lower(Trim(s));
@@ -606,6 +623,7 @@ PreparedAction Engine::PrepareAction(std::string id, std::string action, std::st
     p.epoch = epoch;
     p.revision = revision_;
     p.view = view_;
+    if (p.action == "banPlayer") BanExpiryMs(Object(Parse(p.argsJson)).value("expiresAt", Json()));
     if (p.action == "listBans") {
         if (!state::BanPersistenceError().empty())
             throw std::runtime_error("Dragonwilds connector cannot list bans: " + state::BanPersistenceError());
@@ -641,6 +659,7 @@ std::string Engine::ResolveBanTarget(const PreparedAction& p) {
 NativePersistence::Result Engine::BeforeExecute(const PreparedAction& p) {
     const std::string consoleId = ConsoleBanId(p);
     if (p.action != "banPlayer" && p.action != "unbanPlayer" && !p.internalExpiry && consoleId.empty()) return {true, {}};
+    if (BanEnded(p)) return {true, {}};
     const std::string id = p.internalExpiry ? p.expiryPlayer : p.canonicalBanId;
     if (id.empty()) return {false, "ban target must be resolved before journaling"};
     const auto current = state::ReadBans();
@@ -871,6 +890,9 @@ ActionOutcome Engine::ExecuteAction(const PreparedAction& p) {
             if (!Str(a, "reason").empty()) b["reason"] = Str(a, "reason");
             call(Actions::Kick(NativeBody(b)));
             out.payloadJson = "{}";
+        } else if (action == "banPlayer" && BanEnded(p)) {
+            PluginLog("actions: ban for %s already ended; nothing to apply", p.canonicalBanId.c_str());
+            out.payloadJson = "{}";
         } else if (action == "banPlayer") {
             id = p.canonicalBanId;
             if (id.empty()) throw std::runtime_error("ban target was not resolved");
@@ -1064,6 +1086,17 @@ NativePersistence::Result Engine::ObserveAdmitted(const MappedEvent& e) {
     auto r = store_.SaveLegacy("online", v->onlinePlayersJson);
     if (!r) return r;
     return store_.SaveLegacy("knownPlayers", v->knownPlayersJson);
+}
+
+NativePersistence::Result Engine::ResetAccount() {
+    auto v = std::make_shared<View>(*view_);
+    v->onlinePlayersJson = store_.Current().derivedOnlineJson;
+    v->locationWindowUntilMs.clear();
+    v->lastLocationsJson.clear();
+    v->revision = ++revision_;
+    view_ = v;
+    lastLiveIds_.clear();
+    return store_.SaveLegacy("online", v->onlinePlayersJson);
 }
 
 void Engine::NoteEventQueued(const std::string& playerId) {

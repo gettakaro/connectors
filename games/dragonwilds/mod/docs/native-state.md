@@ -42,7 +42,7 @@ and `timed-bans.json` is a derived mirror of it.
 
 | File | Shape |
 |---|---|
-| `event-outbox.json` | `{"version":1,"nextOutboxId":N,"scan":{"seq":S,"bootId":"…"},"confirmed":{"seq":C,"bootId":"…"},"deliveryLosses":L,"legacyBanMigrationDone":true,"derivedOnline":[…],"derivedKnown":[…],"pending":[{"outboxId":7,"source":{"seq":12,"bootId":"…"},"frame":"<gameEvent JSON text>"}]}` |
+| `event-outbox.json` | `{"version":1,"nextOutboxId":N,"scan":{"seq":S,"bootId":"…"},"confirmed":{"seq":C,"bootId":"…"},"deliveryLosses":L,"legacyBanMigrationDone":true,"derivedOnline":[…],"derivedKnown":[…],"account":"<hash>","pending":[{"outboxId":7,"source":{"seq":12,"bootId":"…"},"frame":"<gameEvent JSON text>"}]}` |
 | `ban-intent.json` | `{"version":1,"intents":[{"version":1,"requestId":"…","gameId":"<puid>","action":"banPlayer","mutation":"ban\|unban","revision":R,"beforeBans":[{"gameId","expiresAt"}],"beforeRecord":{…}\|null,"desired":{"gameId","reason","expiresAt"}\|null}]}` — present only while a ban/unban is in flight or awaiting verification |
 
 `event-outbox.json` is the authority for event delivery: an event is admitted there (durably)
@@ -51,10 +51,19 @@ connection confirms it. Unconfirmed events are re-sent after the next `identifyR
 across a process restart. Bounds: 5000 events / 32 MiB; the oldest are dropped first and counted in
 `deliveryLosses`.
 
+Events belong to one Takaro account. `account` is a hash of the Takaro URL, identity and
+registration token (never the token itself). Without a registration token no event is collected.
+When the token, identity or URL changes, on a running server or across a restart, the pending
+events and `derivedOnline` are dropped and a new event stream starts; a reconnect with the same
+settings keeps them. A file without `account` (from an older build) is taken to belong to the
+settings it is first loaded with.
+
 ## Plugin enforcement list (unchanged from 0.2.x)
 
 `bans.json`: `{"version":1,"bans":[{"gameId":"<puid>","name":"…","reason":"…","createdAt":"<iso>","expiresAt":"<iso>"|null}]}`.
-A corrupt `bans.json` is never overwritten; the ban capabilities report the error instead.
+A corrupt `bans.json`, or one with a row that cannot be read (no string `gameId`, or an `expiresAt`
+that is neither a string nor `null`), is never overwritten: the readable bans are enforced, and ban,
+unban and `listBans` answer an error until the file is fixed and the server restarted.
 
 ## What a drain/import tool should do
 

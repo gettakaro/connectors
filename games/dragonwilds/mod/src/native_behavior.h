@@ -75,6 +75,8 @@ public:
     bool SuppressRingConnection(const std::string& eventType) const;
     NativePersistence::Result ObserveAdmitted(const MappedEvent& event);
     void NoteEventQueued(const std::string& playerId); // refresh 60 s enrichment window on replay
+    // After Store::ResetAccount: forget the online players and positions seen for the old account.
+    NativePersistence::Result ResetAccount();
     std::vector<PreparedAction> DueTimedBans(int64_t nowMs);
     NativePersistence::Result SyncBanMetadata(); // bridge worker; refresh HTTP ban changes before expiry
     bool NeedsBanVerification(); // bridge timer; true only with a durable intent
