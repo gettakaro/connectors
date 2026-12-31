@@ -164,6 +164,8 @@ async function main(): Promise<void> {
     if (gameServerId !== announcedTo) {
       presence.reset();
       poller.reset();
+      // Log lines from while the bridge was away were meant for the previous game server.
+      for (const tailer of tailers) tailer.skipToEnd();
       announcedTo = gameServerId;
     } else {
       poller.resetOutcome();

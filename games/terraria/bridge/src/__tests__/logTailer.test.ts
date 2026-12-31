@@ -54,6 +54,28 @@ test('emits lines appended to the current file', async () => {
   });
 });
 
+test('resumes after a pause, but skips what was written meanwhile once told to', async () => {
+  await withTempDir('terraria-tail-skip-', async (dir) => {
+    const log = path.join(dir, logName(7, 0));
+    writeFileSync(log, chatLine('history'));
+    const events: GameEvent[] = [];
+    const tailer = new LogTailer(dir, (event) => events.push(event), 1000);
+    await tailer.pollOnce();
+
+    // A plain reconnect: lines from while the socket was down still go out.
+    appendFileSync(log, chatLine('while reconnecting'));
+    await tailer.pollOnce();
+    // Another game server: what was written for the previous one is dropped.
+    appendFileSync(log, chatLine('for the previous server'));
+    tailer.skipToEnd();
+    await tailer.pollOnce();
+    appendFileSync(log, chatLine('for the new server'));
+    await tailer.pollOnce();
+
+    assert.deepEqual(messagesOf(events), ['while reconnecting', 'for the new server']);
+  });
+});
+
 test('switches to a newer log file and reads it from the beginning', async () => {
   await withTempDir('terraria-tail-rotate-', async (dir) => {
     const older = path.join(dir, logName(7, 0));
