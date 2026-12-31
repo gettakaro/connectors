@@ -264,7 +264,7 @@ assert(!all.includes("child_process") && !/\bnode /.test(all), "the plugin must 
 
 // -- docs and declarations ---------------------------------------------------------------------
 assert(readme.includes("## What works") && readme.includes("## Install") && readme.includes("| ❌ |"), "README must hold the works table (including what does not work) and the install guide");
-assert(readme.includes("Tested on Linux") && !/\bonly (on )?Linux\b|Linux only/i.test(readme), "README must say what was tested, not what is the only platform");
+assert(readme.includes("Not tested on Windows yet") && !/\bonly (on )?Linux\b|Linux only/i.test(readme), "README must say Windows is not tested yet, not that Linux is the only platform");
 assert(!/\b(Windows or Linux|Linux or Windows)\b/.test(JSON.stringify(connector)), "connector.json must not claim an untested platform as supported");
 
 function capabilityStatus(value) {
