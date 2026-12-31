@@ -8,6 +8,7 @@
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <random>
 #include <set>
 
@@ -30,6 +31,23 @@ std::string RandomStreamId() {
     unsigned char b[16];
     for (auto& c : b) c = (unsigned char)(rd() & 0xff);
     return UuidFromBytes(b);
+}
+
+// Which Takaro account events go to: a digest (FNV-1a 64) of the URL, registration token and identity. Kept
+// in the outbox so a change, live or while the server was stopped, never sends one account's events to another.
+std::string AccountKey(const std::string& url, const std::string& registration, const std::string& identity) {
+    uint64_t h = 1469598103934665603ULL;
+    for (const std::string* part : {&url, &registration, &identity}) {
+        for (unsigned char c : *part) {
+            h ^= c;
+            h *= 1099511628211ULL;
+        }
+        h ^= 0xff;  // field separator
+        h *= 1099511628211ULL;
+    }
+    char buf[20];
+    snprintf(buf, sizeof buf, "%016llx", (unsigned long long)h);
+    return buf;
 }
 
 std::string CursorJson(const SourceCursor& c) {
@@ -148,6 +166,18 @@ bool Bridge::Start() {
     for (auto& n : rep.notes) PluginLog("native: state: %s", n.c_str());
     for (auto& kv : o_.store->Errors()) PluginLog("native: state error [%s]: %s", kv.first.c_str(), kv.second.c_str());
     RecoverBanIntents();
+    accountKey_ = AccountKey(o_.config.url, o_.config.registrationToken, o_.config.identityToken);
+    collecting_ = !o_.config.registrationToken.empty();
+    skipBacklog_ = o_.skipRingBacklog;
+    if (o_.store->OutboxUsable()) {
+        OutboxState& ob = o_.store->Outbox();
+        if (ob.account.empty()) {
+            ob.account = accountKey_;  // an outbox from before the account was recorded: it is this one's
+            outboxDirty_ = true;
+        } else if (ob.account != accountKey_) {
+            ResetForAccount("the Takaro URL, registration token or identity changed while the server was stopped");
+        }
+    }
     if (o_.store->OutboxUsable() && o_.store->Outbox().streamId.empty()) {
         o_.store->Outbox().streamId = o_.newStreamId();
         outboxDirty_ = true;
@@ -232,7 +262,57 @@ void Bridge::ApplyPendingSettings() {
     o_.config.protocolV1 = s.protocolV1;
     lastIdentifyError_.clear();
     PluginLog("native: new connection settings; %s", connect ? "reconnecting now" : "disconnecting until they allow connecting");
+    // Events are collected only for an account that can be connected to; what happens in between is never sent.
+    collecting_ = connect && !s.registrationToken.empty();
+    std::string key = AccountKey(s.url, s.registrationToken, s.identityToken);
+    if (key != accountKey_) {
+        accountKey_ = key;
+        ResetForAccount("the Takaro URL, registration token or identity changed");
+        skipBacklog_ = true;
+    }
     if (o_.transport) o_.transport->Retarget(s.url, connect);
+}
+
+void Bridge::ResetForAccount(const std::string& why) {
+    size_t dropped = 0;
+    if (o_.store->OutboxUsable()) {
+        OutboxState& ob = o_.store->Outbox();
+        dropped = ob.pending.size();
+        ob.pending.clear();
+        ob.pendingBytes = 0;
+        ob.streamId = o_.newStreamId();  // ids keep counting up; Takaro reads a new stream from its first seq
+        ob.account = accountKey_;
+        outboxDirty_ = true;
+    }
+    lastQueuedId_ = 0;
+    positionBatchStream_ = RandomStreamId();
+    positionBatchSeq_ = 0;
+    positionBatchAwaitingAck_ = false;
+    o_.store->Positions().clear();
+    positionAt_.clear();
+    positionsDirty_ = true;
+    windows_.clear();
+    missingStrikes_.clear();
+    // Who is online stays true (deferred bans need it), but only as the game sees it now: a player who left while
+    // the old account was connected must not turn into a disconnect for the new one.
+    auto& online = o_.store->Online();
+    online.clear();
+    if (started_ && thread_.joinable()) {
+        GameResponse r = o_.game->Call("GET", "/players", "");
+        JsonValue players;
+        if (r.status == 200 && ParseJson(r.body, players) && players.type == JsonValue::Array) {
+            for (auto& p : players.arr) {
+                try {
+                    online.push_back(MapPlayer(&p));
+                } catch (const std::exception&) {
+                }
+            }
+        }
+    }
+    onlineDirty_ = true;
+    viewDirty_ = true;
+    PluginLog("native: %s: dropped %llu unsent events and the cached player positions; new event stream",
+              why.c_str(), (unsigned long long)dropped);
 }
 
 std::string Bridge::HealthJson() const {
@@ -733,8 +813,15 @@ void Bridge::Complete(const std::shared_ptr<Job>& job) {
         if (o_.store->Remember(p, wall)) knownDirty_ = viewDirty_ = true;
     auto& bans = o_.store->TimedBans();
     auto& deferred = o_.store->DeferredBans();
+    // A ban change Takaro asked for that could not be saved: the answer is an error, never ok.
+    std::string saveError;
+    bool keepIntent = false;
+    const bool takaroRequest = !job->expiry && !job->deferred;
     if (out.ok && out.ban.op != BanChange::None && !o_.store->Fenced("deferredBans")) {
         const std::string& gid = out.ban.ban.gameId;
+        auto prev = deferred.find(gid);
+        std::optional<TimedBan> before;
+        if (prev != deferred.end()) before = prev->second;
         bool changed = false;
         if (out.ban.op == BanChange::Defer) {
             deferred[gid] = out.ban.ban;
@@ -749,8 +836,15 @@ void Bridge::Complete(const std::shared_ptr<Job>& job) {
             }
         }
         if (changed) {
-            o_.store->SaveDeferredBans();
             viewDirty_ = true;
+            if (!o_.store->SaveDeferredBans() && takaroRequest) {
+                // what is on disk is what holds after a restart: keep memory the same and say so
+                if (before)
+                    deferred[gid] = *before;
+                else
+                    deferred.erase(gid);
+                saveError = "the deferred-ban store could not be saved (" + StoreError("deferredBans") + ")";
+            }
         }
     }
     if (out.ok && out.ban.op != BanChange::None && out.ban.op != BanChange::Defer && !o_.store->Fenced("timedBans")) {
@@ -767,7 +861,14 @@ void Bridge::Complete(const std::shared_ptr<Job>& job) {
             expiredBans_++;
             PluginLog("native: timed ban for %s expired; unbanned", gid.c_str());
         }
-        o_.store->SaveTimedBans();
+        if (!o_.store->SaveTimedBans() && takaroRequest) {
+            // The game already acted. Memory keeps the change (an expiry still runs while the server does) and the
+            // intent stays journalled, so the next start restores the record instead of reading the stale file.
+            keepIntent = true;
+            if (saveError.empty())
+                saveError = std::string(out.ban.op == BanChange::Upsert ? "banned in the game, but" : "done in the game, but") +
+                            " the timed-ban store could not be saved (" + StoreError("timedBans") + ")";
+        }
         viewDirty_ = true;
     }
     if (job->deferred) {
@@ -788,25 +889,18 @@ void Bridge::Complete(const std::shared_ptr<Job>& job) {
         if (!out.ok) {
             auto it = bans.find(job->expiryGameId);
             if (it != bans.end()) {
+                // Never given up: dropping the record would leave the game ban in place forever.
                 it->second.attempts++;
-                if (it->second.attempts >= 20) {
-                    PluginLog("native: giving up lifting the timed ban for %s after %d attempts: %s",
-                              job->expiryGameId.c_str(), it->second.attempts, out.error.c_str());
-                    bans.erase(it);
-                    o_.store->SaveTimedBans();
-                    viewDirty_ = true;
-                } else {
-                    int64_t backoff = std::min<int64_t>(60000LL << std::min(it->second.attempts, 6), 3600000);
-                    it->second.nextAttemptMs = now + backoff;
-                    PluginLog("native: lifting the expired timed ban for %s failed (attempt %d, retry in %llds): %s",
-                              job->expiryGameId.c_str(), it->second.attempts, (long long)(backoff / 1000),
-                              out.error.c_str());
-                }
+                int64_t backoff = std::min<int64_t>(60000LL << std::min(it->second.attempts, 6), 3600000);
+                it->second.nextAttemptMs = now + backoff;
+                PluginLog("native: lifting the expired timed ban for %s failed (attempt %d, retry in %llds): %s",
+                          job->expiryGameId.c_str(), it->second.attempts, (long long)(backoff / 1000),
+                          out.error.c_str());
             }
         }
         return;
     }
-    if (!job->intentId.empty()) {
+    if (!job->intentId.empty() && !keepIntent) {
         auto& intents = o_.store->BanIntents();
         intents.erase(std::remove_if(intents.begin(), intents.end(),
                                      [&](const JsonValue& v) {
@@ -832,6 +926,12 @@ void Bridge::Complete(const std::shared_ptr<Job>& job) {
     JsonValue payload = out.payload;
     bool ok = out.ok;
     std::string error = out.error;
+    std::string errorCode = out.errorCode;
+    if (ok && !saveError.empty()) {
+        ok = false;
+        errorCode = "game_error";
+        error = job->action + ": " + saveError;
+    }
     if (job->action == "getPlayerLocation") {
         if (ok) {
             try {
@@ -861,7 +961,7 @@ void Bridge::Complete(const std::shared_ptr<Job>& job) {
     if (ok && job->action == "shutdown") FlushState(now, true);  // the game quits about 500 ms from now
     maxRequestLatencyMs_ = std::max<int64_t>(maxRequestLatencyMs_, now - job->enqueuedMs);
     SendResponse(job->epoch, FrameKind::Response,
-                 ok ? OkFrame(job->requestId, job->action, payload) : ErrorFrame(job->requestId, out.errorCode, error));
+                 ok ? OkFrame(job->requestId, job->action, payload) : ErrorFrame(job->requestId, errorCode, error));
 }
 
 void Bridge::CheckDeadlines(int64_t now) {
@@ -1037,7 +1137,8 @@ bool Bridge::EventLocationFallback(const JsonValue& args, int64_t nowMs, JsonVal
 void Bridge::PollEvents(int64_t now) {
     if (!o_.store->OutboxUsable()) return;
     OutboxState& ob = o_.store->Outbox();
-    for (int round = 0; round < 8; round++) {
+    // skipping reads the whole ring (5000 events at most) in one go
+    for (int round = 0; round < (skipBacklog_ ? 16 : 8); round++) {
         GameResponse r = o_.game->Call("GET", "/events?since=" + std::to_string(ob.scan.seq) + "&limit=512", "");
         JsonValue v;
         if (r.status != 200 || !ParseJson(r.body, v) || v.type != JsonValue::Object) {
@@ -1056,7 +1157,11 @@ void Bridge::PollEvents(int64_t now) {
             continue;
         }
         const JsonValue* events = v.get("events");
-        if (!events || events->type != JsonValue::Array || events->arr.empty()) return;
+        if (!events || events->type != JsonValue::Array || events->arr.empty()) {
+            if (skipBacklog_) PluginLog("native: skipped the plugin events recorded before this Takaro account");
+            skipBacklog_ = false;
+            return;
+        }
         const JsonValue* truncated = v.get("truncated");
         if (truncated && truncated->type == JsonValue::Bool && truncated->b) {
             auto first = Num(events->arr.front().get("seq"));
@@ -1081,7 +1186,7 @@ void Bridge::PollEvents(int64_t now) {
                 eventsMalformed_++;
                 PluginLog("native: dropping malformed plugin event seq=%llu: %s", (unsigned long long)seq, ex.what());
             }
-            if (mapped) {
+            if (mapped && !skipBacklog_ && collecting_) {
                 bool suppressed = tailActive_ && IsConnectionType(mapped->type);
                 bool filtered = mapped->type == "log" && !ShouldForwardLog(o_.config.logEvents, mapped->data);
                 if (!suppressed && !filtered) {
@@ -1093,11 +1198,16 @@ void Bridge::PollEvents(int64_t now) {
             ob.scan.seq = seq;
             outboxDirty_ = true;
         }
-        if (events->arr.size() < 512) return;
+        if (events->arr.size() < 512) {
+            if (skipBacklog_) PluginLog("native: skipped the plugin events recorded before this Takaro account");
+            skipBacklog_ = false;
+            return;
+        }
     }
 }
 
 void Bridge::AdmitEvent(const std::string& type, const JsonValue& data, const SourceCursor& source, int64_t now) {
+    if (!collecting_) return;  // no Takaro account to send it to
     OutboxState& ob = o_.store->Outbox();
     PendingEvent pe;
     pe.id = ob.nextId++;
@@ -1184,7 +1294,7 @@ void Bridge::DeliverEvents(int64_t now) {
 
 void Bridge::Reconcile(bool immediate, int64_t now) {
     nextReconcile_ = now + o_.reconcileIntervalMs;
-    if (o_.store->Fenced("online") || !o_.store->OutboxUsable()) {
+    if (o_.store->Fenced("online") || !o_.store->OutboxUsable() || !collecting_) {
         reconcilePending_ = false;
         return;
     }
@@ -1333,6 +1443,12 @@ void Bridge::CheckTimedBans(int64_t now) {
     }
 }
 
+std::string Bridge::StoreError(const char* area) const {
+    auto errors = o_.store->Errors();
+    auto it = errors.find(area);
+    return it == errors.end() ? std::string("unknown") : it->second;
+}
+
 void Bridge::RecoverBanIntents() {
     auto& intents = o_.store->BanIntents();
     if (intents.empty() || !o_.store->BanStoreError().empty()) return;
@@ -1368,10 +1484,14 @@ void Bridge::RecoverBanIntents() {
             PluginLog("native: recovered an interrupted unban for %s; retrying it", gid.c_str());
         }
     }
-    intents.clear();
-    o_.store->SaveTimedBans();
-    o_.store->SaveBanIntents();
     viewDirty_ = true;
+    if (!o_.store->SaveTimedBans()) {
+        PluginLog("native: recovered ban intents kept in the journal: the timed-ban store could not be saved (%s)",
+                  StoreError("timedBans").c_str());
+        return;
+    }
+    intents.clear();
+    o_.store->SaveBanIntents();
 }
 
 void Bridge::FlushState(int64_t now, bool force) {

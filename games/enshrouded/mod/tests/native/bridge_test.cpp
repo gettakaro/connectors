@@ -995,6 +995,221 @@ void CorruptOutbox() {
     CHECK(t::WaitFor([&] { return r.Health().get("outbox") && !r.Health().get("outbox")->get("usable")->b; }));
 }
 
+
+// ---- ban safety: events never reach another Takaro account; ban dates, ban stores and expiries ----
+
+bool OutboxHas(Rig& r, const std::string& text) { return File(r.StateDir() + "/event-outbox.json").find(text) != std::string::npos; }
+
+// Delivered chat-message texts, in order.
+std::vector<std::string> ChatTexts(Rig& r) {
+    std::vector<std::string> out;
+    for (auto& f : r.Events("chat-message")) out.push_back(Str(f.get("payload")->get("data")->get("msg")).value_or(""));
+    return out;
+}
+
+void AccountChangeLive() {
+    t::Group("bridge-account-change-live");
+    Rig r("account-live");
+    r.fake.PushEvent("chat-message", "{\"msg\":\"for-account-a\"}");
+    r.fake.PushEvent("player-connected", std::string("{\"player\":{\"gameId\":\"") + GUEST + "\",\"name\":\"Guest\",\"steamId\":\"" + GUEST + "\"}}");
+    r.Start();
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "for-account-a"); }));
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/online-players.json").find(GUEST) != std::string::npos; }));
+    {
+        std::lock_guard<std::mutex> g(r.fake.mu);
+        r.fake.players = t::J("[]");  // Guest left while account A was connected
+    }
+    // a new identity: the unsent events of A are dropped, not sent to B
+    r.bridge->Reconfigure({"", "registration-secret-2", "identity-other", "Rig"}, true);
+    CHECK(t::WaitFor([&] { return !OutboxHas(r, "for-account-a"); }));
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/online-players.json") == "[]"; }));
+    r.fake.PushEvent("chat-message", "{\"msg\":\"for-account-b\"}");
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "for-account-b"); }));
+    r.Connect();
+    CHECK(t::WaitFor([&] {
+        r.tr.Drain();
+        return ChatTexts(r).size() == 1;
+    }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    r.tr.Drain();
+    auto texts = ChatTexts(r);
+    CHECK_MSG(texts.size() == 1 && texts[0] == "for-account-b", JsonDump(JStr(texts.empty() ? "" : texts[0])));
+    CHECK(r.Events("player-disconnected").empty());  // Guest's leave belongs to account A
+    // a changed URL is another account too
+    r.fake.PushEvent("chat-message", "{\"msg\":\"unsent-b\"}");
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "unsent-b"); }));
+    r.bridge->Reconfigure({"wss://elsewhere:8443/", "registration-secret-2", "identity-other", "Rig"}, true);
+    CHECK(t::WaitFor([&] { return !OutboxHas(r, "unsent-b"); }));
+}
+
+void AccountChangeWhileStopped() {
+    t::Group("bridge-account-change-restart");
+    Rig r("account-restart");
+    r.fake.PushEvent("chat-message", "{\"msg\":\"old-account\"}");
+    r.Start();
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "old-account"); }));
+    r.Stop();
+    std::string streamBefore = File(r.StateDir() + "/event-outbox.json");
+    r.o.config.registrationToken = "registration-other";
+    r.fake.NewBoot("boot-b");
+    r.tr.wire.clear();
+    r.Start();
+    r.Connect();
+    r.fake.PushEvent("chat-message", "{\"msg\":\"new-account\"}");
+    CHECK(t::WaitFor([&] {
+        r.tr.Drain();
+        return !ChatTexts(r).empty();
+    }));
+    auto texts = ChatTexts(r);
+    CHECK(texts.size() == 1 && texts[0] == "new-account");
+    CHECK(!OutboxHas(r, "old-account"));
+    // the same account after a restart keeps what was not sent yet
+    r.Stop();
+    r.fake.PushEvent("chat-message", "{\"msg\":\"kept\"}");
+    r.Start();
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "kept"); }));
+    r.Stop();
+    r.fake.NewBoot("boot-c");
+    r.tr.wire.clear();
+    r.Start();
+    r.Connect();
+    CHECK(t::WaitFor([&] {
+        r.tr.Drain();
+        auto t2 = ChatTexts(r);
+        return std::find(t2.begin(), t2.end(), "kept") != t2.end();
+    }));
+}
+
+void NoTokenNoEvents() {
+    t::Group("bridge-no-token-no-events");
+    // started late (the token was pasted after the server ran): the plugin's earlier events are not sent
+    Rig r("late-start");
+    r.fake.PushEvent("chat-message", "{\"msg\":\"before-token\"}");
+    r.fake.PushEvent("player-connected", std::string("{\"player\":{\"gameId\":\"") + GUEST + "\",\"name\":\"Guest\",\"steamId\":\"" + GUEST + "\"}}");
+    r.o.skipRingBacklog = true;
+    r.Start();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    r.fake.PushEvent("chat-message", "{\"msg\":\"after-token\"}");
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "after-token"); }));
+    CHECK(!OutboxHas(r, "before-token"));
+    r.Connect();
+    CHECK(t::WaitFor([&] {
+        r.tr.Drain();
+        return !ChatTexts(r).empty();
+    }));
+    CHECK(ChatTexts(r).size() == 1 && ChatTexts(r)[0] == "after-token");
+    CHECK(r.Events("player-connected").empty());
+    // the token removed: nothing is collected until one is back, and the queue does not carry over
+    r.fake.PushEvent("chat-message", "{\"msg\":\"unsent\"}");
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "unsent") || r.HealthNum("outbox", "pending") == 0; }));
+    r.bridge->Reconfigure({"", "", "identity-secret-1", "Rig"}, false);
+    CHECK(t::WaitFor([&] { return !OutboxHas(r, "unsent") || !ChatTexts(r).empty(); }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    r.fake.PushEvent("chat-message", "{\"msg\":\"no-token\"}");
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    CHECK(!OutboxHas(r, "no-token"));
+    r.bridge->Reconfigure({"", "registration-secret-2", "identity-secret-1", "Rig"}, true);
+    CHECK(t::WaitFor([&] { return r.tr.Retargets().size() == 2; }));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));  // the ring is read up to the change first
+    r.fake.PushEvent("chat-message", "{\"msg\":\"token-back\"}");
+    CHECK(t::WaitFor([&] { return OutboxHas(r, "token-back"); }));
+    CHECK(!OutboxHas(r, "no-token"));
+}
+
+void BanDates() {
+    t::Group("bridge-ban-dates");
+    Rig r("ban-dates");
+    r.Start();
+    r.Connect();
+    // only absent or null is permanent: anything else that is not a date is refused before the game acts
+    for (const char* bad : {"\"\"", "\"   \"", "true", "{}", "[]", "\"garbage\"", "\"2030-01-01T00:00:00\"", "-5"}) {
+        JsonValue resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + LIMON + "\",\"expiresAt\":" + bad + "}");
+        CHECK_MSG(resp.get("error"), std::string("expiresAt ") + bad + ": " + JsonDump(resp));
+    }
+    CHECK_EQ(r.fake.CallCount("POST /ban"), 0);
+    // a date already over bans nobody, even an online player
+    JsonValue resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + LIMON + "\",\"expiresAt\":\"" + FormatIsoMs(r.wall - 1000) + "\"}");
+    CHECK_MSG(resp.get("payload") && !resp.get("error"), JsonDump(resp));
+    CHECK_EQ(r.fake.CallCount("POST /ban"), 0);
+    // UTC offsets count: 1 minute ahead written as +02:00
+    std::string iso = FormatIsoMs(r.wall + 2 * 3600000 + 60000);  // ...Z, two hours and a minute ahead
+    std::string local = iso.substr(0, iso.size() - 1) + "+02:00";  // the same wall clock at +02:00 = one minute ahead
+    resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + LIMON + "\",\"expiresAt\":\"" + local + "\"}");
+    CHECK_MSG(resp.get("payload") && !resp.get("error"), JsonDump(resp));
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/timed-bans.json").find(LIMON) != std::string::npos; }));
+    r.wall += 61000;
+    CHECK(t::WaitFor([&] { return r.fake.CallCount("POST /unban") == 1; }));
+    // Takaro's own "permanent" is a timed ban in 3021: kept as a timed ban, not refused
+    resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + GUEST + "\",\"expiresAt\":\"3021-12-31T00:00:00.000Z\"}");
+    CHECK_MSG(resp.get("payload") && !resp.get("error"), JsonDump(resp));
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/timed-bans.json").find("3021-12-31") != std::string::npos; }));
+    resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + GUEST + "\",\"expiresAt\":null}");
+    CHECK_MSG(resp.get("payload") && !resp.get("error"), JsonDump(resp));
+}
+
+void BanStoreSaveFails() {
+    t::Group("bridge-ban-store-save-fails");
+    Rig r("ban-save-fails");
+    const char* AWAY = "76561198000007777";
+    {
+        std::lock_guard<std::mutex> g(r.fake.mu);
+        r.fake.neverSeen.push_back(AWAY);
+        r.fake.banNeedsOnline = true;
+    }
+    r.Start();
+    r.Connect();
+    std::string err;
+    // a directory where the file goes: every save of the deferred store fails
+    CHECK(EnsureDirectory(r.StateDir() + "/deferred-bans.json", err));
+    JsonValue resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + AWAY + "\",\"reason\":\"grief\"}");
+    CHECK_MSG(resp.get("error") && resp.get("error")->str.find("could not be saved") != std::string::npos, JsonDump(resp));
+    CHECK(t::WaitFor([&] { return r.Health().get("timedBans") && r.Health().get("timedBans")->get("deferred")->num == 0; }));
+    std::remove((r.StateDir() + "/deferred-bans.json").c_str());
+    resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + AWAY + "\",\"reason\":\"grief\"}");
+    CHECK_MSG(resp.get("payload") && !resp.get("error"), JsonDump(resp));
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/deferred-bans.json").find(AWAY) != std::string::npos; }));
+
+    // the timed store cannot be written: the game ban happened, so the answer says so and the intent stays journalled
+    CHECK(EnsureDirectory(r.StateDir() + "/timed-bans.json", err));
+    std::string until = FormatIsoMs(r.wall + 3600000);
+    resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + LIMON + "\",\"expiresAt\":\"" + until + "\"}");
+    CHECK_MSG(resp.get("error") && resp.get("error")->str.find("timed-ban store could not be saved") != std::string::npos, JsonDump(resp));
+    CHECK(File(r.StateDir() + "/ban-intent.json").find(LIMON) != std::string::npos);
+    r.Stop();
+    std::remove((r.StateDir() + "/timed-bans.json").c_str());
+    r.Start();  // recovery puts the expiry back
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/timed-bans.json").find(until) != std::string::npos; }));
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/ban-intent.json") == "[]"; }));
+}
+
+void ExpiryNeverGivesUp() {
+    t::Group("bridge-expiry-never-gives-up");
+    Rig r("expiry-retry");
+    std::atomic<int64_t> steady{1000000};
+    r.o.steadyMs = [&] { return steady.load(); };
+    r.Start();
+    r.Connect();
+    JsonValue resp = r.Call("banPlayer", std::string("{\"gameId\":\"") + LIMON + "\",\"expiresAt\":\"" + FormatIsoMs(r.wall + 5000) + "\"}");
+    CHECK_MSG(resp.get("payload") && !resp.get("error"), JsonDump(resp));
+    {
+        std::lock_guard<std::mutex> g(r.fake.mu);
+        r.fake.neverSeen.push_back(LIMON);  // the lift fails, as for a lost account hash
+    }
+    r.wall += 6000;
+    for (int i = 1; i <= 24; i++) {
+        steady += 3700000;
+        CHECK_MSG(t::WaitFor([&] { return r.fake.CallCount("POST /unban") >= i; }), "attempt " + std::to_string(i));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));  // the failure is recorded before the clock moves
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(File(r.StateDir() + "/timed-bans.json").find(LIMON) != std::string::npos);
+    {
+        std::lock_guard<std::mutex> g(r.fake.mu);
+        r.fake.neverSeen.clear();
+    }
+    steady += 3700000;
+    CHECK(t::WaitFor([&] { return File(r.StateDir() + "/timed-bans.json") == "[]"; }));
+}
 }  // namespace
 
 // ---- protocol 1 ----
@@ -1697,4 +1912,10 @@ void RunBridgeTests() {
     ProtocolV1PositionBatch();
     PositionBatchReadDeadline();
     QueuedPositionBatchDeadline();
+    AccountChangeLive();
+    AccountChangeWhileStopped();
+    NoTokenNoEvents();
+    BanDates();
+    BanStoreSaveFails();
+    ExpiryNeverGivesUp();
 }

@@ -74,9 +74,16 @@ confirmed cursors per bootId, pending events), `online-players.json` (the sideca
 overwritten, never read as empty) and turns `connectorState` degraded. On the first start the sidecar's
 `event-cursor.json` (`TAKARO_CURSOR_FILE`) is imported once.
 
+Events belong to one Takaro account: the outbox records a digest of the URL, registration token and identity.
+Nothing is collected while there is no registration token, and a token pasted later starts from that moment.
+Changing the URL, token or identity (live or while the server is stopped) drops the unsent events, the cached
+positions and the online list, and starts a new event stream; a plain reconnect keeps them.
+
 Timed bans (new over the sidecar, which banned permanently): `banPlayer` with `expiresAt` bans in the game and
-records the expiry; every 5 s the bridge lifts expired bans itself (`/unban`, retried with backoff) and `listBans`
-reports the expiry. The intent is journalled before the game acts, so a crash mid-ban is recovered at the next start.
+records the expiry; every 5 s the bridge lifts expired bans itself (`/unban`, retried with backoff, never given up)
+and `listBans` reports the expiry. The intent is journalled before the game acts, so a crash mid-ban is recovered at
+the next start. Only an absent or null `expiresAt` is permanent; anything else that is not a date is `invalid_args`,
+and a date already over bans nobody. A ban change that cannot be saved answers `game_error`, never ok.
 
 - `mod/`: `src/` source, `third_party/minhook` (vendored, see VENDORED.txt), `tools/gen_gamedata.py`
   (item/entity/location tables from the server kfc), `tests/` (host-side correlator test).
@@ -87,7 +94,10 @@ reports the expiry. The intent is journalled before the game acts, so a crash mi
 The plugin is a dbghelp proxy because `enshrouded_server.exe` imports only `MiniDumpWriteDump` from
 `dbghelp.dll`; that export is forwarded to the system copy and the plugin starts on its own thread
 (no work under the loader lock). It writes `<server dir>\takaro\plugin.log` and caches resolved
-account hashes in `<server dir>\takaro\accounts.json` so offline unban survives restarts.
+account hashes in `<server dir>\takaro\accounts.json` so offline unban survives restarts. An unreadable
+`accounts.json` is copied aside (`accounts.json.unreadable-<time>`) and never overwritten; ban, unban and `listBans`
+answer an error until it is restored or removed, because without it every ban would be listed under the game's
+account hash instead of the player's SteamID.
 
 ## The catalog target
 
