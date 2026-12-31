@@ -263,14 +263,14 @@ namespace TakaroVRising.Game
             string id = Players.StripPlatform(a.RequirePlayerGameId());
             if (!ulong.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out ulong platformId)) throw new ArgsException("gameId is not a SteamID64");
             string reason = a.Str("reason");
-            DateTime? expires = null;
-            string exp = a.Str("expiresAt");
-            if (!string.IsNullOrEmpty(exp))
+            DateTime? expires = a.BanExpiry();
+            if (expires != null && expires <= DateTime.UtcNow)
             {
-                if (!DateTime.TryParse(exp, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime d))
-                    throw new ArgsException("expiresAt is not a date: " + exp);
-                expires = d;
+                // To Takaro a ban past its expiry is valid but not in force, so this is a success.
+                _log.Info("ban on " + platformId + " already ended at " + Args.FormatIso8601(expires.Value) + "; nothing to apply");
+                return JValue.CreateNull();
             }
+            _bans.RequireWhole();
             await MainThread.Run(() =>
             {
                 string name = Players.TryFind(id, out Players.Info p) ? p.Name : null;
@@ -289,6 +289,7 @@ namespace TakaroVRising.Game
         {
             string id = Players.StripPlatform(a.RequirePlayerGameId());
             if (!ulong.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out ulong platformId)) throw new ArgsException("gameId is not a SteamID64");
+            _bans.RequireWhole();
             await MainThread.Run(() => { Moderation.RemoveBan(platformId); _bans.Remove(platformId); });
             return JValue.CreateNull();
         }
@@ -299,6 +300,8 @@ namespace TakaroVRising.Game
         /// </summary>
         JToken ListBans()
         {
+            // A short or expiry-less list would make Takaro drop or lengthen its own records of those bans.
+            _bans.RequireWhole();
             var names = new Dictionary<ulong, string>();
             foreach (Players.Info p in Players.All()) if (!string.IsNullOrEmpty(p.Name)) names[p.PlatformId] = p.Name;
             var arr = new JArray();
@@ -312,7 +315,7 @@ namespace TakaroVRising.Game
                 {
                     ["player"] = new JObject { ["gameId"] = gid, ["name"] = name, ["steamId"] = gid, ["platformId"] = "steam:" + gid },
                     ["reason"] = stored?.Reason ?? "",
-                    ["expiresAt"] = stored?.ExpiresAt == null ? null : (JToken)stored.ExpiresAt.Value.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture),
+                    ["expiresAt"] = stored?.ExpiresAt == null ? null : (JToken)Args.FormatIso8601(stored.ExpiresAt.Value),
                 });
             }
             return arr;
@@ -325,7 +328,7 @@ namespace TakaroVRising.Game
             {
                 _log.Info("ban on " + id + " expired, lifting it");
                 Moderation.RemoveBan(id);
-                _bans.Remove(id);
+                _bans.Forget(id);
             }
         }
 

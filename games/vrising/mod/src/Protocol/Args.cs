@@ -87,6 +87,44 @@ namespace TakaroVRising.Protocol
             if (string.IsNullOrEmpty(id)) throw new ArgsException("missing player gameId");
             return id;
         }
+
+        /// <summary>
+        /// banPlayer's expiresAt: null when absent or JSON null (a permanent ban), else the UTC moment the ban ends.
+        /// Anything else, an empty string or a number included, is invalid args, never a permanent ban.
+        /// </summary>
+        public DateTime? BanExpiry()
+        {
+            JToken t = Raw["expiresAt"];
+            if (Missing(t)) return null;
+            if (t.Type == JTokenType.Date)
+            {
+                object v = ((JValue)t).Value;
+                if (v is DateTimeOffset dto) return dto.UtcDateTime;
+                var d = (DateTime)v;
+                return d.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : d.ToUniversalTime();
+            }
+            if (t.Type == JTokenType.String && TryParseIso8601((string)t, out DateTime utc)) return utc;
+            throw new ArgsException("expiresAt is not an ISO 8601 date: " + t.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        static readonly System.Text.RegularExpressions.Regex Iso8601Shape = new System.Text.RegularExpressions.Regex(
+            @"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$");
+
+        /// <summary>An ISO 8601 date as UTC; no offset means UTC. Only the ISO shape: DateTime.TryParse alone also takes "10:00".</summary>
+        public static bool TryParseIso8601(string text, out DateTime utc)
+        {
+            utc = default(DateTime);
+            if (text == null || !Iso8601Shape.IsMatch(text)) return false;
+            if (!DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed)) return false;
+            utc = parsed.UtcDateTime;
+            return true;
+        }
+
+        public static string FormatIso8601(DateTime utc)
+        {
+            return utc.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
+        }
     }
 
     public sealed class ArgsException : Exception

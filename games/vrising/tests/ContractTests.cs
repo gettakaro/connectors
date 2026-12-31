@@ -49,6 +49,8 @@ public static partial class ContractTests
         Run("connect deadline: slow address", ConnectSlowAddress);
         Run("connect deadline: stuck connect", ReconnectStuckConnect);
         Run("connect deadline: stop during stuck connect", StopDuringStuckConnect);
+        Run("ban expiry", BanExpiryTests);
+        Run("ban store", BanStoreTests);
         Console.WriteLine("\n" + _pass + " passed, " + _fail + " failed");
         Console.Out.Flush();
         // Background protocol threads are still alive; exit hard so teardown cannot mask the result.

@@ -16,6 +16,7 @@
     <Compile Include="../mod/src/Core/*.cs" />
     <Compile Include="../mod/src/Protocol/*.cs" />
     <Compile Include="../mod/src/Game/Names.cs" />
+    <Compile Include="../mod/src/Game/BanStore.cs" />
     <Compile Include="../mod/src/Game/ProgressionTracks.cs" />
     <EmbeddedResource Include="../assets/icon-256.png" LogicalName="TakaroVRising.icon-256.png" />
   </ItemGroup>
