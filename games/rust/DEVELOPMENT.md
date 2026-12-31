@@ -81,7 +81,7 @@ that means for a pull request:
 | Reference cache | Pull request | Result |
 |---|---|---|
 | Hit | Any | Every check runs against the cached assemblies, exactly as before. Steam is never asked. |
-| Miss, pin no longer served | Changes no Rust file (`games/rust/**`, `catalog/rust/**`, `maintenance/src/takaro_maint/games/rust/**`, `.github/workflows/rust.yml`) | A warning names the stale target and the newer public build. The steps that need the assemblies (compile, config, map, protocol) are skipped, the name catalogue still runs, and the job passes. |
+| Miss, pin no longer served | Changes no Rust file (`games/rust/**`, `catalog/rust/**`, `maintenance/src/takaro_maint/games/rust/**`, `.github/workflows/rust.yml`) | A warning names the stale target and the newer public build. The steps that need the assemblies (compile, config, map, protocol, state) are skipped, the name catalogue still runs, and the job passes. |
 | Miss, pin no longer served | Changes any of those Rust files | Fails, so a real Rust change is never merged untested. |
 | Miss, any other download failure | Any | Fails. Only the 401 / no-manifest-request-code answer is tolerated. |
 
@@ -337,6 +337,32 @@ the process's `streamId` and a `seq` from 1. Events wait in a buffer of 2000 (ol
 without `streamId`/`seq`, as before, and what was raised while disconnected goes out after identify.
 Every frame leaves through one queue in order, so events never overtake each other. The pure part
 lives between `takaro:protocol-begin` / `takaro:protocol-end`; `tests/protocol/run.sh` runs it.
+
+Nothing is collected without a registration token: no event, no last known position. When the token,
+the identity or the URL changes, the buffer and the positions are dropped and a new `streamId`
+starts, because the plugin cannot tell whether the new values belong to the same Takaro account. A
+dropped connection changes none of the three and keeps everything. `tests/state/run.sh` covers it.
+
+### Bans
+
+- **Where a ban lives.** Rust's own list (`ServerUsers`) holds one entry per player, whatever the
+  group, so banning someone there deletes their Owner, Moderator or SkipQueue entry. A permanent ban
+  goes there only when the player has no such entry. Permanent bans of those players and all timed
+  bans go in `<data dir>/TakaroConnector_bans.json` and are refused at `CanUserLogin`, so they only
+  hold while the plugin is loaded. Ban and unban remove a `ServerUsers` entry only when its group is
+  `Banned`. Takaro sends its permanent bans with the year 3021, so they are stored as timed bans.
+- **`expiresAt`.** Absent or null is permanent. Anything that is not an ISO 8601 date is
+  `invalid_args`. A moment that has passed is a success that bans and kicks nobody and leaves an
+  existing ban alone.
+- **The file.** A ban or unban that cannot be saved is undone and answered with `game_error`. A file
+  that cannot be parsed, wholly or for some bans, is copied to
+  `TakaroConnector_bans.unreadable-<hash>.json` before anything is written. As long as that copy
+  exists `listBans` answers `game_error`, because Takaro deletes its own record of a ban the list
+  leaves out: move its bans back into the file with the plugin unloaded, or give them up, and delete
+  the copy. While the file cannot be read, or the copy cannot be made, `banPlayer` and
+  `unbanPlayer` answer `game_error` too.
+
+`tests/state/run.sh` runs all of this against real files and a stand-in for `ServerUsers`.
 
 ### Game profile
 

@@ -157,6 +157,12 @@ jobs:
         if: steps.fetch.outputs.skip != 'true'
         run: games/rust/tests/protocol/run.sh --target "${{ steps.target.outputs.target }}"
 
+      # What the plugin keeps about players: the event buffer across account changes, and the
+      # bans (expiry, staff status, a damaged or unwritable ban file), run from the shipped regions.
+      - name: Check the event buffer and the bans
+        if: steps.fetch.outputs.skip != 'true'
+        run: games/rust/tests/state/run.sh --target "${{ steps.target.outputs.target }}"
+
   params:
     runs-on: ubuntu-24.04
     permissions:
