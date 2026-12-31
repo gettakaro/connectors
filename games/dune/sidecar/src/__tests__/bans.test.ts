@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { InvalidArgsError } from '../dune/adapter.js';
 import { BanManager, expiryOf, isExpired } from '../dune/bans.js';
 import { MemoryBanStore, type BanStore, type PendingBan } from '../dune/banStore.js';
 import type { TakaroBan, TakaroPlayer } from '../dune/types.js';
@@ -97,14 +98,18 @@ describe('connector-owned bans', () => {
     expect(() => bans.list()).toThrow(/could not be read/);
   });
 
-  it('expiryOf accepts an ISO string, an epoch, and Takaro\'s explicit null / zero', () => {
+  it('expiryOf: only null/absent is permanent; anything that is not a date is invalid_args', () => {
     expect(expiryOf('2030-01-01T00:00:00Z')).toBe('2030-01-01T00:00:00.000Z');
+    expect(expiryOf('3021-01-01T00:00:00.000Z')).toBe('3021-01-01T00:00:00.000Z');
+    expect(expiryOf('2030-01-01T02:00:00+02:00')).toBe('2030-01-01T00:00:00.000Z');
+    // A date-time without an offset is UTC, not the container's local time.
+    expect(expiryOf('2030-01-01T00:00:00')).toBe('2030-01-01T00:00:00.000Z');
     expect(expiryOf(1_700_000_000_000)).toBe('2023-11-14T22:13:20.000Z');
     expect(expiryOf(null)).toBeNull();
     expect(expiryOf(undefined)).toBeNull();
-    expect(expiryOf(0)).toBeNull();
-    expect(expiryOf('')).toBeNull();
-    expect(expiryOf('not a date')).toBeNull();
+    for (const bad of [0, -5, Number.NaN, '', '   ', 'not a date', 'garbage', true, {}, []]) {
+      expect(() => expiryOf(bad), JSON.stringify(bad)).toThrow(InvalidArgsError);
+    }
     expect(isExpired({ expiresAt: '' }, Date.now())).toBe(false);
   });
 });

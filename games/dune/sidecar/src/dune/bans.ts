@@ -1,4 +1,5 @@
 import { logger } from '../logger.js';
+import { ActionError, InvalidArgsError } from './errors.js';
 import type { BanStore, PendingBan } from './banStore.js';
 import type { TakaroBan, TakaroPlayer } from './types.js';
 
@@ -80,30 +81,59 @@ export class BanManager {
     return this.bans.find((b) => b.gameId === gameId && !isExpired(b, now));
   }
 
-  /** Adds or replaces a ban. `expiresAt` null/absent = permanent. */
+  /**
+   * Adds or replaces a ban. `expiresAt` null/absent = permanent. The ban is on disk or it did not happen: a store
+   * that cannot be read, or a save that fails, throws and leaves the list as it was.
+   */
   add(gameId: string, reason: string | null, expiresAt: string | null, player?: TakaroPlayer): DuneBanRecord {
+    this.requireLoaded();
     const record: DuneBanRecord = {
       gameId,
       expiresAt: expiresAt ?? PERMANENT,
       ...(reason ? { reason } : {}),
       ...(player ? { player } : {}),
     };
-    this.save([...this.bans.filter((b) => b.gameId !== gameId), record]);
+    this.change([...this.bans.filter((b) => b.gameId !== gameId), record]);
     return record;
   }
 
   remove(gameId: string): boolean {
+    this.requireLoaded();
     const before = this.bans.length;
-    this.save(this.bans.filter((b) => b.gameId !== gameId));
+    const next = this.bans.filter((b) => b.gameId !== gameId);
+    if (next.length !== before) this.change(next);
     this.lastKick.delete(gameId);
-    return this.bans.length !== before;
+    return next.length !== before;
+  }
+
+  /** Re-reads the store and throws while it cannot be read, so the stale in-memory list is never written over it. */
+  private requireLoaded(): void {
+    this.reload();
+    if (this.cold) throw new ActionError('The stored bans could not be read; no ban is changed until the ban file is readable again');
+  }
+
+  private change(next: DuneBanRecord[]): void {
+    try {
+      this.options.store?.save(next);
+    } catch (err) {
+      throw new ActionError(`The ban list could not be saved: ${(err as Error).message}`);
+    }
+    this.bans = next;
   }
 
   /** Drops every expired ban and reports the ids lifted, so the caller can log the lift. */
   sweep(now = this.now()): string[] {
     const expired = this.bans.filter((b) => isExpired(b, now)).map((b) => b.gameId);
     if (expired.length) {
-      this.save(this.bans.filter((b) => !isExpired(b, now)));
+      this.bans = this.bans.filter((b) => !isExpired(b, now));
+      // Never written while the store is unreadable. An ended ban left in the file does no harm: it is dropped again.
+      if (!this.cold) {
+        try {
+          this.options.store?.save(this.bans);
+        } catch (err) {
+          logger.warn(`Could not save the ban list after timed bans ended: ${(err as Error).message}`);
+        }
+      }
       for (const id of expired) {
         this.lastKick.delete(id);
         logger.info(`Timed ban expired for ${id}; lifted by the connector (Takaro never sends unbanPlayer for these)`);
@@ -121,6 +151,12 @@ export class BanManager {
     if (this.cold) {
       throw new Error(
         'Cannot list bans: the ban store could not be read, and reporting a timed ban as permanent would leave an unmanaged ban in Takaro',
+      );
+    }
+    const copy = this.options.store?.unrestoredCopy?.();
+    if (copy) {
+      throw new Error(
+        `Cannot list bans: some stored bans could not be read and are kept in ${copy}; restore them into the ban file and delete the copy`,
       );
     }
     this.sweep();
@@ -174,15 +210,6 @@ export class BanManager {
     }
     return kicked;
   }
-
-  private save(bans: DuneBanRecord[]): void {
-    this.bans = bans;
-    try {
-      this.options.store?.save(bans);
-    } catch (err) {
-      logger.warn(`Could not persist bans: ${(err as Error).message}`);
-    }
-  }
 }
 
 export function isExpired(ban: Pick<DuneBanRecord, 'expiresAt'>, now: number): boolean {
@@ -191,13 +218,23 @@ export function isExpired(ban: Pick<DuneBanRecord, 'expiresAt'>, now: number): b
   return Number.isFinite(at) && at <= now;
 }
 
-/** Takaro sends `expiresAt` as an ISO string, a number, or an explicit JSON null (= permanent). */
+/**
+ * Takaro's `expiresAt`: an ISO string (Takaro's own "permanent" is a year-3021 date), a positive epoch in ms, or an
+ * explicit JSON null. Only null/absent is permanent; anything else that is not a real date is invalid_args, never a
+ * silent permanent ban. A date-time without a UTC offset is read as UTC, not in the container's local time.
+ */
 export function expiryOf(value: unknown): string | null {
-  // 0 / negative epochs are Takaro's "no expiry", not 1970.
-  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? new Date(value).toISOString() : null;
-  if (typeof value !== 'string') return null;
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value <= 0) throw new InvalidArgsError(`expiresAt ${value} is not a valid time`);
+    const at = new Date(value);
+    if (!Number.isFinite(at.getTime())) throw new InvalidArgsError(`expiresAt ${value} is not a valid time`);
+    return at.toISOString();
+  }
+  if (typeof value !== 'string') throw new InvalidArgsError(`expiresAt must be an ISO date string or null, got ${typeof value}`);
   const s = value.trim();
-  if (!s) return null;
-  const parsed = Date.parse(s);
-  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+  if (!s) throw new InvalidArgsError('expiresAt is empty; send null for a permanent ban');
+  const parsed = Date.parse(/T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s) ? `${s}Z` : s);
+  if (!Number.isFinite(parsed)) throw new InvalidArgsError(`expiresAt '${s}' is not a date`);
+  return new Date(parsed).toISOString();
 }

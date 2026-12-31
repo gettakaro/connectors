@@ -3,7 +3,7 @@ import { DuneAdapter } from './dune/adapter.js';
 import type { TakaroPlayer } from './dune/types.js';
 import { waitForBattlegroup } from './dune/readyGate.js';
 import { FileBanStore } from './dune/banStore.js';
-import { BanManager } from './dune/bans.js';
+import { BanManager, expiryOf } from './dune/bans.js';
 import { Catalogue } from './dune/catalogue.js';
 import { inventoryTypesOf, loadConfig } from './dune/config.js';
 import { FileCursorStore } from './dune/cursorStore.js';
@@ -434,6 +434,7 @@ async function main(): Promise<void> {
   // Takaro coming and going now only affects DELIVERY. The event sources are started once, below, and stopped only on
   // shutdown — see `Bridge.startSources`.
   takaro.on('identified', () => void bridge.onTakaroUp());
+  takaro.on('account-changed', () => bridge.resetAccount());
   takaro.on('disconnected', () => {
     livePositionsAvailable = false;
     bridge.onTakaroDown();
@@ -531,7 +532,7 @@ function adminRoutes(deps: {
       handle: async (body) => {
         const gameId = gameIdOf(body);
         const reason = typeof body.reason === 'string' ? body.reason : null;
-        const expiresAt = typeof body.expiresAt === 'string' ? body.expiresAt : null;
+        const expiresAt = expiryOf(body.expiresAt);
         const known = deps.adapter.lastKnown(gameId);
         const record = deps.bans.add(gameId, reason, expiresAt, known);
         const kicked = await deps.bans.enforce(deps.presence.onlinePlayers());

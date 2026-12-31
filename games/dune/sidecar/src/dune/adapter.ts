@@ -14,13 +14,11 @@ import { dimensionForMap } from './mapDimensions.js';
 import { DunePg, isOnline } from './pg.js';
 import { DunePluginClient } from './pluginClient.js';
 import type { PluginJoin } from './pluginJoin.js';
+import { ActionError, UnsupportedActionError } from './errors.js';
 import { DuneRmq } from './rmq.js';
 import type { DunePlayerRow, Position, TakaroBan, TakaroEntity, TakaroItem, TakaroPlayer, TakaroProgressionTrack } from './types.js';
 
-export class ActionError extends Error {}
-
-/** An action this connector does not implement (protocol v1 error code `unsupported`). */
-export class UnsupportedActionError extends ActionError {}
+export { ActionError, InvalidArgsError, UnsupportedActionError } from './errors.js';
 
 /**
  * Upper bound on how long `shutdown` will sit on the announced countdown before running the stop hook. The action
@@ -582,6 +580,11 @@ export class DuneAdapter {
     // `reason` and `expiresAt` both arrive as explicit JSON null from modules.
     const reason = str(args.reason);
     const expiresAt = expiryOf(args.expiresAt);
+    // To Takaro a ban whose end has already passed is valid but not in force: nobody is banned or kicked.
+    if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+      logger.info(`Ban for ${gameId} already ended at ${expiresAt}; nothing to apply`);
+      return { verified: true, enforcement: 'none', kicked: false, expiresAt, applied: false };
+    }
     this.options.bans.add(gameId, reason, expiresAt, player ?? { gameId, name: gameId });
     let kicked = false;
     if (row && isOnline(row)) {
