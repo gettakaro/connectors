@@ -58,6 +58,7 @@ const paths = {
   build: join(sharedRoot, "scripts", "build-release.sh"),
   chatTest: join(sharedRoot, "tests", "takaro_source_chat_test.sp"),
   reconnectTest: join(sharedRoot, "tests", "takaro_source_reconnect_test.sp"),
+  banTimeTest: join(sharedRoot, "tests", "takaro_source_bantime_test.sp"),
 };
 
 const failures = [];
@@ -233,6 +234,13 @@ assert(core.includes("ReconnectDelayMs(g_FailureStreak") && core.includes("NextF
 assert(core.includes("INBOUND_TIMEOUT_SECONDS") && core.includes('WriteString("{\\"type\\":\\"ping\\"}")'), "a silent link must be detected by heartbeat and inbound timeout");
 assert(/#define RECONNECT_FAST_MIN_MS 250\b/.test(reconnect) && /#define RECONNECT_FAST_JITTER_MS 750\b/.test(reconnect), "the first retry after a stable session must stay within 0.25-1.0 s");
 assert(build.includes("tests\"/*_test.sp") || build.includes("tests/*_test.sp"), "the release build must compile the unit-test plugins");
+
+// -- bans and event safety ---------------------------------------------------------------------
+assert(core.includes('#include "takaro_source_bantime.inc"') && !core.includes("ParseTime("), "ban end times must be read by ParseBanTime, never SourceMod's throwing 32-bit ParseTime");
+assert(/if \(found < 0\) \{[\s\S]{0,120}return -1;/.test(core) && /BanTime_Invalid\) \{\s*return -1;/.test(core), "only an absent or null expiresAt may be a permanent ban; other types and unreadable dates are refused");
+assert(/bool SaveBans\(\)/.test(core) && core.includes("if (!SaveBans()) {"), "ban and unban must answer an error when the ledger cannot be written");
+assert(core.includes("MarkBansUnreadable(") && (core.match(/if \(g_BansUnreadable\) \{\s*RespondBansUnreadable\(requestId\);/g) || []).length === 3, "an unreadable ledger must be copied aside and refuse ban, unban and listBans");
+assert(/void EmitGameEvent\([^)]*\)\s*\{\s*if \(!CollectsPlayerData\(\)\) \{\s*return;\s*\}\s*SyncEventAccount\(\);/.test(core), "no event may be queued without a registration token, and a changed account must drop the queue");
 
 // -- actions -----------------------------------------------------------------------------------
 assert(core.includes("IsCommandAllowed"), "executeConsoleCommand must enforce the allowlist");
