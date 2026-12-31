@@ -173,6 +173,34 @@ public sealed class RequestDispatcherTests
         Assert.AreEqual("Executed: status", json.GetProperty("rawResult").GetString());
     }
 
+    [DataTestMethod]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":1767225600000}""")]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":""}""")]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":"   "}""")]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":{}}""")]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":true}""")]
+    public async Task BanWithBadExpiresAtIsRefusedNotPermanent(string args)
+    {
+        var adapter = new FakeAdapter();
+        var result = await new TakaroRequestDispatcher(adapter).DispatchAsync(Request("banPlayer", args));
+        Assert.IsFalse(result.Success);
+        Assert.AreEqual("invalid_args", result.Error?.Code);
+        Assert.AreEqual(0, adapter.BanCalls);
+    }
+
+    [DataTestMethod]
+    [DataRow("""{"gameId":"76561198000000001"}""", null)]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":null}""", null)]
+    [DataRow("""{"gameId":"76561198000000001","expiresAt":"3021-01-01T00:00:00.000Z"}""", "3021-01-01T00:00:00.000Z")]
+    public async Task BanWithoutOrWithStringExpiresAtIsPassedOn(string args, string? expected)
+    {
+        var adapter = new FakeAdapter();
+        var result = await new TakaroRequestDispatcher(adapter).DispatchAsync(Request("banPlayer", args));
+        Assert.IsTrue(result.Success);
+        Assert.AreEqual(1, adapter.BanCalls);
+        Assert.AreEqual(expected, adapter.LastExpiresAt);
+    }
+
     private static TakaroRequest Request(string action, string args)
     {
         using var json = JsonDocument.Parse(args);
@@ -187,6 +215,8 @@ public sealed class RequestDispatcherTests
         public string? LastMessage { get; private set; }
         public string? LastRecipient { get; private set; }
         public string? LastSender { get; private set; }
+        public int BanCalls { get; private set; }
+        public string? LastExpiresAt { get; private set; }
         public string? LastIdentifier { get; private set; }
         public string? LastItemCode { get; private set; }
         public int? LastAmount { get; private set; }
@@ -235,7 +265,12 @@ public sealed class RequestDispatcherTests
             return Unsupported();
         }
         public Task<TakaroActionResult> KickPlayerAsync(string identifier, string? reason, CancellationToken cancellationToken = default) => Unsupported();
-        public Task<TakaroActionResult> BanPlayerAsync(string identifier, string? reason, string? expiresAt, CancellationToken cancellationToken = default) => Unsupported();
+        public Task<TakaroActionResult> BanPlayerAsync(string identifier, string? reason, string? expiresAt, CancellationToken cancellationToken = default)
+        {
+            BanCalls++;
+            LastExpiresAt = expiresAt;
+            return Task.FromResult(TakaroActionResult.Ok());
+        }
         public Task<TakaroActionResult> UnbanPlayerAsync(string identifier, CancellationToken cancellationToken = default) => Unsupported();
         public Task<TakaroActionResult> ListBansAsync(CancellationToken cancellationToken = default) => Unsupported();
         public Task<TakaroActionResult> ShutdownAsync(CancellationToken cancellationToken = default) => Unsupported();
