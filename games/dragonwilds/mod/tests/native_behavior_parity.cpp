@@ -457,8 +457,9 @@ int main() {
             if (v.is_string()) return v.get<std::string>();
             return "";
         };
+        // Only an absent or null expiresAt is a permanent ban.
         for (size_t i = 0; i < NULLISH.size(); i++)
-            for (size_t k = 0; k < NULLISH.size(); k++) {
+            for (size_t k = 0; k < 2; k++) {
                 Json args = with(with({{"gameId", B}}, "reason", NULLISH[i], absent[i]), "expiresAt", NULLISH[k], absent[k]);
                 h.Ok("banPlayer", args);
                 Json body = last["POST /ban"];
@@ -493,8 +494,31 @@ int main() {
         Check(last["POST /message"] == Json({{"text", "Welcome"}, {"recipientGameId", A}, {"senderName", "Takaro"}}), "directed message");
         Check(h.Err("sendMessage", Json::object()).find("'message'") != std::string::npos, "missing message");
 
-        // ---- bans + timed expiry (listBans-expiry.test.ts) ------------------------------------------
+        // An unreadable expiresAt is invalid_args and bans nobody; an ended one is a success without a ban.
         h.Ok("unbanPlayer", {{"gameId", B}});
+        {
+            std::vector<Json> bad = {Json(""), Json(0), Json(-5), Json(false), Json(true), Json::array(), Json::object(),
+                                     Json("garbage"), Json("2027-01-01"), Json("2027-01-01T10:00Z"), Json("   ")};
+            for (const auto& v : bad) {
+                std::string error;
+                try { h.Run("banPlayer", {{"gameId", B}, {"expiresAt", v}}); }
+                catch (const std::exception& e) { error = e.what(); }
+                Check(NativeBehavior::ErrorCode(error) == "invalid_args", "expiresAt " + v.dump() + " -> " + error);
+                Check(state::ReadBans().records.empty() && gameBans.empty(), "no ban for expiresAt " + v.dump());
+            }
+            for (const Json v : {Json("2020-01-01T00:00:00.000Z"), Json("1969-12-31T23:00:00Z"), Json(1000)}) {
+                last.erase("POST /ban");
+                h.Ok("banPlayer", {{"gameId", B}, {"expiresAt", v}});
+                Check(!last.count("POST /ban") && state::ReadBans().records.empty() && gameBans.empty() &&
+                          Parse(h.engine->Snapshot()->timedBansJson).empty(),
+                      "ended ban " + v.dump() + " is not applied");
+            }
+            h.Ok("banPlayer", {{"gameId", B}, {"expiresAt", "3021-01-01T01:00:00+02:00"}});
+            Check(last["POST /ban"]["expiresAt"] == "3020-12-31T23:00:00.000Z", "offset honoured: " + last["POST /ban"].dump());
+            h.Ok("unbanPlayer", {{"gameId", B}});
+        }
+
+        // ---- bans + timed expiry (listBans-expiry.test.ts) ------------------------------------------
         Check(state::ReadBans().records.empty() && gameBans.empty(), "unban clears both lists");
         const int64_t now = 1893456000000;  // 2030-01-01T00:00:00Z
         h.Ok("banPlayer", {{"player", {{"gameId", A}}}, {"reason", "timeout"}, {"expiresAt", "2030-01-01T00:10:00.000Z"}});

@@ -306,8 +306,12 @@ Json MapEvent(const Json& e) {
     return {{"type", "gameEvent"}, {"payload", {{"type", type}, {"data", out}}}};
 }
 
-// Version 1 events and acks name this stream: one per process, as the protocol asks.
-std::string StreamId() { return "dragonwilds-" + BootId(); }
+// Version 1 events and acks name this stream: one per process and Takaro account, as the protocol
+// asks. A change of token, identity or URL starts the next one.
+uint64_t accountStream = 0;
+std::string StreamId() {
+    return "dragonwilds-" + BootId() + (accountStream ? "-" + std::to_string(accountStream) : std::string());
+}
 std::string PositionStreamId() { return StreamId() + "-positions-" + std::to_string(currentEpoch); }
 
 // Version 0 keeps the free-form string; version 1 uses the standard { code, message } error.
@@ -528,6 +532,50 @@ std::string configHealth = "{}"; // protected by mu
 
 bool Connectable() { return !active.registration.empty() && !active.identity.empty(); }
 
+// The Takaro account the settings name, as stored with the outbox: a hash, so no token is written.
+std::string AccountKey() {
+    uint64_t h = 1469598103934665603ULL;
+    for (const std::string* part : {&active.url, &active.identity, &active.registration}) {
+        for (unsigned char c : *part) { h ^= c; h *= 1099511628211ULL; }
+        h ^= 0xff; h *= 1099511628211ULL;
+    }
+    char out[17];
+    snprintf(out, sizeof out, "%016llx", (unsigned long long)h);
+    return out;
+}
+
+// Events and player state collected for one Takaro account never go to another. A dropped
+// connection never comes through here, so its unacked events are still resent.
+void ResetForAccount() {
+    if (gateMode || !durable || !behavior) return;
+    const std::string key = AccountKey();
+    if (durable->Current().account.empty()) {
+        // A file from an older build does not say; its events were collected for these settings.
+        auto bound = durable->BindAccount(key);
+        if (!bound) lastError = bound.error;
+        return;
+    }
+    if (durable->Current().account == key) return;
+    const size_t dropped = durable->Current().pending.size();
+    {
+        std::lock_guard<std::mutex> budget(eventBudgetMu);
+        auto reset = durable->ResetAccount(key);
+        if (!reset) { lastError = reset.error; return; }
+        RefreshDurableBudget();
+        rawMappedEvents.clear(); rawMappedBytes = 0;
+        std::lock_guard<std::mutex> g(mu);
+        rawLogLines.clear(); rawLogBytes = 0;
+    }
+    PruneDroppedEvents();
+    sentEpochByOutboxId.clear();
+    highestSentSeq = 0; unackedSince.reset();
+    { std::lock_guard<std::mutex> g(eventLocationMu); eventLocationWindows.clear(); }
+    ++accountStream;
+    auto forgotten = behavior->ResetAccount();
+    if (!forgotten) lastError = forgotten.error;
+    PluginLog("config: other Takaro account; %zu event(s) for the previous one dropped", dropped);
+}
+
 void PublishConfigHealth() {
     Json fromEnv = Json::array();
     if (active.envUrl) fromEnv.push_back("TAKARO_WS_URL");
@@ -597,6 +645,7 @@ void ApplyUserConfig(const std::string& text) {
     LoadSettings(text);
     if (active == before) return;
     PluginLog("config: %s changed; reconnecting with the new settings", configPath.c_str());
+    ResetForAccount();
     // Only the answer to an identify sent with these settings counts: the old socket is dropped
     // below, and nothing it still delivers is handled.
     liveEpoch = false; identified = false;
@@ -808,6 +857,21 @@ void PollEvents() {
                 scanSeq = durable->Current().scan.seq;
             }
         }
+        if (!Connectable()) {
+            // No Takaro account to collect player events for: they are passed over, never queued.
+            uint64_t last = 0;
+            for (const Json& e : ring["events"]) last = std::max(last, e.value("seq", uint64_t{0}));
+            if (last <= scanSeq) return;
+            NativePersistence::Result skipped;
+            {
+                std::lock_guard<std::mutex> budget(eventBudgetMu);
+                skipped = durable->Skip({boot, last});
+                if (skipped) RefreshDurableBudget();
+            }
+            if (!skipped) { lastError = skipped.error; return; }
+            scanSeq = durable->Current().scan.seq;
+            return;
+        }
         std::vector<NativeBehavior::MappedEvent> batch;
         std::vector<std::pair<NativePersistence::SourceCursor, NativeTransport::Frame>> frames;
         size_t batchBytes = 0;
@@ -992,6 +1056,7 @@ bool PollRawLogs() {
             return false;
         }
         catch (...) { lastError = "raw log parsing failed"; ++rawLogLosses; return false; }
+        if (!Connectable()) mapped.clear();  // no Takaro account: never queued
         for (auto& event : mapped) {
             if (!event.valid || !event.frame) { ++rawLogLosses; continue; }
             if (event.frame->size() > 32*1024*1024) { ++rawLogLosses; continue; }
@@ -1794,6 +1859,8 @@ bool Start() {
     PluginLog("config: %s (%s); registration token %s, identity %s", configPath.c_str(),
               appliedText ? "found" : "missing", active.registration.empty() ? "empty" : "set",
               active.identity.empty() ? "empty" : "set");
+    accountStream = 0;
+    ResetForAccount();  // the outbox on disk may hold events for other settings
     consoleLive = false; consoleProblem.clear();
     if (!Connectable()) BannerNotConnectable();
     NativeTransport::Config c;

@@ -54,11 +54,12 @@ def send_frame(sock, opcode, data):
 
 
 class Peer:
-    def __init__(self, cert, key):
+    def __init__(self, cert, key, port=0):
         self.context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.context.load_cert_chain(cert, key)
         self.listener = socket.socket()
-        self.listener.bind(('127.0.0.1', 0))
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listener.bind(('127.0.0.1', port))
         self.listener.listen()
         self.listener.settimeout(0.2)
         self.port = self.listener.getsockname()[1]

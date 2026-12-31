@@ -145,6 +145,7 @@ Json ToJson(const Snapshot& s) {
             {"legacyBanMigrationDone",s.legacyBanMigrationDone},
             {"derivedOnline",Json::parse(s.derivedOnlineJson)},{"derivedKnown",Json::parse(s.derivedKnownJson)},
             {"pending",Json::array()}};
+    if(!s.account.empty())j["account"]=s.account;
     for (const auto& e:s.pending) j["pending"].push_back({{"outboxId",e.outboxId},{"source",CursorJson(e.source)},
                                                          {"frame",*e.frame}});
     return j;
@@ -166,6 +167,10 @@ bool FromJson(const Json& j, Snapshot& s, std::string& error) {
             if(!j["legacyBanMigrationDone"].is_boolean())throw std::runtime_error("invalid legacy ban migration marker");
             s.legacyBanMigrationDone=j["legacyBanMigrationDone"].get<bool>();
         }else s.legacyBanMigrationDone=true;
+        if(j.contains("account")){
+            if(!j["account"].is_string())throw std::runtime_error("invalid account");
+            s.account=j["account"].get<std::string>();
+        }
         if(j.contains("derivedOnline")||j.contains("derivedKnown")){
             if(!j.value("derivedOnline",Json()).is_array()||!j.value("derivedKnown",Json()).is_array())throw std::runtime_error("invalid derived players");
             if(j["derivedOnline"].size()>500||j["derivedKnown"].size()>500||
@@ -326,6 +331,18 @@ Result Store::Skip(SourceCursor source){
     bool currentPending=false;
     for(const auto& e:n.pending)if(e.source.bootId==n.scan.bootId&&e.source.seq>0){currentPending=true;break;}
     if(!currentPending)n.confirmed=n.scan;
+    return Commit(std::move(n));
+}
+Result Store::ResetAccount(const std::string& account){
+    Snapshot n=snapshot_;
+    n.pending.clear();n.confirmed=n.scan;
+    n.derivedOnlineJson="[]";n.hasDerivedState=true;
+    n.account=account;
+    return Commit(std::move(n));
+}
+Result Store::BindAccount(const std::string& account){
+    if(snapshot_.account==account)return {true,{}};
+    Snapshot n=snapshot_;n.account=account;
     return Commit(std::move(n));
 }
 Result Store::RecordLoss(SourceCursor source,const std::string& reason,uint64_t lostCount) {
