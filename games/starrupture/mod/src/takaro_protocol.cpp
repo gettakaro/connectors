@@ -130,7 +130,15 @@ std::optional<std::string> ValidateArgs(const std::string& action, const std::st
         if (auto problem = NeedPlayer(argsJson)) return problem;
         return NeedString(argsJson, "reason", 512);
     }
-    if (action == "banPlayer") return NeedPlayer(argsJson);
+    if (action == "banPlayer")
+    {
+        if (auto problem = NeedPlayer(argsJson)) return problem;
+        // Only an absent or null expiresAt means a permanent ban; any other non-string must not become one.
+        const auto expiresAt = ExtractJsonRawValue(argsJson, "expiresAt");
+        if (expiresAt && *expiresAt != "null" && !ExtractJsonString(argsJson, "expiresAt"))
+            return "Expected 'expiresAt' to be an ISO 8601 UTC string or null.";
+        return std::nullopt;
+    }
     return std::nullopt;
 }
 

@@ -68,6 +68,12 @@ void Validation()
     Expect(ValidateArgs("teleportPlayer", R"({"player":{"gameId":"7"},"x":1,"y":2})").has_value(), "missing z");
     Expect(!ValidateArgs("banPlayer", R"({"player":{"gameId":"7","name":"n"},"reason":"r","expiresAt":null})"), "null expiry");
     Expect(!ValidateArgs("banPlayer", R"({"player":{"gameId":"7"}})"), "a ban needs only the player");
+    Expect(!ValidateArgs("banPlayer", R"({"player":{"gameId":"7"},"expiresAt":"3021-01-01T00:00:00.000Z"})"),
+        "string expiry refused");
+    for (const auto* expiry : {"1767225600000", "true", "{}", "[]", "0"})
+        Expect(ValidateArgs("banPlayer", std::string(R"({"player":{"gameId":"7"},"expiresAt":)") + expiry + "}")
+                   .has_value(),
+            "non-string expiry accepted");
     Expect(ValidateArgs("kickPlayer", R"({"player":{"gameId":"7"}})").has_value(), "missing reason");
     Expect(RunsOnGameThread("giveItem") && !RunsOnGameThread("getPlayers"), "routing");
     Expect(!RunsOnGameThread("getPlayerProgression"), "progression must not use the game thread");
