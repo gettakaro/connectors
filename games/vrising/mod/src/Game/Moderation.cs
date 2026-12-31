@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Text;
-using Newtonsoft.Json;
 using ProjectM;
 using ProjectM.Network;
 using Stunlock.Network;
@@ -72,47 +69,6 @@ namespace TakaroVRising.Game
             var e = BanList._Set.GetEnumerator();
             while (e.MoveNext()) ids.Add(e.Current);
             return ids;
-        }
-    }
-
-    /// <summary>
-    /// What the game's ban list cannot hold: reason, expiry and the name at ban time, in bans.json next to the plugin.
-    /// Timed bans are lifted by the connector when they expire (Actions.ExpireBans), from the game list too.
-    /// </summary>
-    public sealed class BanStore
-    {
-        public sealed class Entry { public string Name, Reason; public DateTime? ExpiresAt; }
-        readonly string _path;
-        readonly Dictionary<ulong, Entry> _map;
-        readonly object _lock = new object();
-
-        public BanStore(string path)
-        {
-            _path = path;
-            try { _map = File.Exists(path) ? JsonConvert.DeserializeObject<Dictionary<ulong, Entry>>(File.ReadAllText(path)) : null; }
-            catch (Exception) { _map = null; }
-            _map = _map ?? new Dictionary<ulong, Entry>();
-        }
-
-        public void Put(ulong id, string name, string reason, DateTime? expires)
-        {
-            lock (_lock) { _map[id] = new Entry { Name = name, Reason = reason, ExpiresAt = expires }; Save(); }
-        }
-
-        public void Remove(ulong id) { lock (_lock) { if (_map.Remove(id)) Save(); } }
-        public Entry Get(ulong id) { lock (_lock) return _map.TryGetValue(id, out Entry e) ? e : null; }
-
-        public List<ulong> Expired(DateTime now)
-        {
-            lock (_lock) return _map.Where(kv => kv.Value.ExpiresAt != null && kv.Value.ExpiresAt <= now).Select(kv => kv.Key).ToList();
-        }
-
-        void Save()
-        {
-            string tmp = _path + ".tmp";
-            File.WriteAllText(tmp, JsonConvert.SerializeObject(_map, Formatting.Indented));
-            File.Copy(tmp, _path, true);
-            File.Delete(tmp);
         }
     }
 }

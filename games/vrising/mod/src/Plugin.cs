@@ -43,7 +43,7 @@ namespace TakaroVRising
             Log2.DebugEnabled = Cfg.Debug;
             var profile = new GameProfile(Version, GameProfile.ReadGameVersion(Environment.CurrentDirectory), GameProfile.LoadEmbeddedIcon());
             Log2.Info("Takaro connector " + Version + " starting, V Rising " + (profile.GameVersion ?? "unknown") + ", " + Cfg.WsUrl);
-            Actions = new Actions(Cfg, Log2, new BanStore(Path.Combine(dir, "bans.json"))) { Profile = profile, Catalog = new Catalog() };
+            Actions = new Actions(Cfg, Log2, new BanStore(Path.Combine(dir, "bans.json"), Log2.Error)) { Profile = profile, Catalog = new Catalog() };
             Client = new TakaroClient(() => new ClientWsConnection(), new ClientOptions
             {
                 Url = Cfg.WsUrl,
