@@ -35,18 +35,23 @@ local App = {}
 App.__index = App
 
 M.default_fs = {
+  -- text, or nil + message + errno (2 = the file does not exist).
   read = function(path)
-    local f = io.open(path, "rb")
-    if not f then return nil end
-    local s = f:read("a")
+    local f, err, code = io.open(path, "rb")
+    if not f then return nil, err, code end
+    local s, rerr = f:read("a")
     f:close()
+    if not s then return nil, rerr or "read failed", -1 end
     return s
   end,
+  -- true, or false + message.
   write = function(path, text)
-    local f = io.open(path, "wb")
-    if not f then return false end
-    f:write(text)
-    f:close()
+    local f, err = io.open(path, "wb")
+    if not f then return false, err end
+    local ok, werr = f:write(text)
+    local closed, cerr = f:close()
+    if not ok then return false, werr end
+    if not closed then return false, cerr end
     return true
   end,
 }

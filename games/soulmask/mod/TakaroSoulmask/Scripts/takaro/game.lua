@@ -707,27 +707,70 @@ end
 
 -- ---------------------------------------------------------------- moderation
 
+function Game:bans_path() return self.dir .. "/" .. M.BANS_FILE end
+
+-- true, or false + why. A missing takaro-bans.json is an empty list. One that exists but cannot be read or parsed is
+-- copied aside once and every ban change and listBans is refused until it is fixed or removed: starting empty would
+-- make listBans answer [] (Takaro then drops its ban records) and the next save would overwrite every stored ban.
+-- Retried on every use, so a restored file is picked up without a restart.
 function Game:load_bans()
-  self.bans = {}
-  local text = self.fs and self.fs.read(self.dir .. "/" .. M.BANS_FILE)
-  if not text then return end
-  local ok, list = pcall(json.decode, text)
-  if ok and type(list) == "table" then
-    for _, b in ipairs(list) do
-      if type(b) == "table" and util.opt_string(b.gameId) then self.bans[b.gameId] = b end
-    end
+  if self.bansLoaded then return true end
+  self.bans = self.bans or {}
+  if not self.fs then
+    self.bansLoaded = true
+    return true
   end
+  local text, err, code = self.fs.read(self:bans_path())
+  local list
+  if text then
+    local ok, decoded = pcall(json.decode, text)
+    if ok and type(decoded) == "table" and decoded ~= json.null and (next(decoded) == nil or util.is_array(decoded)) then
+      list = decoded
+    else
+      err = "is not valid JSON"
+    end
+  elseif err == nil or code == 2 then
+    list = {}
+  else
+    err = "cannot be read (" .. tostring(err) .. ")"
+  end
+  if not list then
+    local why = M.BANS_FILE .. " " .. err .. "; bans are refused until it is fixed or removed"
+    if self.bansBroken ~= why then
+      self.bansBroken = why
+      local copy
+      if text then
+        copy = self:bans_path() .. ".unreadable-" .. os.date("!%Y%m%dT%H%M%SZ")
+        if not self.fs.write(copy, text) then copy = nil end
+      end
+      if self.log then self.log:error("%s%s", why, copy and ("; a copy is in " .. copy) or "") end
+    end
+    return false, why
+  end
+  self.bansBroken = nil
+  self.bans = {}
+  for _, b in ipairs(list) do
+    if type(b) == "table" and util.opt_string(b.gameId) then self.bans[b.gameId] = b end
+  end
+  self.bansLoaded = true
+  return true
 end
 
+-- true, or false + why. Never writes while the stored file is unreadable (that would overwrite it).
 function Game:save_bans()
-  if not self.fs then return end
+  if not self.fs then return true end
+  if not self.bansLoaded then return false, self.bansBroken or (M.BANS_FILE .. " is not loaded") end
   local list = {}
   for _, b in pairs(self.bans) do
     list[#list + 1] = { gameId = b.gameId, account = b.account, name = b.name, reason = b.reason, expiresAt = b.expiresAt,
       kind = b.kind }
   end
   table.sort(list, function(a, b) return a.gameId < b.gameId end)
-  self.fs.write(self.dir .. "/" .. M.BANS_FILE, json.encode(list))
+  local ok, err = self.fs.write(self:bans_path(), json.encode(list))
+  if ok then return true end
+  err = "cannot write " .. M.BANS_FILE .. " (" .. tostring(err or "write failed") .. ")"
+  if self.log then self.log:error("%s", err) end
+  return false, err
 end
 
 -- The game account of a player id: online, from a ban record, or the id itself (a SteamID64 is the account).
@@ -766,7 +809,10 @@ function Game:disconnect(e, reason)
     if not ok then return false, why end
     self.bans[id] = { gameId = id, account = e.account, kind = "kick", name = e.player.name,
       expiresAt = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + M.KICK_BLOCK_S) }
-    self:save_bans()
+    -- Not stored (file unreadable or not writable): the block is still lifted once the player is gone, only a restart
+    -- in between would leave it.
+    local saved, why2 = self:save_bans()
+    if not saved and self.log then self.log:warn("kick block of %s not stored: %s", id, tostring(why2)) end
   end
   if self.log then self.log:info("kicked %s (%s)", id, tostring(reason or "no reason")) end
   return true
@@ -806,15 +852,41 @@ function Game:check_kicks(now)
   end
 end
 
+-- The current time in epoch seconds (UTC).
+function Game:now_epoch()
+  if self.env.now_epoch then return self.env.now_epoch() end
+  return os.time()
+end
+
+-- expiresAt: nil (absent or null) is a permanent ban. Anything else must be an ISO 8601 date: one that cannot be read
+-- is refused, never made permanent; one in the past bans nobody (to Takaro an ended ban is valid, so that is a success).
+-- The ban is stored before Takaro hears ok; a ban that cannot be stored is undone and answered as an error.
 function Game:ban_player(params, done)
+  local exp
+  if params.expiresAt ~= nil then
+    exp = M.iso_to_epoch(params.expiresAt)
+    if not exp then return { ok = false, reason = "invalid_args: expiresAt must be an ISO 8601 date" } end
+    if exp <= self:now_epoch() then
+      if self.log then self.log:info("ban of %s already ended at %s; nothing to apply", params.gameId, params.expiresAt) end
+      return { ok = true, value = "the ban already ended at " .. params.expiresAt .. "; nothing applied" }
+    end
+  end
+  local okL, whyL = self:load_bans()
+  if not okL then return { ok = false, reason = "game_error: " .. whyL } end
   local account = self:account_for(params.gameId)
   if not account then return { ok = false, reason = "not_found: no Soulmask account known for " .. params.gameId } end
+  local prev = self.bans[params.gameId]
   local ok, why = self:set_blocked(account, true)
   if not ok then return { ok = false, reason = why } end
   local rec = self.online[params.gameId]
   self.bans[params.gameId] = { gameId = params.gameId, account = account, reason = params.reason,
     expiresAt = params.expiresAt, name = (rec and rec.player.name) or params.name }
-  self:save_bans()
+  local saved, whyS = self:save_bans()
+  if not saved then
+    self.bans[params.gameId] = prev
+    if not prev then self:set_blocked(account, false) end
+    return { ok = false, reason = "game_error: " .. whyS .. "; the ban was not applied" }
+  end
   local e = self:entry(params.gameId)
   if e and self:disconnect(e, params.reason) then
     self.kicks[params.gameId] = { deadline = self:now_ms() + M.KICK_CHECK_MS, done = function(res)
@@ -827,20 +899,38 @@ function Game:ban_player(params, done)
   return { ok = true }
 end
 
+-- The stored record goes first: an unban that cannot be stored leaves the player banned and answers an error (else the
+-- next start would block the player again while Takaro thinks they are unbanned).
 function Game:unban_player(params)
+  local okL, whyL = self:load_bans()
+  if not okL then return { ok = false, reason = "game_error: " .. whyL } end
   local account = self:account_for(params.gameId)
   if not account then return { ok = false, reason = "not_found: no Soulmask account known for " .. params.gameId } end
-  local ok, why = self:set_blocked(account, false)
-  if not ok then return { ok = false, reason = why } end
-  if self.bans[params.gameId] then
+  local prev = self.bans[params.gameId]
+  if prev then
     self.bans[params.gameId] = nil
-    self:save_bans()
+    local saved, whyS = self:save_bans()
+    if not saved then
+      self.bans[params.gameId] = prev
+      return { ok = false, reason = "game_error: " .. whyS .. "; the ban is still in place" }
+    end
+  end
+  local ok, why = self:set_blocked(account, false)
+  if not ok then
+    if prev then
+      self.bans[params.gameId] = prev
+      self:save_bans()
+    end
+    return { ok = false, reason = why }
   end
   return { ok = true }
 end
 
--- The bans this connector placed (the game's console prints its list but has no function that returns it).
+-- The bans this connector placed (the game's console prints its list but has no function that returns it). An error,
+-- never an empty list, while the stored list cannot be read: Takaro would take [] as "every ban was lifted".
 function Game:list_bans()
+  local okL, whyL = self:load_bans()
+  if not okL then return { ok = false, reason = "game_error: " .. whyL } end
   local out = {}
   for id, b in pairs(self.bans) do
     if b.kind == "kick" then goto continue end
@@ -852,24 +942,15 @@ function Game:list_bans()
   return { ok = true, value = out }
 end
 
--- ISO 8601 (UTC) -> Unix seconds without os.time (which cannot represent Takaro's permanent-ban date 3021-01-01 on
--- Windows). nil when unparsable.
-function M.iso_to_epoch(s)
-  local y, mo, d, h, mi, se = tostring(s or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T?(%d?%d?):?(%d?%d?):?(%d?%d?)")
-  if not y then return nil end
-  y, mo, d = tonumber(y), tonumber(mo), tonumber(d)
-  local yy = mo <= 2 and y - 1 or y
-  local era = (yy >= 0 and yy or yy - 399) // 400
-  local yoe = yy - era * 400
-  local doy = (153 * (mo + (mo > 2 and -3 or 9)) + 2) // 5 + d - 1
-  local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy
-  local days = era * 146097 + doe - 719468
-  return days * 86400 + (tonumber(h) or 0) * 3600 + (tonumber(mi) or 0) * 60 + (tonumber(se) or 0)
-end
+-- ISO 8601 -> Unix seconds (UTC offsets honoured) without os.time (which cannot represent Takaro's permanent-ban date
+-- 3021-01-01 on Windows). nil when unparsable.
+M.iso_to_epoch = util.iso_to_epoch
 
 -- Timed bans: the game's list has no expiry, so the connector lifts expired bans itself (also ones that expired while
 -- the server was down). Stored bans are written to the game's list again once per start, in case the game lost them.
+-- Nothing happens while the stored list cannot be read (the game's own list keeps blocking).
 function Game:maintain_bans(nowEpoch)
+  if not self:load_bans() then return end
   local changed = false
   for id, b in pairs(self.bans) do
     local at = b.expiresAt and M.iso_to_epoch(b.expiresAt)
@@ -1310,7 +1391,7 @@ function Game:tick(now)
     if self.catalog and self.catalog.state == "building" then self:catalog_step(M.CATALOG_BUDGET_US) end
     if self:console() and (not self.nextBanCheck or now >= self.nextBanCheck) then
       self.nextBanCheck = now + M.BAN_CHECK_EVERY_MS
-      self:maintain_bans(os.time())
+      self:maintain_bans(self:now_epoch())
     end
   end
   local us = self:now_us() - t0

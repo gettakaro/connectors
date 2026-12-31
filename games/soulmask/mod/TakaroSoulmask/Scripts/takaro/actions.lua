@@ -85,6 +85,7 @@ function Router:fallback(action, why, rawArgs)
   why = why or "unavailable"
   if action == "getPlayerInventory" then return { error = "inventory unavailable: " .. why } end
   if action == "getPlayerProgression" then return json.null end
+  if action == "listBans" then return fail("listBans " .. why) end
   if M.LIST_ACTIONS[action] then return {} end
   if action == "getPlayer" then
     return self.known:resolve(players.game_id_from_args(M.normalize_args(rawArgs)) or "")
@@ -219,8 +220,9 @@ function H.listLocations(self, _args, reply) self:call("list_locations", {}, lis
 function H.listBans(self, _args, reply)
   self:call("list_bans", {}, function(res)
     if not (res.ok and type(res.value) == "table") then
-      self.log:debug("listBans: answering [] (%s)", tostring(res.reason))
-      return reply({})
+      -- Never [] here: Takaro would take an empty list as "every ban was lifted".
+      self.log:warn("listBans failed: %s", tostring(res.reason))
+      return reply(fail("listBans failed: " .. tostring(res.reason or "game adapter error")))
     end
     local out = {}
     for _, b in ipairs(res.value) do
@@ -307,9 +309,12 @@ function H.banPlayer(self, args, reply)
   if not id then return reply(fail("invalid_args: gameId is required")) end
   local reason = util.opt_string(args.reason)
   if not reason or util.trim(reason) == "" then reason = "Banned by Takaro" end
-  local expiresAt = util.opt_string(args.expiresAt)
-  if expiresAt and not expiresAt:match("^%d%d%d%d%-%d%d%-%d%d") then
-    return reply(fail("invalid_args: expiresAt must be an ISO 8601 date"))
+  -- Only an absent or null expiresAt is a permanent ban. Anything else must be an ISO 8601 date: a number, a boolean,
+  -- an empty or unreadable text is refused, never turned into a permanent ban.
+  local expiresAt = args.expiresAt
+  if expiresAt == json.null then expiresAt = nil end
+  if expiresAt ~= nil and not util.iso_to_epoch(expiresAt) then
+    return reply(fail("invalid_args: expiresAt must be an ISO 8601 date or null"))
   end
   -- Takaro sends its own player record (args.player.player.name). Keep that name for listBans when the game never
   -- saw the player, so syncBans never renames a known Takaro player to the raw SteamID.
