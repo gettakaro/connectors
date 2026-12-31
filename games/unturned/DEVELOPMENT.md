@@ -48,6 +48,8 @@ it fetches the pinned server assemblies, checks their sha256, compiles determini
   work without Takaro and unban works offline. The game checks `time > banned + duration` in `uint` arithmetic:
   a permanent ban is stored as the largest duration that does not wrap, and `listBans` reports anything with more
   than 50 years left as permanent (`expiresAt` null).
+  Only an absent or null `expiresAt` is permanent: anything that is not an ISO 8601 date answers `invalid_args`,
+  and a date already past bans nobody.
 - **Console.** `executeConsoleCommand` runs `Commander.execute` and captures what the command printed; a red
   (error) line makes `success` false. Vanilla `slay` kills and permanently bans, so it is not in the default
   allowlist; `shutdown` is its own action, behind `ENABLE_DESTRUCTIVE_COMMANDS`.

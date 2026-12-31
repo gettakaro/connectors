@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -242,7 +243,6 @@ public static partial class ContractTests
         uint perm = Actions.BanDuration(null, now, 1800000000);
         Check(perm > Actions.PermanentAfterSeconds, "permanent ban at today's clock lasts past the 50-year mark", perm.ToString());
         Check(Actions.BanDuration(now.AddSeconds(5), now, 1800000000) == 60, "expiry 5 s ahead -> 60 s minimum");
-        Check(Actions.BanDuration(now.AddHours(-1), now, 1800000000) == 60, "expiry in the past -> 60 s minimum");
         Check(Actions.BanDuration(now.AddHours(2), now, 1800000000) == 7200, "2 h ahead -> 7200 s");
         Check(Actions.BanDuration(now.AddSeconds(3600.4), now, 1800000000) == 3601, "fractional seconds round up");
         Check(Actions.BanDuration(new DateTime(2300, 1, 1, 0, 0, 0, DateTimeKind.Utc), now, 1800000000) == perm, "expiry past 2106 is clamped to the permanent maximum");
@@ -256,6 +256,39 @@ public static partial class ContractTests
         Check(rig.Game.LastBanReason == "grief" && (ulong)rig.Game.LastBanDuration + rig.Game.GameNow < uint.MaxValue
               && rig.Game.LastBanDuration > Actions.PermanentAfterSeconds, "banPlayer: expiresAt null -> permanent without wrap");
         Check(Code(rig.Fails("banPlayer", J("{\"gameId\":\"Alice\"}"))) == ErrorCodes.InvalidArgs, "banPlayer: a non-SteamID64 gameId is refused");
+
+        // Only an absent or null expiresAt is permanent: anything unreadable is refused and bans nobody.
+        foreach (string bad in new[] { "\"garbage\"", "\"\"", "1767225600000", "\"10:00\"", "\"Jan 5\"", "true", "{}" })
+        {
+            var r = new Rig();
+            r.Game.Add(P1, "Alice");
+            string json = "{\"gameId\":\"" + P1 + "\",\"expiresAt\":" + bad + "}";
+            Check(Code(r.Fails("banPlayer", J(json))) == ErrorCodes.InvalidArgs && r.Game.LastBanId == null,
+                "banPlayer: expiresAt " + bad + " -> invalid_args, nobody banned", r.Game.LastBanDuration.ToString());
+            Check(Code(r.Fails("banPlayer", new JValue(json))) == ErrorCodes.InvalidArgs && r.Game.LastBanId == null,
+                "banPlayer: expiresAt " + bad + " in a JSON string -> invalid_args, nobody banned");
+        }
+
+        var past = new Rig();
+        past.Game.Add(P1, "Alice");
+        past.Run("banPlayer", J("{\"gameId\":\"" + P1 + "\",\"expiresAt\":\"" + DateTime.UtcNow.AddHours(-1).ToString("yyyy-MM-ddTHH:mm:ssZ") + "\"}"));
+        Check(past.Game.LastBanId == null, "banPlayer: expiry in the past -> success, nobody banned");
+
+        // A UTC offset counts: 2 h ahead written as local time at +05:00 is still 2 h.
+        var offset = new Rig();
+        offset.Game.Add(P1, "Alice");
+        string ahead = DateTimeOffset.UtcNow.AddHours(2).ToOffset(TimeSpan.FromHours(5)).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+        offset.Run("banPlayer", J("{\"gameId\":\"" + P1 + "\",\"expiresAt\":\"" + ahead + "\"}"));
+        Check(Math.Abs((long)offset.Game.LastBanDuration - 7200) <= 2, "banPlayer: +05:00 offset honoured", ahead + " -> " + offset.Game.LastBanDuration);
+        offset.Run("banPlayer", new JValue("{\"gameId\":\"" + P1 + "\",\"expiresAt\":\"" + ahead + "\"}"));
+        Check(Math.Abs((long)offset.Game.LastBanDuration - 7200) <= 2, "banPlayer: +05:00 offset honoured in a JSON string", offset.Game.LastBanDuration.ToString());
+
+        // Takaro sends its permanent bans as year 3021.
+        var far = new Rig();
+        far.Game.Add(P1, "Alice");
+        far.Run("banPlayer", J("{\"gameId\":\"" + P1 + "\",\"expiresAt\":\"3021-01-01T00:00:00.000Z\"}"));
+        Check(far.Game.LastBanId == P1 && far.Game.LastBanDuration > Actions.PermanentAfterSeconds
+              && (ulong)far.Game.LastBanDuration + far.Game.GameNow < uint.MaxValue, "banPlayer: year 3021 -> permanent without wrap");
     }
 
     static void ListBansTests()

@@ -353,7 +353,13 @@ namespace TakaroUnturned.Game
             if (!PlayerRegistry.IsSteamId(gameId)) throw new ActionFailure("cannot ban '" + gameId + "': not a SteamID64", ErrorCodes.InvalidArgs);
             string reason = a.Str("reason");
             if (string.IsNullOrEmpty(reason)) reason = "Banned";
-            DateTime? expires = ParseIso(a.Str("expiresAt"));
+            DateTime? expires = BanExpiry(a.Raw["expiresAt"]);
+            if (expires != null && expires.Value <= DateTime.UtcNow)
+            {
+                // To Takaro a ban past its expiry is valid but not in force, so this is a success.
+                _log.Info("ban for " + gameId + " already ended at " + expires.Value.ToString("o", CultureInfo.InvariantCulture) + "; nothing to apply");
+                return JValue.CreateNull();
+            }
             uint now = await _main.Run(() => _game.Now());
             uint duration = BanDuration(expires, DateTime.UtcNow, now);
             await _main.Run(() => { _game.Ban(gameId, reason, duration); return true; });
@@ -410,11 +416,28 @@ namespace TakaroUnturned.Game
             return arr;
         }
 
-        static DateTime? ParseIso(string s)
+        static readonly System.Text.RegularExpressions.Regex IsoShape = new System.Text.RegularExpressions.Regex(
+            @"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$");
+
+        /// <summary>
+        /// banPlayer's expiresAt in UTC: null when absent or null (permanent). Anything else that is not an
+        /// ISO 8601 date is invalid_args, never a permanent ban. A date without an offset is UTC.
+        /// </summary>
+        public static DateTime? BanExpiry(JToken t)
         {
-            if (string.IsNullOrEmpty(s)) return null;
-            return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out DateTime d)
-                ? d : (DateTime?)null;
+            if (t == null || t.Type == JTokenType.Null || t.Type == JTokenType.Undefined) return null;
+            if (t.Type == JTokenType.Date)
+            {
+                object v = ((JValue)t).Value;
+                if (v is DateTimeOffset o) return o.UtcDateTime;
+                var d = (DateTime)v;
+                return d.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : d.ToUniversalTime();
+            }
+            // Only the ISO shape: DateTimeOffset.TryParse alone also takes "10:00" or "Jan 5".
+            if (t.Type == JTokenType.String && IsoShape.IsMatch((string)t)
+                && DateTimeOffset.TryParse((string)t, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTimeOffset parsed))
+                return parsed.UtcDateTime;
+            throw new ActionFailure("expiresAt is not an ISO 8601 date: " + LogText.Clip(t.ToString(Newtonsoft.Json.Formatting.None), 60), ErrorCodes.InvalidArgs);
         }
     }
 }
