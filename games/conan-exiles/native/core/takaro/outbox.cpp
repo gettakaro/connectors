@@ -32,6 +32,17 @@ std::string NewStreamId() {
     return b;
 }
 
+std::string AccountKey(const std::string& url, const std::string& identityToken, const std::string& registrationToken) {
+    uint64_t h = 1469598103934665603ULL;  // FNV-1a 64
+    for (const std::string* part : {&url, &identityToken, &registrationToken}) {
+        for (unsigned char c : *part) h = (h ^ c) * 1099511628211ULL;
+        h = (h ^ 0xff) * 1099511628211ULL;  // separator: ("ab","c") != ("a","bc")
+    }
+    char b[17];
+    snprintf(b, sizeof b, "%016llx", (unsigned long long)h);
+    return b;
+}
+
 std::string OutboxJson(const OutboxState& o) {
     std::string pending = "[";
     bool first = true;
@@ -45,6 +56,7 @@ std::string OutboxJson(const OutboxState& o) {
     pending += "]";
     return ObjBuilder()
         .Raw("version", "1")
+        .S("account", o.account)
         .Raw("nextId", std::to_string(o.nextId))
         .Raw("losses", std::to_string(o.losses))
         .Raw("confirmedTotal", std::to_string(o.confirmedTotal))
@@ -61,6 +73,9 @@ bool ParseOutbox(const std::string& text, OutboxState& o, std::string& err) {
     if (!U64(v.get("nextId"), n.nextId) || n.nextId == 0) return err = "missing nextId", false;
     U64(v.get("losses"), n.losses);
     U64(v.get("confirmedTotal"), n.confirmedTotal);
+    const JsonValue* acc = v.get("account");
+    if (acc && acc->type == JsonValue::String) n.account = acc->str;
+    else n.legacy = true;
     const JsonValue* pend = v.get("pending");
     if (!pend || pend->type != JsonValue::Array) return err = "missing pending[]", false;
     uint64_t last = 0;
@@ -206,5 +221,20 @@ size_t Store::DiscardType(const std::string& type) {
 }
 
 bool Store::SaveOutbox() { return Write("outbox", outboxPath_, OutboxJson(outbox_)); }
+
+size_t Store::BindAccount(const std::string& account, bool& changed) {
+    changed = outbox_.account != account;
+    size_t dropped = 0;
+    if (changed && (!outbox_.account.empty() || outbox_.legacy)) {
+        dropped = outbox_.pending.size();
+        outbox_.pending.clear();
+        outbox_.pendingBytes = 0;
+        streamId_ = NewStreamId();
+        nextSeq_ = 1;
+    }
+    outbox_.account = account;
+    outbox_.legacy = false;
+    return dropped;
+}
 
 }  // namespace takaro

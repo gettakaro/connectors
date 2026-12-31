@@ -340,7 +340,18 @@ static void TestMutationsFake() {
     r = m.Execute("banPlayer", J("{\"gameId\":\"76561198000000002\",\"expiresAt\":\"2020-01-01T00:00:00Z\"}"));
     CHECK(!r.ok && r.error.find("in the past") != std::string::npos, "past expiry");
     r = m.Execute("banPlayer", J("{\"gameId\":\"76561198000000002\",\"expiresAt\":\"tomorrow\"}"));
-    CHECK(!r.ok && r.error.find("ISO-8601") != std::string::npos, "bad expiry");
+    CHECK(!r.ok && r.error.find("ISO-8601") != std::string::npos && r.code == takaro::kInvalidArgs, "bad expiry");
+    // only a missing or null expiresAt is permanent: an empty or non-date value is refused, never stored
+    for (const char* bad : {"\"\"", "\"   \"", "true", "{}", "[]"}) {
+        r = m.Execute("banPlayer", J(std::string("{\"gameId\":\"76561198000000003\",\"expiresAt\":") + bad + "}"));
+        CHECK(!r.ok && r.code == takaro::kInvalidArgs && !m.IsBanned("76561198000000003"),
+              "expiresAt %s refused: %s", bad, r.error.c_str());
+    }
+    // Takaro's own 'permanent' ban is a far-future timed ban; offsets are honoured
+    r = m.Execute("banPlayer", J("{\"gameId\":\"76561198000000003\",\"expiresAt\":\"3021-01-01T00:00:00.000Z\"}"));
+    CHECK(r.ok && m.IsBanned("76561198000000003"), "year 3021: %s", r.error.c_str());
+    r = m.Execute("unbanPlayer", J("{\"gameId\":\"76561198000000003\"}"));
+    CHECK(r.ok && !m.IsBanned("76561198000000003"), "unban 3021");
     r = m.Execute("banPlayer", J("{\"gameId\":\"Bob\"}"));
     CHECK(!r.ok && r.error.find("not a Steam64") != std::string::npos, "%s", r.error.c_str());
     r = m.Execute("listBans", J("{}"));

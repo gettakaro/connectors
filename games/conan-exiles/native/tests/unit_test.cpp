@@ -1400,6 +1400,81 @@ static void TestConnectHold() {
     });
 }
 
+// Events belong to one Takaro account: none are collected without a registration token, and an
+// outbox written for another account (or by a version that did not record it) is never replayed.
+struct EmitGame : takaro::Game {
+    std::mutex mu;
+    std::vector<takaro::GameEvent> queue;
+    takaro::ActionResult Execute(const std::string&, const JsonValue&) override { return {}; }
+    void DrainEvents(std::vector<takaro::GameEvent>& out) override {
+        std::lock_guard<std::mutex> g(mu);
+        for (auto& e : queue) out.push_back(std::move(e));
+        queue.clear();
+    }
+    void Emit(const std::string& msg) {
+        std::lock_guard<std::mutex> g(mu);
+        takaro::GameEvent e;
+        e.type = "chat-message";
+        e.data = J("{\"msg\":\"" + msg + "\"}");
+        queue.push_back(std::move(e));
+    }
+    std::string HealthJson() override { return "{}"; }
+};
+static void TestAccountBinding() {
+    using namespace takaro;
+    char tmpl[] = "/tmp/conan-account-XXXXXX";
+    std::string dir = mkdtemp(tmpl);
+    const std::string a = AccountKey("wss://a", "id", "tokA"), b = AccountKey("wss://a", "id", "tokB");
+    CHECK(a != b && a == AccountKey("wss://a", "id", "tokA") && AccountKey("ab", "c", "") != AccountKey("a", "bc", ""),
+          "account keys");
+    auto runBridge = [&](const std::string& state, bool enabled, const char* token,
+                         const std::function<void(EmitGame&)>& body) {
+        EmitGame game;
+        HoldTransport transport;
+        Store store(state);
+        BridgeOptions bo;
+        bo.config.enabled = enabled;
+        bo.config.url = "wss://a";
+        bo.config.identityToken = "id";
+        bo.config.registrationToken = token;
+        bo.game = &game;
+        bo.transport = &transport;
+        bo.store = &store;
+        bo.eventPollMs = 1;
+        Bridge bridge(bo);
+        bridge.Start();
+        body(game);
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        bridge.Stop();
+        Store check(state);
+        check.Load();
+        return check.Outbox();
+    };
+    // no registration token: player events are not collected at all
+    OutboxState o = runBridge(dir + "/s1", false, "", [](EmitGame& g) { g.Emit("before-token"); });
+    CHECK(o.pending.empty(), "no token: %zu event(s) collected", o.pending.size());
+    // account A collects; the same account later replays them
+    o = runBridge(dir + "/s2", true, "tokA", [](EmitGame& g) { g.Emit("for-A"); });
+    CHECK(o.pending.size() == 1 && o.account == a, "account A outbox: %zu %s", o.pending.size(), o.account.c_str());
+    o = runBridge(dir + "/s2", true, "tokA", [](EmitGame&) {});
+    CHECK(o.pending.size() == 1, "same account keeps its unconfirmed tail");
+    // account B never receives A's events
+    o = runBridge(dir + "/s2", true, "tokB", [](EmitGame& g) { g.Emit("for-B"); });
+    CHECK(o.pending.size() == 1 && o.account == b && o.pending[0].frame.find("for-B") != std::string::npos,
+          "token change drops A's events: %zu", o.pending.size());
+    // an outbox from before the account was recorded is not replayed either
+    {
+        std::string err;
+        EnsureDirectory(dir + "/s3", err);
+        AtomicWriteFile(dir + "/s3/event-outbox.json",
+                        "{\"version\":1,\"nextId\":2,\"pending\":[{\"id\":1,\"type\":\"chat-message\","
+                        "\"frame\":\"{\\\"type\\\":\\\"gameEvent\\\"}\"}]}",
+                        err);
+    }
+    o = runBridge(dir + "/s3", true, "tokA", [](EmitGame&) {});
+    CHECK(o.pending.empty() && o.account == a, "legacy outbox dropped: %zu", o.pending.size());
+}
+
 int main() {
     TestProtocol();
     TestProtocolV1();
@@ -1416,6 +1491,7 @@ int main() {
     TestAdapter();
     TestLogPacing();
     TestConnectHold();
+    TestAccountBinding();
     TestServerChatName();
     TestCoverage();
     TestRecipient();

@@ -100,6 +100,7 @@ private:
     void Publish(int64_t now);
     void RememberId(const std::string& id);
     void ApplyConfig(Config next, int64_t now);
+    void BindOutbox();
     void OnRefused(const std::string& why, bool nameTaken);
     // A failed response in the shape of the current connection's protocol.
     std::string ErrorFrame(const std::string& requestId, const std::string& code, const std::string& message) const;
@@ -154,7 +155,7 @@ private:
              timeouts_ = 0, lateResults_ = 0, droppedResponses_ = 0, identifyErrors_ = 0, identifies_ = 0,
              opens_ = 0, closes_ = 0, eventsAdmitted_ = 0, eventsQueued_ = 0, eventsRejected_ = 0,
              noticeOverflows_ = 0, acks_ = 0, ackedEvents_ = 0, eventErrors_ = 0, manifestsSent_ = 0,
-             manifestErrors_ = 0;
+             manifestErrors_ = 0, eventsUnconfigured_ = 0;
     int64_t maxRequestLatencyMs_ = 0;
     std::string lastError_, lastIdentifyError_, lastAction_, lastEventError_, lastManifestError_;
 

@@ -341,10 +341,21 @@ ActionResult Mutations::BanPlayer(const JsonValue& args) {
     b.gameId = steam64;
     b.reason = Str(args.get("reason")).value_or(kDefaultBanReason);
     b.createdAtMs = game_->NowMs();
-    if (auto exp = Str(args.get("expiresAt"))) {
-        if (!takaro::ParseIsoMs(*exp, b.expiresAtMs))
-            return Fail("banPlayer: expiresAt '" + *exp + "' is not an ISO-8601 date with a time zone");
-        if (b.expiresAtMs <= b.createdAtMs) return Fail("banPlayer: expiresAt " + *exp + " is in the past");
+    // Only a missing or null expiresAt is a permanent ban; anything else must be a date in the future.
+    const JsonValue* rawExp = args.get("expiresAt");
+    if (rawExp && rawExp->type != JsonValue::Null) {
+        auto exp = Str(rawExp);
+        if (!exp || !takaro::ParseIsoMs(*exp, b.expiresAtMs)) {
+            ActionResult r = Fail("banPlayer: expiresAt " + (exp ? "'" + *exp + "'" : takaro::JsonDump(*rawExp)) +
+                                  " is not an ISO-8601 date with a time zone");
+            r.code = takaro::kInvalidArgs;
+            return r;
+        }
+        if (b.expiresAtMs <= b.createdAtMs) {
+            ActionResult r = Fail("banPlayer: expiresAt " + *exp + " is in the past");
+            r.code = takaro::kInvalidArgs;
+            return r;
+        }
     }
     Ban old;
     if (name.empty() && bans_.Find(steam64, 0, old)) name = old.name;
