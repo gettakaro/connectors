@@ -283,6 +283,8 @@ TakaroPluginState& TakaroState();
 std::string JsonEscape(const std::string& value);
 std::optional<std::string> ExtractJsonString(const std::string& json, const std::string& key);
 std::optional<std::string> ExtractJsonObject(const std::string& json, const std::string& key);
+// The raw JSON text of a top-level value ("null", "123", "\"text\""...), or nullopt when absent.
+std::optional<std::string> ExtractJsonRawValue(const std::string& json, const std::string& key);
 std::optional<int64_t> ExtractJsonPositiveInteger(const std::string& json, const std::string& key);
 std::optional<double> ExtractJsonFiniteNumber(const std::string& json, const std::string& key);
 bool ParseActionRequest(const std::string& json, std::string& action, std::string& argsJson,

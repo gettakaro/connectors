@@ -399,6 +399,33 @@ public:
         return position_ == source_.size() ? result : std::nullopt;
     }
 
+    std::optional<std::string> ParseTopLevelRaw(const std::string& desired)
+    {
+        SkipSpace();
+        if (!Consume('{')) return std::nullopt;
+        std::set<std::string> keys;
+        std::optional<std::string> result;
+        SkipSpace();
+        if (Consume('}')) return result;
+        while (true)
+        {
+            std::string key;
+            if (!ParseString(key) || !keys.insert(key).second) return std::nullopt;
+            SkipSpace();
+            if (!Consume(':')) return std::nullopt;
+            SkipSpace();
+            const auto begin = position_;
+            if (!SkipValue(0)) return std::nullopt;
+            if (key == desired) result = source_.substr(begin, position_ - begin);
+            SkipSpace();
+            if (Consume('}')) break;
+            if (!Consume(',')) return std::nullopt;
+            SkipSpace();
+        }
+        SkipSpace();
+        return position_ == source_.size() ? result : std::nullopt;
+    }
+
     std::optional<int64_t> ParseTopLevelPositiveInteger(const std::string& desired)
     {
         SkipSpace();
@@ -1189,6 +1216,12 @@ std::optional<std::string> ExtractJsonString(const std::string& json, const std:
 {
     JsonReader reader(json);
     return reader.ParseTopLevelString(key);
+}
+
+std::optional<std::string> ExtractJsonRawValue(const std::string& json, const std::string& key)
+{
+    JsonReader reader(json);
+    return reader.ParseTopLevelRaw(key);
 }
 
 std::optional<std::string> ExtractJsonObject(const std::string& json, const std::string& key)
