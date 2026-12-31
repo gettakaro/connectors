@@ -73,6 +73,9 @@ impl App {
             log,
         });
         let _ = app.me.set(Arc::downgrade(&app));
+        if let Some(problem) = app.bans.problem() {
+            app.log.warn(&problem);
+        }
         app
     }
 

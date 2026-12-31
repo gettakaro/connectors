@@ -75,12 +75,12 @@ pub fn run(app: &App, action: &str, raw: &Value) -> Answer {
         "banPlayer" => ban(app, &a),
         "unbanPlayer" => {
             let id = a.require_game_id()?;
-            if !app.bans.remove(&id).map_err(|_| unsaved())? {
+            if !app.bans.remove(&id).map_err(ban_failure)? {
                 app.log.info(&format!("unban {id}: no active ban"));
             }
             Ok(Value::Null)
         }
-        "listBans" => Ok(app.bans.list(crate::time::now_ms())),
+        "listBans" => app.bans.list(crate::time::now_ms()).map_err(ban_failure),
         "shutdown" => shutdown(app),
         "getMapTile" => map_tile(app, &a),
         "getGameIcon" => Ok(app.profile.icon_answer()),
@@ -194,8 +194,18 @@ fn kick(app: &App, a: &Args) -> Answer {
     Ok(Value::Null)
 }
 
-fn unsaved() -> Failure {
-    Failure::game("the ban list could not be saved to disk")
+fn ban_failure(e: crate::bans::BanError) -> Failure {
+    Failure::game(&e.0)
+}
+
+/// banPlayer's expiresAt: None when absent or null (permanent), else when the ban ends. Anything else is
+/// invalid_args, never a permanent ban.
+fn ban_expiry(a: &Args) -> Result<Option<i64>, Failure> {
+    match a.raw("expiresAt") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => crate::time::parse_iso(s).map(Some).ok_or_else(|| Failure::args(&format!("expiresAt '{s}' is not an ISO 8601 date"))),
+        Some(v) => Err(Failure::args(&format!("expiresAt {v} is not an ISO 8601 date"))),
+    }
 }
 
 fn ban(app: &App, a: &Args) -> Answer {
@@ -204,14 +214,16 @@ fn ban(app: &App, a: &Args) -> Answer {
         return Err(Failure::args(&format!("cannot ban '{id}': not a SteamID64")));
     }
     let reason = a.str("reason").unwrap_or_default();
-    let expires = match a.str("expiresAt").filter(|s| !s.is_empty()) {
-        None => None,
-        Some(s) => Some(crate::time::parse_iso(&s).ok_or_else(|| Failure::args(&format!("expiresAt '{s}' is not a date")))?),
-    };
+    let expires = ban_expiry(a)?;
+    if let Some(e) = expires.filter(|e| *e <= crate::time::now_ms()) {
+        // To Takaro a ban past its expiry is valid but not in force, so this is a success.
+        app.log.info(&format!("ban for {id} already ended at {}; nothing to apply", crate::time::iso(e)));
+        return Ok(Value::Null);
+    }
     password(app)?; // without it the ban could not be enforced
     let known = app.players.get(&id);
     let name = known.as_ref().map(|p| p.name.clone()).or_else(|| a.obj("player")?.str("name")).unwrap_or_default();
-    app.bans.add(&id, Ban { name, reason, expires }).map_err(|_| unsaved())?;
+    app.bans.add(&id, Ban { name, reason, expires }).map_err(ban_failure)?;
     app.log.info(&format!("banned {id} until {}", expires.map_or("forever".into(), crate::time::iso)));
     if known.is_some_and(|p| p.online) {
         app.enforce_ban(&id)?;
@@ -282,3 +294,24 @@ fn console(app: &App, command: &str) -> Value {
         Err(e) => fail(&e.message),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn expiry(args: Value) -> Result<Option<i64>, String> {
+        ban_expiry(&Args::parse(&args).map_err(|e| e.message)?).map_err(|e| e.message)
+    }
+
+    #[test]
+    fn only_a_missing_expiry_is_permanent() {
+        assert_eq!(expiry(json!({"gameId": "1"})), Ok(None));
+        assert_eq!(expiry(json!({"expiresAt": null})), Ok(None));
+        assert_eq!(expiry(json!({"expiresAt": "3021-01-01T00:00:00.000Z"})), Ok(Some(33_166_368_000_000)));
+        assert_eq!(expiry(json!({"expiresAt": "2026-12-31T13:00:00+01:00"})), expiry(json!({"expiresAt": "2026-12-31T12:00:00Z"})));
+        for bad in [json!(""), json!("garbage"), json!("2027-13-45T00:00:00Z"), json!(1_800_000_000_000_i64), json!({}), json!([]), json!(true)] {
+            assert!(expiry(json!({"expiresAt": bad})).is_err(), "{bad} must not be a permanent ban");
+        }
+    }
+}
+
