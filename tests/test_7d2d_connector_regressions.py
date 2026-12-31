@@ -103,7 +103,7 @@ class SourceRegressionTests(unittest.TestCase):
         self.assertIn("BanExpiry.TryCreateGameDeadline", ban_player)
         self.assertIn("DateTimeOffset.UtcNow", ban_player)
         self.assertIn("TimeZoneInfo.Local", ban_player)
-        self.assertIn("Blacklist.AddBan", ban_player)
+        self.assertIn("AddBanKeepingStaff(", ban_player)
         self.assertIn("Blacklist.IsBanned", ban_player)
         self.assertIn("Game did not persist timed ban", ban_player)
         self.assertLess(
@@ -112,6 +112,16 @@ class SourceRegressionTests(unittest.TestCase):
         )
         self.assertNotIn("banUntil.ToUniversalTime()", ban_player)
         self.assertIn("BanExpiry.ToTakaroUtc", mirror)
+
+    def test_bans_keep_admin_entries(self):
+        # The game's AddBan deletes the player's serveradmin.xml user entry.
+        actions = self.source("src/WebSocket/ActionHandlers.cs")
+        helper = actions.split("private static void AddBanKeepingStaff", 1)[1].split(
+            "private static", 1
+        )[0]
+        self.assertIn("Blacklist.AddBan", helper)
+        self.assertIn("Users.AddUser", helper)
+        self.assertNotIn("Blacklist.AddBan", actions.replace(helper, ""))
 
     def test_reconnect_remains_indefinite_with_a_backoff_cap(self):
         transport = self.source("src/WebSocket/WebSocketTransport.cs")
