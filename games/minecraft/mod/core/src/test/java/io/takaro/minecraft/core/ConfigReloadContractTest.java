@@ -35,6 +35,7 @@ class ConfigReloadContractTest {
     /** Accepts identify only with registration token "good". */
     static final class FakeTakaro extends WebSocketServer {
         final List<JsonObject> identifies = new CopyOnWriteArrayList<>();
+        final List<String> events = new CopyOnWriteArrayList<>();
 
         FakeTakaro(int port) {
             super(new InetSocketAddress("127.0.0.1", port));
@@ -49,6 +50,13 @@ class ConfigReloadContractTest {
         @Override
         public void onMessage(WebSocket conn, String message) {
             JsonObject msg = JsonParser.parseString(message).getAsJsonObject();
+            if ("gameEvent".equals(msg.get("type").getAsString())) {
+                if (!"chat-message".equals(msg.getAsJsonObject("payload").get("type").getAsString())) return;
+                // Never acked: the event stays in the outbox, as during an outage.
+                events.add(identifies.get(identifies.size() - 1).get("registrationToken").getAsString()
+                        + " " + msg.getAsJsonObject("payload").getAsJsonObject("data").get("msg").getAsString());
+                return;
+            }
             if (!"identify".equals(msg.get("type").getAsString())) return;
             JsonObject payload = msg.getAsJsonObject("payload");
             identifies.add(payload);
@@ -72,6 +80,11 @@ class ConfigReloadContractTest {
             if ("conflict".equals(token)) {
                 conn.send("{\"type\":\"identifyResponse\",\"payload\":{\"error\":{\"name\":\"ConflictError\","
                         + "\"message\":\"Unique constraint violation\",\"http\":409}}}");
+                return;
+            }
+            if (token.startsWith("v1-")) {
+                conn.send("{\"type\":\"identifyResponse\",\"payload\":{\"gameServerId\":\"" + token
+                        + "\",\"protocolVersion\":1}}");
                 return;
             }
             boolean ok = "good".equals(token) || "flaky".equals(token);
@@ -248,5 +261,30 @@ class ConfigReloadContractTest {
         startConnector("conflict");
         await("conflict", () -> adapter.warnings.stream().anyMatch(l -> l.contains("already has a game server with this name")));
         assertTrue(adapter.warnings.stream().anyMatch(l -> l.contains("(HTTP 409)")));
+    }
+
+    @Test
+    void unackedEventsFollowAReconnectButNeverGoToAnotherGameServer() throws Exception {
+        startConnector("v1-a");
+        await("identified", () -> takaro.identifies.size() == 1);
+        await("emitter", () -> adapter.emitter != null);
+        adapter.emitter.emitChatMessage("uuid-1", "Steve", "global", "for-a");
+        await("sent", () -> takaro.events.contains("v1-a for-a"));
+
+        // Same game server, other settings: the unacked event is resent.
+        Files.writeString(file, Files.readString(file) + "takaro.map=true\n");
+        connector.checkConfig();
+        await("reconnected", () -> takaro.identifies.size() == 2);
+        await("resent", () -> takaro.events.size() == 2);
+        assertEquals(List.of("v1-a for-a", "v1-a for-a"), takaro.events);
+
+        // Another game server: nothing from before the switch reaches it.
+        saveToken("v1-b");
+        await("identified as b", () -> takaro.identifies.size() == 3);
+        await("emitter b", () -> adapter.emitter != null);
+        Thread.sleep(300);
+        adapter.emitter.emitChatMessage("uuid-1", "Steve", "global", "for-b");
+        await("b event", () -> takaro.events.contains("v1-b for-b"));
+        assertEquals(List.of("v1-a for-a", "v1-a for-a", "v1-b for-b"), takaro.events);
     }
 }
