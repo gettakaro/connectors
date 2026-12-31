@@ -138,18 +138,23 @@ function M.default_fs(env)
       f:close()
       return s
     end,
+    -- text, or nil + message + errno (2 = the file does not exist).
     read = function(p)
-      local f = io.open(p, "rb")
-      if not f then return nil end
-      local s = f:read("a")
+      local f, err, code = io.open(p, "rb")
+      if not f then return nil, err, code end
+      local s, rerr = f:read("a")
       f:close()
+      if not s then return nil, rerr or "read failed", -1 end
       return s
     end,
+    -- true, or false + message.
     write = function(p, text)
-      local f = io.open(p, "wb")
-      if not f then return false end
-      f:write(text)
-      f:close()
+      local f, err = io.open(p, "wb")
+      if not f then return false, err end
+      local ok, werr = f:write(text)
+      local closed, cerr = f:close()
+      if not ok then return false, werr end
+      if not closed then return false, cerr end
       return true
     end,
   }
@@ -901,8 +906,28 @@ end
 --    file at server start the connector additionally runs #UnbanPlayer through an online admin (now or later).
 function Game:ban_file() return self.paths.config .. "/BannedUsers.ini" end
 
+-- The current time in epoch seconds (UTC).
+function Game:now_epoch()
+  if self.env.now_epoch then return self.env.now_epoch() end
+  return os.time()
+end
+
+-- text, or nil + "missing" when the file does not exist, or nil + why when it exists but cannot be read.
+function Game:read_file(path)
+  if not self.fs.read then return nil, "missing" end
+  local text, err, code = self.fs.read(path)
+  if text then return text end
+  if err == nil or code == 2 then return nil, "missing" end
+  return nil, tostring(err)
+end
+
+-- ids, lines; or nil, why when BannedUsers.ini exists but cannot be read (writing it then would drop every ban in it).
 function Game:read_ban_file()
-  local text = self.fs.read and self.fs.read(self:ban_file()) or ""
+  local text, err = self:read_file(self:ban_file())
+  if not text then
+    if err ~= "missing" then return nil, "cannot read BannedUsers.ini: " .. err end
+    text = ""
+  end
   local ids, lines = {}, {}
   for line in (text .. "\n"):gmatch("([^\r\n]*)\r?\n") do
     lines[#lines + 1] = line
@@ -917,33 +942,58 @@ function Game:write_ban_file(lines)
   return self.fs.write(self:ban_file(), table.concat(lines, "\r\n") .. (#lines > 0 and "\r\n" or ""))
 end
 
+function Game:bans_path() return self.modDir .. "/takaro-bans.json" end
+
+-- true, or false + why. A takaro-bans.json that exists but cannot be read or parsed is copied aside once and every
+-- ban change is refused until it is fixed: starting empty would rewrite it and lose every expiry and reason.
 function Game:load_bans()
-  if self.bansLoaded then return end
-  self.bansLoaded = true
-  local text = self.fs.read and self.fs.read(self.modDir .. "/takaro-bans.json")
+  if self.bansLoaded then return true end
+  local text, err = self:read_file(self:bans_path())
+  local data
   if text then
-    local ok, data = pcall(json.decode, text)
-    if ok and type(data) == "table" then
-      if type(data.bans) == "table" then
-        self.bans = data.bans
-        self.gameLoadedBans = type(data.gameLoaded) == "table" and data.gameLoaded or {}
-        self.pendingUnbans = type(data.pendingUnbans) == "table" and data.pendingUnbans or {}
-        self.banBootKey = data.bootKey
-      else
-        self.bans = data -- v1 file: the map itself
-      end
-    end
+    local ok, d = pcall(json.decode, text)
+    if ok and type(d) == "table" and d ~= json.null then data = d else err = "is not valid JSON" end
+  elseif err == "missing" then
+    data = {}
+  else
+    err = "cannot be read (" .. err .. ")"
   end
+  if not data then
+    local why = "takaro-bans.json " .. err .. "; bans are refused until it is fixed or removed"
+    if self.bansBroken ~= why then
+      self.bansBroken = why
+      local copy
+      if text then
+        copy = self:bans_path() .. ".unreadable-" .. os.date("!%Y%m%dT%H%M%SZ")
+        if not self.fs.write(copy, text) then copy = nil end
+      end
+      self.log:error("%s%s", why, copy and ("; a copy is in " .. copy) or "")
+      self:refresh_banned() -- still enforce what BannedUsers.ini holds
+    end
+    return false, why
+  end
+  self.bansBroken = nil
+  if type(data.bans) == "table" then
+    self.bans = data.bans
+    self.gameLoadedBans = type(data.gameLoaded) == "table" and data.gameLoaded or {}
+    self.pendingUnbans = type(data.pendingUnbans) == "table" and data.pendingUnbans or {}
+    self.banBootKey = data.bootKey
+  elseif next(data) ~= nil then
+    self.bans = data -- v1 file: the map itself
+  end
+  self.bansLoaded = true
   self:refresh_banned()
+  return true
 end
 
 -- Called once per server start (the first time the world exists): whatever BannedUsers.ini holds now is what the game
 -- loaded into memory. A Lua hot reload keeps the saved set (the game did not re-read the file).
 function Game:note_game_loaded_bans(serverStartKey)
-  self:load_bans()
+  if not self:load_bans() then return end
   if self.banBootKey == serverStartKey then return end
-  self.banBootKey = serverStartKey
   local ids = self:read_ban_file()
+  if not ids then return end
+  self.banBootKey = serverStartKey
   self.gameLoadedBans = {}
   for id in pairs(ids) do self.gameLoadedBans[id] = true end
   self.pendingUnbans = {}
@@ -952,31 +1002,59 @@ end
 
 function Game:refresh_banned()
   local ids = self:read_ban_file()
+  if not ids then return end -- unreadable: keep enforcing the last known set
   local set = {}
   for id in pairs(ids) do set[id] = true end
   for id in pairs(self.bans) do set[id] = true end
   self.banned = set
 end
 
+-- true, or false + why.
 function Game:save_bans()
-  if self.fs.write then
-    self.fs.write(self.modDir .. "/takaro-bans.json", json.encode({ bans = self.bans, gameLoaded = self.gameLoadedBans,
-      pendingUnbans = self.pendingUnbans, bootKey = self.banBootKey }))
-  end
+  if self.bansBroken then return false, self.bansBroken end
+  if not self.fs.write then return false, "no file access" end
+  local ok, err = self.fs.write(self:bans_path(), json.encode({ bans = self.bans, gameLoaded = self.gameLoadedBans,
+    pendingUnbans = self.pendingUnbans, bootKey = self.banBootKey }))
+  if ok then return true end
+  err = "cannot write takaro-bans.json (" .. tostring(err or "write failed") .. ")"
+  self.log:error("%s", err)
+  return false, err
 end
 
 function Game:ban_player(params, done)
-  self:load_bans()
   local id = params.gameId
   if not tostring(id):match("^7656%d+$") then return { ok = false, reason = "SCUM bans need a SteamID64" } end
+  -- Only an absent expiresAt is a permanent ban; one that cannot be read is refused, never made permanent.
+  local exp = params.expiresAt and util.iso_to_epoch(params.expiresAt)
+  if params.expiresAt and not exp then
+    return { ok = false, reason = "invalid_args: expiresAt must be an ISO 8601 date" }
+  end
+  if exp and exp <= self:now_epoch() then
+    self.log:info("ban of %s already ended at %s; nothing to apply", id, params.expiresAt)
+    return { ok = true, value = "the ban already ended at " .. params.expiresAt .. "; nothing applied" }
+  end
+  local okL, why = self:load_bans()
+  if not okL then return { ok = false, reason = why } end
   local ids, lines = self:read_ban_file()
+  if not ids then return { ok = false, reason = lines } end
+  local added = false
   if not ids[id] then
     lines[#lines + 1] = id
     if not self:write_ban_file(lines) then return { ok = false, reason = "cannot write BannedUsers.ini" } end
+    added = true
   end
+  local prev, prevPending = self.bans[id], self.pendingUnbans[id]
   self.bans[id] = { reason = params.reason, expiresAt = params.expiresAt, at = os.time(), name = params.name }
   self.pendingUnbans[id] = nil
-  self:save_bans()
+  local okS, err = self:save_bans()
+  if not okS then
+    self.bans[id], self.pendingUnbans[id] = prev, prevPending
+    if added then
+      lines[#lines] = nil
+      self:write_ban_file(lines)
+    end
+    return { ok = false, reason = err .. "; the ban was not applied" }
+  end
   self:refresh_banned()
   if self:find_pc(id) then
     return self:schedule_kick(id, params.reason or "Banned", "You are banned: ", done)
@@ -1001,9 +1079,11 @@ function Game:admin_command(cmd, exceptId)
 end
 
 function Game:unban_player(params)
-  self:load_bans()
+  local okL, why = self:load_bans()
+  if not okL then return { ok = false, reason = why } end
   local id = params.gameId
   local ids, lines = self:read_ban_file()
+  if not ids then return { ok = false, reason = lines } end
   if ids[id] then
     local keep = {}
     for _, l in ipairs(lines) do
@@ -1011,7 +1091,14 @@ function Game:unban_player(params)
     end
     if not self:write_ban_file(keep) then return { ok = false, reason = "cannot write BannedUsers.ini" } end
   end
+  local prev = self.bans[id]
   self.bans[id] = nil
+  local okS, err = self:save_bans()
+  if not okS then
+    self.bans[id] = prev
+    if ids[id] then self:write_ban_file(lines) end
+    return { ok = false, reason = err .. "; the ban is still in place" }
+  end
   local note = nil
   if self.gameLoadedBans[id] then
     local via = self:admin_command("UnbanPlayer " .. id, id)
@@ -1024,8 +1111,8 @@ function Game:unban_player(params)
         .. "admin (belt and braces: live 2026-10-14 the player could rejoin right after the unban without it)"
     end
     self.log:info("unban %s: %s", id, note)
+    self:save_bans()
   end
-  self:save_bans()
   self:refresh_banned()
   return { ok = true, value = note }
 end
@@ -1046,11 +1133,18 @@ function Game:is_banned(id)
   return self.banned[id] == true
 end
 
+-- Never an empty list on a read failure: Takaro would take that as "every ban was lifted".
 function Game:list_bans()
-  self:load_bans()
-  self:refresh_banned()
+  local okL, why = self:load_bans()
+  if not okL then return { ok = false, reason = why } end
+  local ids, err = self:read_ban_file()
+  if not ids then return { ok = false, reason = err } end
+  local set = {}
+  for id in pairs(ids) do set[id] = true end
+  for id in pairs(self.bans) do set[id] = true end
+  self.banned = set
   local out = {}
-  for id in pairs(self.banned) do
+  for id in pairs(set) do
     local b = self.bans[id] or {}
     local name = (self.names and self.names[id]) or b.name
     out[#out + 1] = { player = { steamId = id, name = name }, reason = b.reason, expiresAt = b.expiresAt }
@@ -1059,24 +1153,21 @@ function Game:list_bans()
   return { ok = true, value = out }
 end
 
--- "2026-10-14T01:02:03.000Z" -> epoch seconds (UTC)
-function M.iso_to_epoch(s)
-  local y, mo, d, h, mi, se = tostring(s):match("^(%d+)%-(%d+)%-(%d+)T?(%d*):?(%d*):?(%d*)")
-  if not y then return nil end
-  local t = { year = tonumber(y), month = tonumber(mo), day = tonumber(d), hour = tonumber(h) or 0,
-    min = tonumber(mi) or 0, sec = tonumber(se) or 0, isdst = false }
-  local localT = os.time(t)
-  local utcOffset = os.time(os.date("*t", localT)) - os.time(os.date("!*t", localT))
-  return localT + utcOffset
-end
+M.iso_to_epoch = util.iso_to_epoch
 
+-- Lifts timed bans whose expiresAt has passed. Each ban on its own: one that fails never holds up the others.
 function Game:expire_bans(nowEpoch)
-  self:load_bans()
+  if not self:load_bans() then return end
+  local due = {}
   for id, b in pairs(self.bans) do
-    local exp = b.expiresAt and M.iso_to_epoch(b.expiresAt)
-    if exp and exp <= nowEpoch then
-      self.log:info("timed ban of %s expired (%s); lifting it", id, b.expiresAt)
-      self:unban_player({ gameId = id })
+    local exp = type(b) == "table" and util.iso_to_epoch(b.expiresAt)
+    if exp and exp <= nowEpoch then due[#due + 1] = id end
+  end
+  for _, id in ipairs(due) do
+    self.log:info("timed ban of %s expired (%s); lifting it", id, tostring(self.bans[id].expiresAt))
+    local ok, res = pcall(self.unban_player, self, { gameId = id })
+    if not ok or not (type(res) == "table" and res.ok) then
+      self.log:warn("could not lift the timed ban of %s: %s", id, tostring(ok and res and res.reason or res))
     end
   end
 end
@@ -1508,7 +1599,7 @@ function Game:tick(nowMs)
       local okK, key = pcall(function() return tostring(gm:GetAddress()) end)
       pcall(self.note_game_loaded_bans, self, okK and key or "?")
     end
-    self:expire_bans(os.time())
+    self:expire_bans(self:now_epoch())
     self:refresh_banned()
     if next(self.pendingUnbans) then pcall(self.process_pending_unbans, self) end
   end

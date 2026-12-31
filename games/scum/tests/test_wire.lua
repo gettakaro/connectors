@@ -243,6 +243,8 @@ t.test("always respond: every action answers with a stub adapter, in the shape T
       t.eq(frame.text:match('"payload":(....)'), "null", "an unknown player is null, never an error")
     elseif action == "getPlayerInventory" then
       t.ok(type(p.error) == "string", "getPlayerInventory: a failing adapter answers { error }, Takaro keeps the last inventory")
+    elseif action == "listBans" then
+      t.eq(p.success, false, "listBans: a failing adapter answers an error, never [] (Takaro would lift every ban)")
     elseif actions.LIST_ACTIONS[action] then
       t.eq(frame.text:match('"payload":(.)'), "[", action .. " is a bare array")
     end
@@ -344,7 +346,7 @@ t.test("an adapter that throws still produces an answer", function()
   tk.request("listBans", {}, "lb")
   tk.request("kickPlayer", { gameId = STEAM }, "k")
   tk.pump()
-  t.deep(tk.response("lb"), {})
+  t.eq(tk.response("lb").success, false, "never [] for listBans")
   t.eq(tk.response("k").success, false)
 end)
 
@@ -366,6 +368,28 @@ t.test("listBans: every entry is a valid BanDTO (reason always a string, last-kn
   t.eq(r[1].expiresAt, nil)
   t.deep(r[2], { player = { gameId = "76561198000000009", name = "Bob", steamId = "76561198000000009",
     platformId = "steam:76561198000000009" }, reason = "cheat", expiresAt = "2099-01-01T00:00:00Z" })
+end)
+
+t.test("banPlayer: expiresAt that is not an ISO date (number, empty, garbage) is invalid_args, never permanent", function()
+  local seen = {}
+  local game = F.game({ ban_player = function(p) seen[#seen + 1] = p; return { ok = true } end })
+  local _, _, tk = F.app({ game = game })
+  tk.connect()
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = 1798761600 }, "n")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "" }, "e")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "next week" }, "g")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = json.null }, "p")
+  tk.request("banPlayer", { gameId = STEAM, expiresAt = "2027-01-01T12:00:00+05:00" }, "o")
+  tk.pump()
+  for _, id in ipairs({ "n", "e", "g" }) do
+    local r = tk.response(id)
+    t.ok(r.success == false and r.errorMessage:find("^invalid_args"), id)
+  end
+  t.eq(tk.response("p").success, true)
+  t.eq(tk.response("o").success, true)
+  t.eq(#seen, 2)
+  t.eq(seen[1].expiresAt, nil, "null = permanent")
+  t.eq(seen[2].expiresAt, "2027-01-01T12:00:00+05:00")
 end)
 
 t.test("banPlayer keeps Takaro's own player name; a placeholder name never replaces a real one", function()
