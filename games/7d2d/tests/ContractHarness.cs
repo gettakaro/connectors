@@ -31,6 +31,8 @@ public static partial class ContractHarness
             string projectDir = args[2];
             ConfigureFixtureGameProfile(fixture);
             AssertBanExpiryConversion();
+            AssertBanExpiryKeepsTheSentInstant();
+            AssertLedgerResetForgetsTheOldAccount();
             AssertConsoleCommandOutcomeClassification();
             AssertResponseSerialization(fixture);
             AssertStableEventPayloads();
@@ -2339,6 +2341,129 @@ public static partial class ContractHarness
             "past Takaro expiry is rejected"
         );
         True(!string.IsNullOrEmpty(pastError), "past expiry returns an error");
+
+        foreach (
+            string bad in new[]
+            {
+                "",
+                " ",
+                "1735689600",
+                "10:00",
+                "Jan 5 2027",
+                "2027-13-45T00:00:00Z",
+            }
+        )
+        {
+            True(
+                !BanExpiry.TryCreateGameDeadline(
+                    bad,
+                    utcNow,
+                    utcPlusTwo,
+                    out DateTime badDeadline,
+                    out string badError
+                ) && !string.IsNullOrEmpty(badError),
+                "expiry '" + bad + "' is rejected, never a permanent ban"
+            );
+        }
+
+        True(
+            BanExpiry.TryCreateGameDeadline(
+                "2026-07-23T22:15:00+02:00",
+                utcNow,
+                utcPlusTwo,
+                out DateTime offsetDeadline,
+                out string offsetDeadlineError
+            ),
+            "an expiry with a UTC offset is accepted"
+        );
+        Equal(
+            new DateTime(2026, 7, 23, 22, 15, 0, DateTimeKind.Unspecified),
+            offsetDeadline,
+            "the UTC offset is honoured"
+        );
+        True(
+            BanExpiry.TryCreateGameDeadline(
+                "2026-07-23T20:15:00",
+                utcNow,
+                utcPlusTwo,
+                out DateTime bareDeadline,
+                out string bareDeadlineError
+            ),
+            "an expiry without an offset is accepted"
+        );
+        Equal(
+            new DateTime(2026, 7, 23, 22, 15, 0, DateTimeKind.Unspecified),
+            bareDeadline,
+            "an expiry without an offset is UTC, not server time"
+        );
+        True(
+            BanExpiry.TryCreateGameDeadline(
+                "3021-01-01T00:00:00.000Z",
+                utcNow,
+                utcPlusTwo,
+                out DateTime farDeadline,
+                out string farDeadlineError
+            ),
+            "Takaro's year-3021 permanent ban is accepted"
+        );
+        Equal(3021, farDeadline.Year, "the year-3021 ban keeps its year");
+    }
+
+    private static void AssertBanExpiryKeepsTheSentInstant()
+    {
+        foreach (string sent in new[] { "2027-01-01T00:00:00.000Z", "2027-01-01T01:00:00+01:00" })
+        {
+            HandlerProbe.Configure(JValue.CreateNull());
+            RequestRouter.Route(
+                new JObject
+                {
+                    ["type"] = "request",
+                    ["requestId"] = "fixture-ban-expiry",
+                    ["payload"] = new JObject
+                    {
+                        ["action"] = "banPlayer",
+                        ["args"] = new JObject
+                        {
+                            ["player"] = new JObject { ["gameId"] = "abc" },
+                            ["reason"] = "r",
+                            ["expiresAt"] = sent,
+                        },
+                    },
+                }.ToString(Formatting.None)
+            );
+            var parsed = HandlerProbe.ParsedArguments as TakaroBanPlayerArgs;
+            True(parsed != null, "banPlayer reaches the handler");
+            Equal(sent, parsed.ExpiresAt, "expiresAt reaches the handler as the text Takaro sent");
+        }
+
+        HandlerProbe.Configure(JValue.CreateNull());
+        RequestRouter.Route(
+            "{\"type\":\"request\",\"requestId\":\"fixture-ban-null\",\"payload\":{\"action\":\"banPlayer\",\"args\":{\"player\":{\"gameId\":\"abc\"},\"expiresAt\":null}}}"
+        );
+        True(
+            (HandlerProbe.ParsedArguments as TakaroBanPlayerArgs)?.ExpiresAt == null,
+            "a null expiresAt stays null (permanent)"
+        );
+    }
+
+    private static void AssertLedgerResetForgetsTheOldAccount()
+    {
+        var ledger = new OutboundLedger(10, 10, "stream-old");
+        ledger.RequeueInFlight(1, false);
+        ledger.Enqueue("written", true, false);
+        ledger.MarkHeadWritten();
+        ledger.Enqueue("queued", true, false);
+        Equal(1, ledger.InFlightCount, "one event waits for its acknowledgement");
+        Equal(1, ledger.PendingCount, "one event waits to be written");
+
+        Equal(2, ledger.Reset(), "a new account drops both");
+        Equal(0, ledger.InFlightCount, "nothing stays in flight for the old account");
+        Equal(0, ledger.PendingCount, "nothing stays queued for the old account");
+        Equal(0, ledger.RequeueInFlight(2, false), "nothing is replayed on the new socket");
+        True(ledger.StreamId != "stream-old", "the new account gets a new event stream");
+
+        ledger.Enqueue("new", true, false);
+        Equal(1L, ledger.PeekHead().Seq, "the new stream is numbered from 1");
     }
 
     private static void AssertConsoleCommandOutcomeClassification()

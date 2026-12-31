@@ -152,7 +152,9 @@ namespace Takaro.WebSocket
                     ? "Banned by admin"
                     : args.Reason;
 
-                bool isTimedBan = !string.IsNullOrEmpty(args.ExpiresAt);
+                // Only an absent or null expiresAt is a permanent ban; anything else
+                // must be a readable future date.
+                bool isTimedBan = args.ExpiresAt != null;
                 DateTime banUntil = DateTime.MaxValue;
                 if (isTimedBan)
                 {

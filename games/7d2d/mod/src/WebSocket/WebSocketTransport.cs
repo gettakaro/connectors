@@ -112,6 +112,13 @@ namespace Takaro.WebSocket
         private readonly object _connectLock = new object();
 
         private BlockingCollection<OutboundLedger.Entry> _outbound;
+
+        // Bumped when the URL, registration token or identity changes, so frames
+        // made for one Takaro account never reach another. The sender thread
+        // empties the ledger when it sees a new value; a plain reconnect keeps it.
+        private volatile int _account;
+        private int _ledgerAccount;
+        private string _accountKey;
         private Thread _senderThread;
 
         // Frames not yet written, plus game events written but not yet confirmed
@@ -160,6 +167,7 @@ namespace Takaro.WebSocket
             };
             _senderThread.Start();
 
+            _accountKey = AccountKey(config);
             config.ConnectionSettingsChanged += OnConnectionSettingsChanged;
             config.StartWatching();
             lock (_connectLock)
@@ -180,11 +188,44 @@ namespace Takaro.WebSocket
                 if (_shuttingDown)
                     return;
                 LogService.Instance.Info("Config.xml changed; reconnecting with the new settings");
+                string accountKey = AccountKey(ConfigManager.Instance);
+                if (accountKey != _accountKey)
+                {
+                    // Before the new socket exists, so nothing queued for the old
+                    // account can be written to it.
+                    _accountKey = accountKey;
+                    _account++;
+                }
                 StopTimers();
                 _reconnectAttempts = 0;
                 DiscardSocket();
                 ConnectToServer();
             }
+        }
+
+        private static string AccountKey(ConfigManager config)
+        {
+            return config.WebSocketUrl
+                + "\n"
+                + config.RegistrationToken
+                + "\n"
+                + config.IdentityToken;
+        }
+
+        /// <summary>On the sender thread: empties the ledger once the account changed.</summary>
+        private void SyncAccount()
+        {
+            int account = _account;
+            if (account == _ledgerAccount)
+                return;
+            int dropped = _ledger.Reset();
+            _ledgerAccount = account;
+            _headFailureCount = 0;
+            _pendingOverflowLogged = false;
+            LogService.Instance.Info(
+                $"Takaro connection settings changed; dropped {dropped} buffered message(s) "
+                    + "meant for the previous game server"
+            );
         }
 
         public void Shutdown()
@@ -209,6 +250,14 @@ namespace Takaro.WebSocket
             if (_outbound == null || _outbound.IsAddingCompleted)
                 return;
 
+            // Without a registration token no game server owns these events; one
+            // queued now would go to whichever account the token later names.
+            if (
+                message.Type == WebSocketMessage.MessageTypes.GameEvent
+                && string.IsNullOrEmpty(ConfigManager.Instance.RegistrationToken)
+            )
+                return;
+
             string json = Newtonsoft.Json.JsonConvert.SerializeObject(message);
             LogService.Instance.Debug(
                 $"Queueing WebSocket message '{message.Type}' ({message.RequestId ?? "no-request-id"})"
@@ -222,6 +271,7 @@ namespace Takaro.WebSocket
                     Replayable = message.Type == WebSocketMessage.MessageTypes.GameEvent,
                     IsPing = message.Type == WebSocketMessage.MessageTypes.Ping,
                     IsLog = message.IsLogEvent(),
+                    Account = _account,
                 }
             );
         }
@@ -239,6 +289,7 @@ namespace Takaro.WebSocket
                     IsPosition = true,
                     Generation = _session.Generation,
                     CreatedAtTicks = _ledger.CurrentTicks,
+                    Account = _account,
                 }
             );
         }
@@ -287,6 +338,7 @@ namespace Takaro.WebSocket
                     break;
                 }
 
+                SyncAccount();
                 if (took)
                     Buffer(entry);
                 else if (_outbound.IsCompleted)
@@ -303,7 +355,7 @@ namespace Takaro.WebSocket
 
         private void Buffer(OutboundLedger.Entry entry)
         {
-            if (entry == null)
+            if (entry == null || entry.Account != _ledgerAccount)
                 return;
 
             if (
@@ -441,7 +493,11 @@ namespace Takaro.WebSocket
                 {
                     lock (_sendLock)
                     {
-                        if (!ReferenceEquals(socket, _webSocket) || !_session.IsConnected)
+                        if (
+                            !ReferenceEquals(socket, _webSocket)
+                            || !_session.IsConnected
+                            || _account != _ledgerAccount
+                        )
                             return;
                         string frame = _session.WireFrame(head);
                         socket.Send(frame);

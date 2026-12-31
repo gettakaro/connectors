@@ -58,6 +58,9 @@ namespace Takaro.Services
 
             /// <summary>Position in the event stream; 0 for frames that are not events and for events not yet picked to be written.</summary>
             public long Seq;
+
+            /// <summary>The Takaro account (URL, registration token, identity) the frame was made for.</summary>
+            public int Account;
         }
 
         private readonly int _maxPending;
@@ -117,7 +120,7 @@ namespace Takaro.Services
             && _utcTicks() - _positionSentAtTicks >= TimeSpan.FromSeconds(30).Ticks;
 
         /// <summary>Identifies the numbering of this ledger's events; new for every process.</summary>
-        public string StreamId { get; }
+        public string StreamId { get; private set; }
 
         /// <summary>
         /// Whether a pong proves receipt of the events before its ping. True for
@@ -375,6 +378,27 @@ namespace Takaro.Services
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// The server now reports to another Takaro account: forget every frame
+        /// made for the old one, written or not, and number the new account's
+        /// events in a stream of their own. Returns how many frames were dropped.
+        /// </summary>
+        public int Reset()
+        {
+            int dropped = _pending.Count + _inFlight.Count;
+            _pending.Clear();
+            _inFlight.Clear();
+            _pingMarks.Clear();
+            _lastPingMark = _writeSequence;
+            _logConfirmedAt.Clear();
+            _logsInFlight = 0;
+            _positionInFlight = false;
+            _nextPositionAtTicks = 0;
+            _nextSeq = 1;
+            StreamId = Guid.NewGuid().ToString("N");
+            return dropped;
         }
 
         /// <summary>

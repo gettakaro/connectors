@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Takaro.Services
 {
@@ -9,6 +10,12 @@ namespace Takaro.Services
     /// </summary>
     public static class BanExpiry
     {
+        // Only the ISO 8601 shape Takaro sends: DateTimeOffset.TryParse alone also
+        // takes "10:00", "Jan 5" or a bare number.
+        private static readonly Regex Iso8601Shape = new Regex(
+            @"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$"
+        );
+
         public static bool TryCreateGameDeadline(
             string expiresAt,
             DateTimeOffset utcNow,
@@ -20,12 +27,14 @@ namespace Takaro.Services
             gameDeadline = default(DateTime);
             error = string.Empty;
 
+            // A time without an offset is UTC, never the server's own time zone.
             if (
-                string.IsNullOrWhiteSpace(expiresAt)
+                expiresAt == null
+                || !Iso8601Shape.IsMatch(expiresAt)
                 || !DateTimeOffset.TryParse(
                     expiresAt,
                     CultureInfo.InvariantCulture,
-                    DateTimeStyles.AllowWhiteSpaces,
+                    DateTimeStyles.AssumeUniversal,
                     out DateTimeOffset absoluteDeadline
                 )
             )

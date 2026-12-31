@@ -178,12 +178,25 @@ namespace Takaro.WebSocket
             ProtocolHandshake.GetItemIconsAction,
         };
 
+        // Dates stay the text Takaro sent. Newtonsoft's default turns an ISO string
+        // into a DateTime, and reading that back as a string drops its "Z", so a
+        // ban's expiresAt was then read in the server's own time zone.
+        private static readonly JsonSerializerSettings FrameSettings = new JsonSerializerSettings
+        {
+            DateParseHandling = DateParseHandling.None,
+        };
+
+        public static WebSocketMessage ParseFrame(string message)
+        {
+            return JsonConvert.DeserializeObject<WebSocketMessage>(message, FrameSettings);
+        }
+
         public static void Route(string message)
         {
             string requestId = null;
             try
             {
-                var webSocketMessage = JsonConvert.DeserializeObject<WebSocketMessage>(message);
+                var webSocketMessage = ParseFrame(message);
 
                 if (webSocketMessage == null)
                     return;
