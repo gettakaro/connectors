@@ -23,6 +23,13 @@ public interface GameAdapter {
      */
     default void onConnectionEstablished() {}
 
+    /**
+     * Called when the connector switches to another Takaro gameserver (new URL, identity or
+     * registration token): drop cached player state, such as last known positions, so none of
+     * it is reported to the new gameserver.
+     */
+    default void forgetPlayerState() {}
+
     // Player queries
     PlayerInfo getPlayer(String gameId);
     List<PlayerInfo> getPlayers();

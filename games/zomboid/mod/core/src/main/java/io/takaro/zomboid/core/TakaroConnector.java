@@ -15,8 +15,10 @@ public class TakaroConnector {
     private final GameAdapter adapter;
     private final TakaroConfig config;
     private final Object lock = new Object();
-    // One event stream per process: a replaced socket keeps unacknowledged events.
-    private final EventOutbox outbox = new EventOutbox();
+    // One event stream per Takaro gameserver: a reconnect keeps unacknowledged events, but a
+    // changed URL, identity or registration token starts a new stream so they never reach
+    // another gameserver.
+    private EventOutbox outbox = new EventOutbox();
     private TakaroWebSocketClient wsClient;
     private boolean started;
     private boolean stopped;
@@ -44,7 +46,13 @@ public class TakaroConnector {
     public void applyConfig(TakaroConfig updated) {
         synchronized (lock) {
             boolean reconnect = !config.sameConnection(updated);
+            boolean otherServer = !config.sameGameServer(updated);
             config.copyFrom(updated);
+            if (otherServer) {
+                // Events and player state collected for the old gameserver must not reach the new one.
+                outbox = new EventOutbox();
+                adapter.forgetPlayerState();
+            }
             if (!reconnect || !started || stopped) {
                 return;
             }
@@ -80,6 +88,8 @@ public class TakaroConnector {
             wsClient.retire();
             wsClient = null;
         }
+        // Until a new client exists, events are dropped: nothing is queued for an unknown gameserver.
+        adapter.setEventEmitter(null);
 
         String url = config.getWsUrl();
         if (url == null || url.isEmpty()) {

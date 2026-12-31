@@ -146,6 +146,42 @@ class ConfigReloadTest {
         assertEquals(1, takaro.tokensSeen.size(), "no new attempt without a token");
     }
 
+    private static PlayerInfo player() {
+        return new PlayerInfo("p1", "Player One", null, null, null, null, null, 0);
+    }
+
+    @Test
+    void eventsCollectedForOneTokenNeverReachAnother() throws Exception {
+        LogAdapter adapter = new LogAdapter(logs);
+        connector = new TakaroConnector(adapter, config("bad-token"));
+        connector.connect();
+        waitFor(() -> takaro.tokensSeen.contains("bad-token"));
+        waitFor(() -> adapter.emitter != null);
+        adapter.emitter.emitChatMessage(player(), "global", "for-the-old-token");
+
+        connector.applyConfig(config("good-token"));
+        waitFor(() -> logs.stream().anyMatch(l -> l.contains("Identified successfully")));
+        adapter.emitter.emitChatMessage(player(), "global", "for-the-new-token");
+        waitFor(() -> takaro.events.stream().anyMatch(e -> e.contains("for-the-new-token")));
+
+        assertTrue(takaro.events.stream().noneMatch(e -> e.contains("for-the-old-token")),
+                "an event collected under the old token reached the new gameserver");
+        assertEquals(1, adapter.forgotPlayerState);
+    }
+
+    @Test
+    void noEventIsCollectedWithoutAToken() throws Exception {
+        LogAdapter adapter = new LogAdapter(logs);
+        connector = new TakaroConnector(adapter, config("good-token"));
+        connector.connect();
+        waitFor(() -> logs.stream().anyMatch(l -> l.contains("Identified successfully")));
+        assertNotNull(adapter.emitter);
+
+        connector.applyConfig(config(null));
+
+        assertNull(adapter.emitter, "with no token the game must have nowhere to put events");
+    }
+
     private static void waitFor(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!condition.getAsBoolean()) {
@@ -160,6 +196,7 @@ class ConfigReloadTest {
         private final String goodToken;
         final List<String> tokensSeen = new CopyOnWriteArrayList<>();
         final List<String> versionsSeen = new CopyOnWriteArrayList<>();
+        final List<String> events = new CopyOnWriteArrayList<>();
         private volatile boolean started;
 
         FakeTakaro(String goodToken) {
@@ -183,6 +220,10 @@ class ConfigReloadTest {
         @Override
         public void onMessage(WebSocket conn, String message) {
             JsonObject json = JsonParser.parseString(message).getAsJsonObject();
+            if ("gameEvent".equals(json.get("type").getAsString())) {
+                events.add(message);
+                return;
+            }
             if (!"identify".equals(json.get("type").getAsString())) {
                 return;
             }
@@ -226,6 +267,9 @@ class ConfigReloadTest {
         @Override public void unbanPlayer(String gameId) {}
         @Override public List<BanEntry> listBans() { return Collections.emptyList(); }
         @Override public void shutdownServer() {}
-        @Override public void setEventEmitter(EventEmitter emitter) {}
+        volatile EventEmitter emitter;
+        volatile int forgotPlayerState;
+        @Override public void setEventEmitter(EventEmitter emitter) { this.emitter = emitter; }
+        @Override public void forgetPlayerState() { forgotPlayerState++; }
     }
 }

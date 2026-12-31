@@ -13,9 +13,9 @@ import java.util.UUID;
  * here until Takaro's cumulative {@code eventAck} covers it, so events produced while the
  * socket is down are resent after the next identify instead of being lost.
  *
- * <p>The stream id is random per outbox, and the outbox lives as long as the process (the
- * {@link TakaroConnector} owns it), so a reconnect keeps the stream and a restart starts a
- * new one, as the protocol requires. Bounded: on overflow the oldest event is dropped and
+ * <p>The stream id is random per outbox. The {@link TakaroConnector} keeps one outbox per Takaro
+ * gameserver, so a reconnect keeps the stream, and a restart or a changed URL, identity or
+ * registration token starts a new one. Bounded: on overflow the oldest event is dropped and
  * Takaro sees a seq gap.
  */
 public final class EventOutbox {

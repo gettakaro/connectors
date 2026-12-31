@@ -11,6 +11,11 @@ import org.java_websocket.handshake.ServerHandshake;
 
 import java.net.URI;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
@@ -73,7 +78,7 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         this(serverUri, adapter, config, new EventOutbox());
     }
 
-    /** {@code outbox} outlives this client, so a replacement socket keeps the event stream. */
+    /** {@code outbox} outlives this client, so a reconnect to the same gameserver keeps the event stream. */
     public TakaroWebSocketClient(URI serverUri, GameAdapter adapter, TakaroConfig config, EventOutbox outbox) {
         this(serverUri, adapter, config, outbox, System::nanoTime);
     }
@@ -1189,10 +1194,43 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     private void handleBanPlayer(JsonObject args) {
         String gameId = extractGameId(args);
         String reason = optString(args, "reason", "");
-        String expiresAt = optString(args, "expiresAt", null);
-        if (gameId != null) {
-            adapter.banPlayer(gameId, reason, expiresAt);
+        Instant expiresAt = readBanExpiry(args);
+        if (gameId == null) {
+            return;
         }
+        if (expiresAt != null && !expiresAt.isAfter(Instant.now())) {
+            // To Takaro a ban past its expiry is valid but not in force, so this is a success.
+            adapter.logInfo("Ban for " + gameId + " already ended at " + expiresAt + "; nothing to apply");
+            return;
+        }
+        adapter.banPlayer(gameId, reason, expiresAt == null ? null : expiresAt.toString());
+    }
+
+    /**
+     * banPlayer's expiresAt: null when absent or JSON null (a permanent ban), else the moment the
+     * ban ends. Anything else (a number, an empty or unreadable string) is invalid_args, never a
+     * permanent ban. A date without an offset is read as UTC.
+     */
+    static Instant readBanExpiry(JsonObject args) {
+        if (args == null || !args.has("expiresAt") || args.get("expiresAt").isJsonNull()) {
+            return null;
+        }
+        JsonElement el = args.get("expiresAt");
+        if (el.isJsonPrimitive() && el.getAsJsonPrimitive().isString()) {
+            String text = el.getAsString().trim();
+            try {
+                return OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant();
+            } catch (DateTimeParseException ignored) {
+                // no offset: try UTC below
+            }
+            try {
+                return LocalDateTime.parse(text, DateTimeFormatter.ISO_LOCAL_DATE_TIME).toInstant(ZoneOffset.UTC);
+            } catch (DateTimeParseException ignored) {
+                // fall through to the error
+            }
+        }
+        throw new ProtocolException(ProtocolException.INVALID_ARGS,
+                "expiresAt is not an ISO 8601 date: " + el);
     }
 
     private void handleUnbanPlayer(JsonObject args) {

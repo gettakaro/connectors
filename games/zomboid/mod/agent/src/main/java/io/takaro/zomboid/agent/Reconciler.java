@@ -125,11 +125,12 @@ public final class Reconciler {
         for (BanStore.Ban b : expired) {
             AgentLog.log("reconciler: timed ban expired for " + b.gameId + " — unbanning");
             try {
-                Pz.unbanUser(b.gameId, b.steamId);
+                Pz.unbanUser(b.gameId, b.steamId, b.role);
+                banStore.remove(b.gameId);
             } catch (Throwable t) {
+                // The entry stays, so the next sweep tries again.
                 AgentLog.error("reconciler: unban-on-expiry failed for " + b.gameId, t);
             }
-            banStore.remove(b.gameId);
         }
     }
 }

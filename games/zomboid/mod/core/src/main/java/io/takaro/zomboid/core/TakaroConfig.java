@@ -78,6 +78,14 @@ public class TakaroConfig {
                 && protocolV1Enabled == other.protocolV1Enabled;
     }
 
+    /** Same Takaro URL, identity and registration token: the same gameserver. */
+    public boolean sameGameServer(TakaroConfig other) {
+        return other != null
+                && Objects.equals(wsUrl, other.wsUrl)
+                && Objects.equals(identityToken, other.identityToken)
+                && Objects.equals(registrationToken, other.registrationToken);
+    }
+
     /** Takes over the settings a config file can change; the reconnect tuning stays. */
     public void copyFrom(TakaroConfig other) {
         this.wsUrl = other.wsUrl;
