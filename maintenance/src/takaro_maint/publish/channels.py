@@ -113,9 +113,7 @@ def render_table(record: dict[str, Any]) -> str:
             url = compat_record.download_url(repo, tag, name)
             target = targets.get(alias["target"]) or {}
             label = build(target) or alias["target"]
-            lines.append(
-                f"| {label} (old name) | [{name}]({url}) | `{alias['sha256'][:12]}` | copy of {alias['of']} |"
-            )
+            lines.append(f"| {label} (old name) | [{name}]({url}) | `{alias['sha256'][:12]}` | copy of {alias['of']} |")
     else:
         for asset in sorted(record["assets"], key=lambda a: str(a["name"])):
             lines.append(f"- [`{asset['name']}`]({asset['url']}) — `{asset['sha256'][:12]}`")
