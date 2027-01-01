@@ -1,5 +1,5 @@
 -- Takaro connector for Garry's Mod. Wires the parts in lua/takaro together and owns the files in data/takaro.
-local VERSION = "0.1.0" -- x-release-please-version
+local VERSION = "0.1.1" -- x-release-please-version
 
 include("takaro/loader.lua")
 local json = TakaroInclude("takaro/json.lua")
