@@ -24,7 +24,7 @@ namespace TakaroScpsl
     /// </summary>
     public sealed class Plugin : LabApi.Loader.Features.Plugins.Plugin
     {
-        public const string ConnectorVersion = "0.1.0"; // x-release-please-version
+        public const string ConnectorVersion = "0.1.1"; // x-release-please-version
 
         public override string Name { get { return "Takaro"; } }
         public override string Description { get { return "Connects this server to Takaro (takaro.io)."; } }
