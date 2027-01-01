@@ -56,7 +56,15 @@ is the one place a server owner finds out what they are actually getting.
   as you would for a reader on GitHub. The sync rewrites them to GitHub blob URLs, so they keep
   working on the published page.
 
-### 6. No images
+### 6. Extra guides
+
+A longer guide that not every owner needs gets its own file next to the README, such as
+`games/7d2d/MIGRATION.md`. The website publishes the files listed in its `src/game-guides.mjs`
+under the game's page and in the sidebar with that game. A guide needs one H1 (the page title) and
+follows 5 and 7. Link to it relatively (`[Moving from the older connection](MIGRATION.md)`): the
+sync points the link at the published page.
+
+### 7. No images
 
 The sync has no asset pipeline: an image in a README is a link to a file that does not exist on
 takaro.io. Use a fenced code block for directory trees and console output instead — which is what
@@ -64,6 +72,6 @@ every README here already does.
 
 ## What the CI check enforces
 
-`scripts/check-connector-metadata.sh` asserts 1, 3, 4 and 6 structurally for every game in
+`scripts/check-connector-metadata.sh` asserts 1, 3, 4 and 7 structurally for every game in
 `release-please-config.json`, alongside the `connector.json` validation it already did. 2 and 5 are
 judgement calls and are left to review.

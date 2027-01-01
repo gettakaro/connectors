@@ -1,58 +1,92 @@
-# Moving from Takaro's built-in 7 Days to Die integration (Connector Migration)
+# Moving from the older connection
 
-A game server that Takaro already runs through its built-in 7 Days to Die integration can move to
-this connector **in place**: it stays the same game server in Takaro, with its players, currency,
-roles, bans, shop and modules. Nothing is exported or re-imported, and no second game server is
-created.
+Is your 7 Days to Die server already in Takaro, connected over the web API (with Allocs Server
+Fixes)? You can move it to the Takaro mod. Servers imported from CSMM start on this older connection
+too.
 
-This needs connector version `7d2d-v0.4.0` or newer, and a Takaro that offers Connector Migration
-(the **Migrate to connector** action on the game server). The connector tells Takaro that it can
-take over a 7 Days to Die server (`migration.native` for game `7d2d`); Takaro refuses the migration
-for any connector that does not.
+It stays **the same server in Takaro**: your players, currency, roles, bans, shop and modules all
+stay. You do not export anything, and you can go back within 14 days. Takaro calls this a Connector
+Migration.
 
-1. In Takaro, open the existing 7 Days to Die game server and choose **Migrate to connector**.
-   Takaro shows a registration token and an identity token. The server keeps running on the
-   built-in connection while the migration is pending, and you can cancel it there at any time.
-2. Stop the game server and install the connector ([README](README.md), Install steps 2 and 3).
-3. Put both tokens in `<server>/Takaro/Config.xml`:
+You need the **Manage Game Servers** permission in Takaro, access to your server's files, and
+version 0.4.0 or newer of the mod.
 
-   ```xml
-   <Takaro>
-     <WebSocket>
-       <Url>wss://connect.takaro.io/</Url>
-       <IdentityToken>identity-token-from-takaro</IdentityToken>
-       <RegistrationToken>registration-token-from-takaro</RegistrationToken>
-       <Enabled>true</Enabled>
-       <ReconnectIntervalSeconds>2</ReconnectIntervalSeconds>
-     </WebSocket>
-   </Takaro>
-   ```
+## 1. Start the move in Takaro
 
-   If the file already exists because the connector ran before, **replace** the `IdentityToken` it
-   generated with the one Takaro issued. Keeping the generated one makes Takaro create a second,
-   separate game server.
-4. Start the server. The connector's log shows
-   `Takaro accepted identify: game server <id>, protocol version 1`, and the same game server in
-   Takaro is now connector-based.
-5. Check the migration report on the game server in Takaro: it lists which players were matched to
-   existing profiles and which are new. A large number of new players means something is wrong; revert.
-6. To revert, use Takaro within 14 days of the migration. Afterwards stop the server and remove
-   `Mods/Takaro` (or set `<Enabled>false</Enabled>`); otherwise the connector connects again with the
-   same identity token and Takaro registers it as a new, separate game server.
+1. In Takaro, open **Servers**.
+2. Open the menu at the end of your server's row and select **Migrate to connector**.
+3. Select **Copy config**. This copies two tokens: a registration token, which links the server to
+   your account, and an identity token, which says which server it is.
 
-Players already known to Takaro from the built-in integration are recognised by their Steam, Xbox
-or Epic id and keep their profile. For Steam and Xbox players the connector sends the Steam or Xbox
-id but not the game's Epic id, which differs per game; the Epic id is sent only for players who join
-through the Epic store. If an older version of this connector already created a second profile for
-a player (one with an empty Steam ID), delete that second profile in Takaro once; until then Takaro
-ignores that player's events.
+Your server keeps running on the older connection until the mod connects. Closed the window? Open
+the server's **Overview** and select **Show connector config**. Changed your mind? Select
+**Cancel migration…** there.
 
-If Takaro refuses the connection the log says why:
+## 2. Put the mod on your server
 
-```
-Takaro rejected identify (unsupported): Connector does not support migration of this GameServer: ...
+Do steps 2 and 3 of the [install guide](README.md#install): download the zip for your game version,
+stop the server and put the `Takaro` folder in `Mods`. **Do not start the server yet.**
+
+## 3. Paste both tokens
+
+The settings go in `<server>/Takaro/Config.xml`. That `Takaro` folder sits **next to** `Mods`, not
+inside it.
+
+- **No such file yet?** Create the `Takaro` folder and an empty `Config.xml` in it, paste what you
+  copied and save.
+- **The file is already there?** Then the mod ran before. Replace both tokens in it with the ones
+  from Takaro.
+
+It should look like this, with your own tokens. A line `<Url>wss://connect.takaro.io/</Url>` may be
+there too; keep it.
+
+```xml
+<Takaro>
+  <WebSocket>
+    <RegistrationToken>registration-token-from-takaro</RegistrationToken>
+    <IdentityToken>identity-token-from-takaro</IdentityToken>
+    <Enabled>true</Enabled>
+    <ReconnectIntervalSeconds>30</ReconnectIntervalSeconds>
+  </WebSocket>
+</Takaro>
 ```
 
-means the connector is too old for Connector Migration: update it. A second game server appearing
-in Takaro means the `IdentityToken` was not replaced in step 3: delete the new game server, paste
-Takaro's token and restart (two game servers cannot be merged).
+**Do not keep an identity token the mod made up itself.** With that one, Takaro adds a second,
+separate server.
+
+## 4. Start the server and check
+
+1. Start the server.
+2. Open the server's **Overview** in Takaro. It now says **Migrated to the connector on** with
+   today's date.
+3. Look at the numbers under it. As players join, they should count under **Players matched**. Many
+   **New players** who are really your regulars means something is wrong: go back, as described below.
+
+Leave Allocs Server Fixes and the web API port as they are for the first 14 days, because going back
+needs them. After that the Takaro mod does not need them.
+
+## Going back to the older connection
+
+You can do this within 14 days of the move.
+
+1. On the server's **Overview** in Takaro, select **Revert…** and confirm.
+2. Stop the game server.
+3. Delete `<server>/Mods/Takaro/`, or set `<Enabled>false</Enabled>` in `Config.xml`.
+4. Start the game server.
+
+Do not skip step 3: otherwise the mod keeps trying to connect with a token Takaro no longer
+accepts, and the log fills with `Takaro rejected identify`.
+
+## When something goes wrong
+
+| What you see | What to do |
+|---|---|
+| A second server appears in Takaro | The identity token was not replaced in step 3. Delete the new server in Takaro, paste Takaro's identity token and restart. Two servers cannot be merged. |
+| `Takaro rejected identify (unsupported): Connector does not support migration of this GameServer` in the log, or **The connector does not support migration — update the mod** in Takaro | The mod is too old. Install the latest version. |
+| A regular player's events are missing | An older version of the mod may have made a second profile for them, with an empty Steam ID. Delete that second profile in Takaro once. |
+
+## How Takaro recognizes your players
+
+Takaro matches players by their Steam, Xbox or Epic id, so they keep their profile. For Steam and
+Xbox players the mod sends the Steam or Xbox id, but not the game's Epic id, which differs per game.
+The Epic id is sent only for players who join through the Epic store.
