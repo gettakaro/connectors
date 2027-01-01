@@ -29,7 +29,7 @@ namespace TakaroSpaceEngineers
     /// </summary>
     public sealed class TakaroPlugin : IPlugin
     {
-        public const string Version = "0.1.0"; // x-release-please-version
+        public const string Version = "0.1.1"; // x-release-please-version
 
         readonly SpaceEngineersGame _game = new SpaceEngineersGame();
         FileLog _log;
