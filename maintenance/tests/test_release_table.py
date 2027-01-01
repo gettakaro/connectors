@@ -39,7 +39,7 @@ def _record() -> dict[str, Any]:
 def test_each_row_leads_with_the_server_build_it_is_for() -> None:
     table = render_table(_record())
 
-    assert "| your server build | download |" in table
+    assert "| your server build | download | sha256 |" in table
     assert "| 3.4.0.b9 | [takaro-7d2d-mod-3.4.0.b9-0.7.1.zip]" in table
     assert "| 3.2.0.b10 | [takaro-7d2d-mod-3.2.0.b10-0.7.1.zip]" in table
 
@@ -90,3 +90,20 @@ def test_an_existing_table_is_replaced_where_it_is() -> None:
     body = merge_body(existing, "NEW")
 
     assert body == f"## Changelog\n\n{ASSETS_BEGIN}\nNEW\n{ASSETS_END}\n"
+
+
+def test_no_maintainer_terms_and_reports_are_labelled_by_build() -> None:
+    record = _record()
+    record["assets"] = [
+        {
+            "kind": "verify-report",
+            "name": "takaro-7d2d-0.7.1.verify-linux-3.4.0.b9.json",
+            "url": "https://example.invalid/report",
+        }
+    ]
+
+    table = render_table(record)
+
+    assert "linux-" not in table
+    assert "| target |" not in table and "verified" not in table.split("Also:")[0]
+    assert "[3.4.0.b9](https://example.invalid/report)" in table
