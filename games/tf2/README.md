@@ -90,9 +90,4 @@ Checked on TF2 server version 11345174 (Steam build 27429231), 2026-12-20. ✅ w
 | Modules | ✅ | |
 | Timed bans | ⚠️ | Takaro shows a synced ban without its end date. |
 
-## Known issues
-
-- On a Linux server, connection, player list, chat, teleport and locations are checked; the other
-  rows are untested there.
-
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
