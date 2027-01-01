@@ -55,6 +55,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     _register_assemble(subcommands)
     _register_publish(subcommands)
     _register_verify(subcommands)
+    _register_retable(subcommands)
 
 
 def _add_github_arguments(parser: argparse.ArgumentParser) -> None:
@@ -328,4 +329,49 @@ def _verify(args: Any) -> int:
         )
 
     output.emit("release verify", True, **document)
+    return OK
+
+
+# -- retable -----------------------------------------------------------------------------
+
+
+def _register_retable(subcommands: argparse._SubParsersAction) -> None:
+    parser = subcommands.add_parser(
+        "retable",
+        help="re-render the download table of a published release from its own compatibility record",
+    )
+    parser.add_argument("--tag", required=True)
+    parser.add_argument("--connector", default=None, help="narrows which compatibility record is expected")
+    parser.add_argument("--write", action="store_true", help="update the release body (default: only report)")
+    _add_github_arguments(parser)
+    parser.set_defaults(handler=_retable, op="release retable")
+
+
+def _retable(args: Any) -> int:
+    """Only the block between the asset markers changes; release-please's notes stay as they are.
+
+    The table is rebuilt from the compatibility record the release already carries, after the
+    release is verified, so the rows can only ever describe the files that are really there.
+    """
+    repo = github.resolve_repo(args.repo, paths.repo_root())
+    client = ReleaseClient(github.GitHub(repo, github.resolve_token(args.token), args.api_url))
+    release = client.find_release(args.tag)
+    if release is None:
+        raise VerificationFailed(f"no release for tag {args.tag} on {repo}", tag=args.tag)
+    document = channels.verify_release(client, release, connector=args.connector)
+    existing = str(release.get("body") or "")
+    if channels.ASSETS_BEGIN not in existing or channels.ASSETS_END not in existing:
+        raise UsageError(f"{args.tag} has no generated download table to re-render", tag=args.tag)
+    body = channels.merge_body(existing, channels.render_table(document["record"]))
+    changed = body != existing
+    if changed and args.write:
+        client.update(int(release["id"]), tag_name=args.tag, body=body)
+    output.emit(
+        "release retable",
+        True,
+        tag=args.tag,
+        repo=repo,
+        wouldChange=changed,
+        changed=bool(changed and args.write),
+    )
     return OK
