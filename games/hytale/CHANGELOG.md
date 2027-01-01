@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/gettakaro/connectors/compare/hytale-v1.2.1...hytale-v1.2.2) (2027-01-01)
+
+
+### Documentation
+
+* no operating system where a connector works on both ([#1488](https://github.com/gettakaro/connectors/issues/1488)) ([a492100](https://github.com/gettakaro/connectors/commit/a49210001848ded3ae854e2a5af0f50076da7e5b))
+
 ## [1.2.1](https://github.com/gettakaro/connectors/compare/hytale-v1.2.0...hytale-v1.2.1) (2026-12-20)
 
 
