@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.1](https://github.com/gettakaro/connectors/compare/tf2-v0.7.0...tf2-v0.7.1) (2027-01-01)
+
+
+### Documentation
+
+* no operating system where a connector works on both ([#1488](https://github.com/gettakaro/connectors/issues/1488)) ([a492100](https://github.com/gettakaro/connectors/commit/a49210001848ded3ae854e2a5af0f50076da7e5b))
+
 ## [0.7.0](https://github.com/gettakaro/connectors/compare/tf2-v0.6.0...tf2-v0.7.0) (2026-12-20)
 
 
