@@ -86,34 +86,35 @@ def render_table(record: dict[str, Any]) -> str:
     repo = str(record["source"]["repo"])
     tag = str(record["tag"])
     lines: list[str] = []
-    if record["mode"] == "catalog" and record["targets"]:
-        # Admins read this as "my server build -> this file", so the build leads (#756). The
-        # operating system is named only when the release has separate files per OS: a file that
-        # fits every server must not read as "Linux only".
-        targets = record["targets"]
-        per_os = len({str(entry["platform"]) for entry in targets.values()}) > 1
+    targets: dict[str, Any] = record["targets"] if record["mode"] == "catalog" else {}
+    # Admins read this as "my server build -> this file", so the build leads (#756). The
+    # operating system is named only when the release has separate files per OS: a file that
+    # fits every server must not read as "Linux only". Target ids and verification levels are
+    # maintainer terms; they live in the compat record, not in the table a server owner reads.
+    per_os = len({str(entry["platform"]) for entry in targets.values()}) > 1
 
-        def build(entry: dict[str, Any]) -> str:
-            platform = str(entry.get("platform", ""))
-            revision = str(entry.get("revision", ""))
-            return (f"{platform.capitalize()} {revision}" if per_os else revision).strip()
+    def build(entry: dict[str, Any]) -> str:
+        platform = str(entry.get("platform", ""))
+        revision = str(entry.get("revision", ""))
+        return (f"{platform.capitalize()} {revision}" if per_os else revision).strip()
 
+    def label(target_id: str) -> str:
+        entry = targets.get(target_id)
+        return build(entry) if entry else target_id
+
+    if targets:
         lines.append("Download the file for your server build:")
         lines.append("")
-        lines.append("| your server build | download | sha256 | verified |")
-        lines.append("|---|---|---|---|")
+        lines.append("| your server build | download | sha256 |")
+        lines.append("|---|---|---|")
         for _target_id, entry in sorted(targets.items()):
-            verified = _verified_cell(entry["verification"])
             for artifact in entry["artifacts"]:
                 lines.append(
-                    f"| {build(entry)} | "
-                    f"[{artifact['name']}]({artifact['url']}) | `{artifact['sha256'][:12]}` | {verified} |"
+                    f"| {build(entry)} | [{artifact['name']}]({artifact['url']}) | `{artifact['sha256'][:12]}` |"
                 )
         for name, alias in sorted(record["aliases"].items()):
             url = compat_record.download_url(repo, tag, name)
-            target = targets.get(alias["target"]) or {}
-            label = build(target) or alias["target"]
-            lines.append(f"| {label} (old name) | [{name}]({url}) | `{alias['sha256'][:12]}` | copy of {alias['of']} |")
+            lines.append(f"| {label(str(alias['target']))} (old name) | [{name}]({url}) | `{alias['sha256'][:12]}` |")
     else:
         for asset in sorted(record["assets"], key=lambda a: str(a["name"])):
             lines.append(f"- [`{asset['name']}`]({asset['url']}) — `{asset['sha256'][:12]}`")
@@ -125,19 +126,12 @@ def render_table(record: dict[str, Any]) -> str:
     reports = [a for a in record["assets"] if a["kind"] == "verify-report"]
     if reports:
         joined = ", ".join(
-            f"[{a['name'].rsplit('.verify-', 1)[-1].removesuffix('.json')}]({a['url']})" for a in reports
+            f"[{label(a['name'].rsplit('.verify-', 1)[-1].removesuffix('.json'))}]({a['url']})" for a in reports
         )
         extras.append(f"verify reports: {joined}")
     lines.append("")
     lines.append("Also: " + " · ".join(extras))
     return "\n".join(lines)
-
-
-def _verified_cell(verification: dict[str, Any]) -> str:
-    executed = verification.get("executed")
-    if not executed:
-        return f"not required (`{verification['required']}`)"
-    return f"{executed} ({verification.get('takaro') or 'local'})"
 
 
 def merge_body(existing: str, block: str) -> str:

@@ -362,7 +362,8 @@ def _retable(args: Any) -> int:
     existing = str(release.get("body") or "")
     if channels.ASSETS_BEGIN not in existing or channels.ASSETS_END not in existing:
         raise UsageError(f"{args.tag} has no generated download table to re-render", tag=args.tag)
-    body = channels.merge_body(existing, channels.render_table(document["record"]))
+    block = channels.render_table(document["record"])
+    body = channels.merge_body(existing, block)
     changed = body != existing
     if changed and args.write:
         client.update(int(release["id"]), tag_name=args.tag, body=body)
@@ -373,5 +374,6 @@ def _retable(args: Any) -> int:
         repo=repo,
         wouldChange=changed,
         changed=bool(changed and args.write),
+        block=block,
     )
     return OK

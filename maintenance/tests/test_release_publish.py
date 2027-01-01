@@ -260,7 +260,8 @@ def test_stable_puts_the_asset_table_first_once_and_keeps_release_notes(
     assert once.rstrip().endswith(notes)
     assert once.count("<!-- takaro-maint:assets:begin -->") == 1
     assert built.targets["fabric-26.2"]["file"] in once
-    assert "protocol (local)" in once
+    # Verification levels are maintainer terms: the compat record carries them, the table does not.
+    assert "protocol (local)" not in once
 
 
 def test_patching_the_draft_keeps_its_tag(
