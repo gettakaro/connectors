@@ -1,12 +1,12 @@
 # Takaro Voxel Turf Connector
 
-A server mod plus a small relay program for Voxel Turf dedicated servers, tested on Windows, that
-connect the server to Takaro. Players do not install anything.
+A server mod plus a small relay program for Voxel Turf dedicated servers that
+connect the server to Takaro. It needs a Windows server. Players do not install anything.
 
 ## Install
 
-You need: a Voxel Turf dedicated server (the "Voxel Turf Dedicated Server" tool, Steam app 526340,
-tested on Windows) and a Takaro game server of type Generic with its registration token.
+You need: a Voxel Turf dedicated server (the "Voxel Turf Dedicated Server" tool, Steam app 526340)
+and a Takaro game server of type Generic with its registration token.
 
 ### 1. Download
 
@@ -60,7 +60,7 @@ token shows `Takaro rejected identify` in the same log.
 
 ## What works, what doesn't
 
-Checked on Voxel Turf 1.9.10 (Windows server), 2026-12-16. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Voxel Turf 1.9.10, 2026-12-16. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

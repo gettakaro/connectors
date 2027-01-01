@@ -1,7 +1,7 @@
 # Takaro Garry's Mod Connector
 
-A server addon that connects a Garry's Mod dedicated server (Linux or Windows) to Takaro. Players do
-not install anything.
+A server addon that connects a Garry's Mod dedicated server to Takaro. Players do not install
+anything.
 
 ## Install
 
@@ -55,7 +55,7 @@ Takaro. With a wrong token it shows `[Takaro] Takaro rejected identify`.
 
 ## What works, what doesn't
 
-Checked on Garry's Mod 2026.04.29 (Steam build 27128718) on Linux and Windows, 2026-12-08. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Garry's Mod 2026.04.29 (Steam build 27128718), 2026-12-08. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

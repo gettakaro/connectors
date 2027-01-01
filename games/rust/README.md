@@ -1,7 +1,7 @@
 # Takaro Rust Connector
 
-One plugin file for **Carbon** or **Oxide/uMod** that connects a Rust dedicated server (Linux or
-Windows) to Takaro. Players do not install anything.
+One plugin file for **Carbon** or **Oxide/uMod** that connects a Rust dedicated server to
+Takaro. Players do not install anything.
 
 ## Install
 

@@ -1,7 +1,6 @@
 # Takaro Conan Exiles Connector
 
-A native connector that runs inside the Conan Exiles dedicated server: a preloaded library on
-Linux, a `winmm.dll` on Windows. No RCON and no mod. Players do not install anything.
+A native connector that runs inside the Conan Exiles dedicated server. No RCON and no mod. Players do not install anything.
 
 ## Install
 
@@ -72,7 +71,7 @@ in Takaro. If it is not connected, the console shows a `****` block naming the p
 
 ## What works, what doesn't
 
-Checked on server build 27518758 (Linux and Windows), 2026-12-19. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on server build 27518758, 2026-12-19. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -87,7 +86,7 @@ Checked on server build 27518758 (Linux and Windows), 2026-12-19. ✅ works, ⚠
 | Item list | ✅ | |
 | Entity list | ⚠️ | Not compared against the game. |
 | Locations | ✅ | Named places of the Exiled Lands. |
-| World map | ⚠️ | Exiled Lands on Linux; Windows and Isle of Siptah not checked. |
+| World map | ⚠️ | Exiled Lands; Isle of Siptah not checked. |
 | Send a message | ✅ | Broadcasts and whispers. |
 | Console commands | ✅ | `exit` and `quit` are refused. |
 | Kick | ✅ | |

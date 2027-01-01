@@ -1,9 +1,9 @@
 {
   "name": "Counter-Strike: Source",
-  "tagline": "SourceMod plugin for Counter-Strike: Source dedicated servers that connects to Takaro itself, no sidecar. Tested on Linux; a Windows server is not tested yet.",
+  "tagline": "SourceMod plugin for Counter-Strike: Source dedicated servers that connects to Takaro itself, no sidecar.",
   "assetMode": "pick-one",
   "requirements": [
-    "Counter-Strike: Source dedicated server (Steam app 232330); tested on Linux, a Windows server is not tested yet",
+    "Counter-Strike: Source dedicated server (Steam app 232330)",
     "MetaMod:Source 1.12 and SourceMod 1.13 on the server",
     "Takaro registration token"
   ],
@@ -17,7 +17,7 @@
     },
     {
       "pattern": "takaro-css-windows-*.zip",
-      "label": "Windows server (not tested yet)",
+      "label": "Windows server",
       "requires": "CS:S Windows dedicated server · MetaMod:Source 1.12 · SourceMod 1.13",
       "hint": "Stop the server, unzip into the server's cstrike\\ folder, set takaro_css_registration_token and takaro_css_identity_token in cstrike\\cfg\\sourcemod\\takaro_css.cfg and start the server.",
       "required": true

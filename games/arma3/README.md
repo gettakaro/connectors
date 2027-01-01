@@ -1,6 +1,6 @@
 # Takaro Arma 3 Connector
 
-A server mod for Arma 3 dedicated servers on Linux and Windows that connects the server to Takaro
+A server mod for Arma 3 dedicated servers that connects the server to Takaro
 by itself, without BattlEye RCon or an extra program. Players do not install anything.
 
 ## Install
@@ -10,8 +10,7 @@ change, and a Takaro game server of type Generic with its registration token.
 
 ### 1. Download
 
-From https://takaro.io/connectors/arma3, download `takaro-arma3-25600558-<version>.zip`. The same file
-works on Linux and Windows.
+From https://takaro.io/connectors/arma3, download `takaro-arma3-25600558-<version>.zip`.
 
 ### 2. Install
 
@@ -63,7 +62,7 @@ online in Takaro. A wrong token shows `Takaro rejected identify` in the same log
 
 ## What works, what doesn't
 
-Checked on Arma 3 2.22 (Linux and Windows server), 2026-12-08. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Arma 3 2.22, 2026-12-08. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -88,7 +87,7 @@ Checked on Arma 3 2.22 (Linux and Windows server), 2026-12-08. ✅ works, ⚠️
 | Chat messages | ✅ | Global and direct chat as global; side, command, group and vehicle chat as team |
 | Player death | ✅ | |
 | Entity killed | ✅ | Soldiers, animals and vehicles, with the weapon |
-| Server log lines | ⚠️ | At most 60 lines a minute by default; see Known issues for Linux |
+| Server log lines | ⚠️ | At most 60 lines a minute by default; see Known issues |
 | Discord chat bridge | ✅ | |
 | Modules | ✅ | |
 | Player progression | ❌ | Arma 3 has no levels or skills |

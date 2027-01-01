@@ -40,8 +40,28 @@ def test_each_row_leads_with_the_server_build_it_is_for() -> None:
     table = render_table(_record())
 
     assert "| your server build | download |" in table
-    assert "| linux 3.4.0.b9 | [takaro-7d2d-mod-3.4.0.b9-0.7.1.zip]" in table
-    assert "| linux 3.2.0.b10 | [takaro-7d2d-mod-3.2.0.b10-0.7.1.zip]" in table
+    assert "| 3.4.0.b9 | [takaro-7d2d-mod-3.4.0.b9-0.7.1.zip]" in table
+    assert "| 3.2.0.b10 | [takaro-7d2d-mod-3.2.0.b10-0.7.1.zip]" in table
+
+
+def test_one_file_for_every_os_names_no_os() -> None:
+    table = render_table(_record()).lower()
+
+    assert "linux" not in table.replace("takaro-7d2d", "")
+
+
+def test_separate_files_per_os_name_the_os() -> None:
+    record = _record()
+    record["targets"]["windows-3.4.0.b9"] = {
+        **record["targets"]["linux-3.4.0.b9"],
+        "platform": "windows",
+        "artifacts": [{"name": "w.zip", "url": "https://example.invalid/w.zip", "sha256": "ef" * 32}],
+    }
+
+    table = render_table(record)
+
+    assert "| Windows 3.4.0.b9 | [w.zip]" in table
+    assert "| Linux 3.4.0.b9 | [takaro-7d2d-mod-3.4.0.b9-0.7.1.zip]" in table
 
 
 def test_an_old_name_row_says_which_build_it_copies() -> None:
@@ -54,7 +74,7 @@ def test_an_old_name_row_says_which_build_it_copies() -> None:
         }
     }
 
-    assert "| linux 3.2.0.b10 (old name) | [takaro-7d2d-mod.zip]" in render_table(record)
+    assert "| 3.2.0.b10 (old name) | [takaro-7d2d-mod.zip]" in render_table(record)
 
 
 def test_a_new_body_puts_the_download_table_before_the_changelog() -> None:

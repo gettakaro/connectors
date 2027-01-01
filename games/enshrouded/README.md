@@ -1,7 +1,7 @@
 # Takaro Enshrouded Connector
 
-One file, `dbghelp.dll`, that connects an Enshrouded dedicated server (Windows, or Linux under
-Proton) to Takaro. Players do not install anything.
+One file, `dbghelp.dll`, that connects an Enshrouded dedicated server to
+Takaro. Players do not install anything.
 
 ## Install
 
@@ -12,8 +12,8 @@ or **1321983**, **1317040** or **1313305**, and a Takaro game server of type **G
 ### 1. Download
 
 From https://takaro.io/connectors/enshrouded, download
-`takaro-enshrouded-plugin-proton-1326332-<version>.zip`. It works on every supported build, on
-Windows and under Proton. Do not use the `enshrouded-dev` or `pr-*` pre-releases.
+`takaro-enshrouded-plugin-proton-1326332-<version>.zip`. It is one file for every supported
+build and every server. Do not use the `enshrouded-dev` or `pr-*` pre-releases.
 
 ### 2. Install
 

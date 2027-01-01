@@ -1,6 +1,6 @@
 # Takaro Terraria Connector
 
-Connects a Terraria server running **TShock** (Linux or Windows) to Takaro with two server-side
+Connects a Terraria server running **TShock** to Takaro with two server-side
 parts: a TShock plugin and a bridge that runs next to the server. Install both. Players do not
 install anything.
 

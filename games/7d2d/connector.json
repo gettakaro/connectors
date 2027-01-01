@@ -3,7 +3,7 @@
   "tagline": "Server-side mod that connects a 7 Days to Die dedicated server to Takaro.",
   "assetMode": "pick-one",
   "requirements": [
-    "7 Days to Die dedicated server (Linux or Windows)",
+    "7 Days to Die dedicated server",
     "Takaro registration token"
   ],
   "assets": [

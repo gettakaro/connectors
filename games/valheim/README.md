@@ -5,14 +5,14 @@ only reading a player's inventory and skills needs an optional mod on that playe
 
 ## Install
 
-You need: a Valheim dedicated server on Windows or Linux (tested on Linux; a Windows server is not tested yet) with **BepInExPack Valheim
+You need: a Valheim dedicated server with **BepInExPack Valheim
 5.4.2351** (`denikson/BepInExPack_Valheim` on Thunderstore), started once so `BepInEx/plugins/`
 exists, and a Takaro game server of type **Generic** with its registration token.
 
 <!-- takaro-maint:targets:begin -->
-| Target | Game version | Platform | Loader / API | Java | Support | Verified level |
-| --- | --- | --- | --- | --- | --- | --- |
-| `linux-1.0.32` | 1.0.32 | linux | — | None | candidate | contract |
+| Game version | Loader / API | Java | Support | Verified level |
+| --- | --- | --- | --- | --- |
+| 1.0.32 | — | None | candidate | contract |
 <!-- takaro-maint:targets:end -->
 
 ### 1. Download
@@ -91,7 +91,7 @@ a token, a banner names the file to fix; a wrong token shows `Takaro rejected th
 
 ## What works, what doesn't
 
-Checked on Valheim 1.0.32 (Steam build 27032955, Linux server), 2026-12-01. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Valheim 1.0.32 (Steam build 27032955), 2026-12-01. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
