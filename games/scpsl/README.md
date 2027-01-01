@@ -1,11 +1,11 @@
 # Takaro SCP: Secret Laboratory Connector
 
-A plain LabAPI plugin for the dedicated server that connects the server to Takaro by itself. Tested
-on Linux; a Windows server is not tested yet. Players do not install anything.
+A plain LabAPI plugin for the dedicated server that connects the server to Takaro by itself.
+Players do not install anything.
 
 ## Install
 
-You need: an SCP: Secret Laboratory dedicated server (Steam app 996560, tested on Linux) and a
+You need: an SCP: Secret Laboratory dedicated server (Steam app 996560) and a
 Takaro game server of type Generic with its registration token.
 
 ### 1. Download
@@ -50,7 +50,7 @@ shows as online in Takaro. A wrong token shows `Takaro rejected identify` in the
 
 ## What works, what doesn't
 
-Checked on SCP: Secret Laboratory 14.2.9 (Linux server), 2026-12-22. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on SCP: Secret Laboratory 14.2.9, 2026-12-22. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

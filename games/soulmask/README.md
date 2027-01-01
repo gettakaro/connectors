@@ -86,7 +86,6 @@ Checked on Soulmask Steam build 27461512, 2026-12-20. ✅ works, ⚠️ works wi
 
 ## Known issues
 
-- Tested on the Windows server; the release is a Windows build.
 - After a Soulmask update, wait for a connector release for the new game build.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

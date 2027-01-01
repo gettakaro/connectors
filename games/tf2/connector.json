@@ -1,9 +1,9 @@
 {
   "name": "Team Fortress 2",
-  "tagline": "SourceMod plugin for Team Fortress 2 dedicated servers (Windows or Linux) that connects to Takaro itself, no sidecar.",
+  "tagline": "SourceMod plugin for Team Fortress 2 dedicated servers that connects to Takaro itself, no sidecar.",
   "assetMode": "pick-one",
   "requirements": [
-    "Team Fortress 2 dedicated server (Steam app 232250) on Windows or Linux",
+    "Team Fortress 2 dedicated server (Steam app 232250)",
     "MetaMod:Source 1.12 and SourceMod 1.13 on the server",
     "Takaro registration token"
   ],

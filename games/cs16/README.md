@@ -1,7 +1,7 @@
 # Takaro Counter-Strike 1.6 Connector
 
-A Metamod plugin that connects a Counter-Strike 1.6 dedicated server to Takaro. Tested on Linux and
-Windows servers. Players do not install anything.
+A Metamod plugin that connects a Counter-Strike 1.6 dedicated server to Takaro. Players do not install
+anything.
 
 ## Install
 
@@ -15,8 +15,7 @@ that name in the `gamedll_linux` line of `cstrike/liblist.gam`.
 
 ### 1. Download
 
-From https://takaro.io/connectors/cs16, download `takaro-cs16-<build>-<version>.zip`. The same zip serves Linux and
-Windows servers.
+From https://takaro.io/connectors/cs16, download `takaro-cs16-<build>-<version>.zip`. One zip for every server.
 
 ### 2. Install
 
@@ -64,7 +63,7 @@ token shows up there as an error from Takaro.
 
 ## What works, what doesn't
 
-Checked on ReHLDS 3.15 (Linux and Windows), 2026-12-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on ReHLDS 3.15, 2026-12-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

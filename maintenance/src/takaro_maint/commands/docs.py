@@ -41,14 +41,26 @@ def render_block(game_id: str) -> str:
         (t for t in catalog.game(game_id).targets if t.status != "retired"),
         key=lambda t: t.id,
     )
-    rows = [
-        "| Target | Game version | Platform | Loader / API | Java | Support | Verified level |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
-    ]
+    # A target named after one operating system ("linux-1.0.32") reads as "Linux only" when the
+    # same file fits every server, so the OS columns show only when the files differ per OS.
+    platforms = {str(t.platform) for t in targets}
+    hide_os = len(platforms) == 1 and platforms <= {"linux", "windows"}
+    if hide_os:
+        rows = [
+            "| Game version | Loader / API | Java | Support | Verified level |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+    else:
+        rows = [
+            "| Target | Game version | Platform | Loader / API | Java | Support | Verified level |",
+            "| --- | --- | --- | --- | --- | --- | --- |",
+        ]
     for target in targets:
         record = target.record
+        lead = "" if hide_os else f"| `{target.id}` "
+        platform = "" if hide_os else f"| {target.platform} "
         rows.append(
-            f"| `{target.id}` | {target.revision} | {target.platform} | {_loader_cell(record)} "
+            f"{lead}| {target.revision} {platform}| {_loader_cell(record)} "
             f"| {record['runtime']['java']} | {target.status} | {record['verification']['required']} |"
         )
     return "\n".join(rows)

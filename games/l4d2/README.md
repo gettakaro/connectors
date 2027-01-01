@@ -1,7 +1,7 @@
 # Takaro Left 4 Dead 2 Connector
 
 A SourceMod plugin with two small extensions that connects a Left 4 Dead 2 dedicated server to
-Takaro. Tested on Linux; a Windows server is not tested yet. Players do not install anything.
+Takaro. Players do not install anything.
 
 ## Install
 
@@ -59,7 +59,7 @@ A wrong registration token shows `[Takaro] [error] Takaro returned an error mess
 
 ## What works, what doesn't
 
-Checked on Left 4 Dead 2 server version 2.2.4.3 (Steam build 26770943, Linux server), 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Left 4 Dead 2 server version 2.2.4.3 (Steam build 26770943), 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

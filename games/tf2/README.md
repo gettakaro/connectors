@@ -1,7 +1,7 @@
 # Takaro Team Fortress 2 Connector
 
 A SourceMod plugin with two small extensions that connects a Team Fortress 2 dedicated server
-(Windows or Linux) to Takaro. Players do not install anything.
+to Takaro. Players do not install anything.
 
 ## Install
 
@@ -58,14 +58,14 @@ online in Takaro.
 
 ## What works, what doesn't
 
-Checked on TF2 server version 11345174 (Steam build 27429231, Windows and Linux servers), 2026-12-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on TF2 server version 11345174 (Steam build 27429231), 2026-12-20. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
 | Connection | ✅ | A dropped connection is back within about 2 s. |
 | Player list | ✅ | SteamID64, IP and ping. |
 | Player location | ✅ | |
-| Live player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. Tested on Windows and Linux. |
+| Live player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. |
 | Teleport | ✅ | |
 | Player inventory | ⚠️ | Equipped weapons only. |
 | Player levels and skills | ❌ | A TF2 server has no player level to read. Casual and Competitive ranks stay with Valve's matchmaking, and scores reset every match. |

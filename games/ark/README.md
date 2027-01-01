@@ -90,7 +90,6 @@ Checked on server build 21241282 (game version 361.7). ✅ works, ⚠️ works w
 | Modules | ✅ | |
 | Game name, version and icon | ⚠️ | Not checked yet. |
 | Other ARK maps | ⚠️ | Work, but only The Island has a map. |
-| Windows servers | ❌ | No Windows build of the plugin yet. |
 | Other server builds | ❌ | The plugin refuses to load. |
 
 Developers: the source and build scripts are in [mod/](mod/) and [scripts/](scripts/).

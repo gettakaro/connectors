@@ -1,7 +1,7 @@
 # Takaro Project Zomboid Connector
 
-A Java agent (`-javaagent` jar) that runs inside a Project Zomboid Build 42 dedicated server on
-Linux or Windows. Players do not install anything, and there is no Workshop item.
+A Java agent (`-javaagent` jar) that runs inside a Project Zomboid Build 42 dedicated server.
+Players do not install anything, and there is no Workshop item.
 
 ## Install
 
@@ -13,7 +13,7 @@ you can change (an environment variable or the start script), and a Takaro game 
 
 From https://takaro.io/connectors/zomboid, download
 **`takaro-zomboid-agent-linux-<game build>-<version>.jar`** (for example
-`takaro-zomboid-agent-linux-42.23.0-<version>.jar`; it also works on Windows). Do not use the
+`takaro-zomboid-agent-linux-42.23.0-<version>.jar`; the same jar fits every server). Do not use the
 `zomboid-dev` or `pr-…` pre-releases.
 
 ### 2. Install
@@ -90,7 +90,7 @@ Checked on Project Zomboid 42.23.0 (bda9fe80f6), 2026-12-14. ✅ works, ⚠️ w
 | Shut down the server | ✅ | Saves and quits; the game can take about two minutes to exit. |
 | Player joined / left | ✅ | |
 | Chat messages | ✅ | |
-| Player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. Tested on Linux. |
+| Player positions | ✅ | Protocol v1 pushes current player positions every few seconds, so Takaro no longer polls each player. |
 | Player death | ✅ | |
 | Entity killed | ✅ | Zombie kills with the weapon. |
 | Server log lines | ⚠️ | Off by default (`logEvents=true`). |

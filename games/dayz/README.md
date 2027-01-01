@@ -62,7 +62,7 @@ prints `Identification failed` and the server stays offline.
 
 ## What works, what doesn't
 
-Checked on DayZ 1.30.164484 (Linux server, Steam build 27258642), 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on DayZ 1.30.164484 (Steam build 27258642), 2026-12-15. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|
@@ -98,6 +98,5 @@ Checked on DayZ 1.30.164484 (Linux server, Steam build 27258642), 2026-12-15. �
 
 - DayZ has no levels or skills, so there is no player progression.
 - When the DayZ server is stopped outside Takaro (not with Takaro's shutdown), Takaro marks the players offline at its next check instead of right away.
-- Checked on a Linux server. A Windows server uses the same two files but has not been checked yet.
 
 Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).

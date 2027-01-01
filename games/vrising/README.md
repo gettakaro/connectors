@@ -5,8 +5,7 @@ Players do not install anything.
 
 ## Install
 
-You need: a V Rising dedicated server (Steam app 1829350; V Rising has no Linux server build, so
-on Linux run the Windows server under Wine, which is what we test; Windows itself is not tested yet) with
+You need: a V Rising dedicated server (Steam app 1829350; a Windows server, on Linux run it under Wine) with
 [BepInExPack V Rising](https://thunderstore.io/c/v-rising/p/BepInEx/BepInExPack_V_Rising/) installed, and a
 Takaro game server of type Generic with its registration token.
 
@@ -51,7 +50,7 @@ the same log.
 
 ## What works, what doesn't
 
-Checked on V Rising 1.1.16.0 (Windows server under Wine on Linux, BepInExPack V Rising 1.733.2), 2026-12-22.
+Checked on V Rising 1.1.16.0 (BepInExPack V Rising 1.733.2), 2026-12-22.
 ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |

@@ -87,26 +87,34 @@ def render_table(record: dict[str, Any]) -> str:
     tag = str(record["tag"])
     lines: list[str] = []
     if record["mode"] == "catalog" and record["targets"]:
-        # Admins read this as "my server build -> this file", so the build leads (#756).
+        # Admins read this as "my server build -> this file", so the build leads (#756). The
+        # operating system is named only when the release has separate files per OS: a file that
+        # fits every server must not read as "Linux only".
+        targets = record["targets"]
+        per_os = len({str(entry["platform"]) for entry in targets.values()}) > 1
+
+        def build(entry: dict[str, Any]) -> str:
+            platform = str(entry.get("platform", ""))
+            revision = str(entry.get("revision", ""))
+            return (f"{platform.capitalize()} {revision}" if per_os else revision).strip()
+
         lines.append("Download the file for your server build:")
         lines.append("")
-        lines.append("| your server build | download | sha256 | target | verified |")
-        lines.append("|---|---|---|---|---|")
-        for target_id, entry in sorted(record["targets"].items()):
+        lines.append("| your server build | download | sha256 | verified |")
+        lines.append("|---|---|---|---|")
+        for _target_id, entry in sorted(targets.items()):
             verified = _verified_cell(entry["verification"])
             for artifact in entry["artifacts"]:
                 lines.append(
-                    f"| {entry['platform']} {entry['revision']} | "
-                    f"[{artifact['name']}]({artifact['url']}) | `{artifact['sha256'][:12]}` | "
-                    f"{target_id} | {verified} |"
+                    f"| {build(entry)} | "
+                    f"[{artifact['name']}]({artifact['url']}) | `{artifact['sha256'][:12]}` | {verified} |"
                 )
         for name, alias in sorted(record["aliases"].items()):
             url = compat_record.download_url(repo, tag, name)
-            target = record["targets"].get(alias["target"]) or {}
-            build = f"{target.get('platform', '')} {target.get('revision', '')}".strip() or alias["target"]
+            target = targets.get(alias["target"]) or {}
+            label = build(target) or alias["target"]
             lines.append(
-                f"| {build} (old name) | [{name}]({url}) | "
-                f"`{alias['sha256'][:12]}` | {alias['target']} | copy of {alias['of']} |"
+                f"| {label} (old name) | [{name}]({url}) | `{alias['sha256'][:12]}` | copy of {alias['of']} |"
             )
     else:
         for asset in sorted(record["assets"], key=lambda a: str(a["name"])):

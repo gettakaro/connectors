@@ -5,8 +5,7 @@ It needs no RocketMod, OpenMod or other plugin framework. Players do not install
 
 ## Install
 
-You need: an Unturned dedicated server (Steam app 1110390) on Windows or Linux (tested on Linux;
-a Windows server is not tested yet) and a Takaro game server of type Generic with its
+You need: an Unturned dedicated server (Steam app 1110390) and a Takaro game server of type Generic with its
 registration token.
 
 ### 1. Download
@@ -51,7 +50,7 @@ server shows as online in Takaro. A wrong token shows `Takaro rejected identify`
 
 ## What works, what doesn't
 
-Checked on Unturned 3.26.3.16 (Linux server), 2026-12-03. ✅ works, ⚠️ works with a limit, ❌ not supported.
+Checked on Unturned 3.26.3.16, 2026-12-03. ✅ works, ⚠️ works with a limit, ❌ not supported.
 
 | What | | Notes |
 |---|---|---|

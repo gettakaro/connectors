@@ -3,7 +3,7 @@
   "tagline": "Native connector for Space Engineers dedicated servers: one server plugin, loaded by the stock dedicated server, that connects to Takaro itself, no Torch and no sidecar.",
   "assetMode": "all",
   "requirements": [
-    "Space Engineers dedicated server (Steam app 298740) build named in the release; tested on Windows",
+    "Space Engineers dedicated server (Steam app 298740) build named in the release, on Windows",
     "File access to the server and its SpaceEngineers-Dedicated.cfg",
     "Takaro registration token"
   ],

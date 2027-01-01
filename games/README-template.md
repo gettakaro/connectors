@@ -8,12 +8,12 @@ for what CI checks.
 ````markdown
 # Takaro <Game> Connector
 
-<One sentence: what it is (plugin / mod / native library) and which server OS, as tested: see Rules.> Players do not
+<One sentence: what it is (plugin / mod / native library); an OS only if it needs one: see Rules.> Players do not
 install anything.
 
 ## Install
 
-You need: <server type and OS (tested on which; see Rules), framework or mod loader if any, a Takaro game server of type
+You need: <server type (an OS only if it needs one; see Rules), framework or mod loader if any, a Takaro game server of type
 Generic and its registration token>.
 
 ### 1. Download
@@ -23,7 +23,7 @@ server build, in one line or the generated target table. Use `<version>`, never 
 
 ### 2. Install
 
-<Where the files go: one code block with the path, plus a Linux / Windows difference if any.>
+<Where the files go: one code block with the path, plus a path per operating system only if they differ.>
 
 ### 3. Configure
 
@@ -104,11 +104,15 @@ Developers: see [DEVELOPMENT.md](DEVELOPMENT.md).
 - **One download place**: https://takaro.io/connectors/<id>. Mention the GitHub releases page at
   most once, as the alternative. No SHA256SUMS or legacy file names.
 - Keep generated blocks (`<!-- takaro-maint:targets:begin -->` … `end -->`) byte for byte.
-- **Say which server OS was tested; do not call a connector one-OS-only.** Write "Tested on Linux;
-  a Windows server is not tested yet". When the connector runs wherever the server runs (a managed
-  or scripted mod), write "Works on Windows and Linux (tested on Linux)". When there is no build of
-  the connector for the other OS yet, say "no Windows build yet". Use "only" solely when the other
-  OS is impossible (the game ships no server build for it) and say why. The same goes for
-  `connector.json`. CI (`scripts/check-platform-wording.sh`) fails on "only"-style wording without a
+- **No operating system where the connector works on both.** Server owners read any OS in the
+  <!-- platform-only: examples of the wording to avoid -->
+  text ("Linux and Windows", "tested on Linux", "a Windows server is not tested yet") as a doubt or
+  a limit, so leave it out: no OS in the first paragraph, "You need", Known issues, the "Checked on"
+  line or `connector.json` (tagline, requirements, asset `requires`). Install steps may name an OS
+  only where the files or paths really differ (two downloads, a path per OS).
+- **One plain line where the server really needs one OS**, for example "It needs a Windows
+  server." (the game ships no Linux server, or the connector has no build for the other OS yet),
+  and once in `connector.json`. Use "only" solely with the reason. CI
+  (`scripts/check-platform-wording.sh`) fails on tested-on wording and on "only" without a
   `<!-- platform-only: <reason> -->` marker on that line or the line above.
 - Plain, short sentences. No marketing.
