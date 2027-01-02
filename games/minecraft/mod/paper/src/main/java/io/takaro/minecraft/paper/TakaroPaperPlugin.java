@@ -2,6 +2,7 @@ package io.takaro.minecraft.paper;
 
 import io.takaro.minecraft.core.EventEmitter;
 import io.takaro.minecraft.core.GameAdapter;
+import io.takaro.minecraft.core.NativeCommands;
 import io.takaro.minecraft.core.PlayerNotOnlineException;
 import io.takaro.minecraft.core.PlayerProgression;
 import io.takaro.minecraft.core.PositionPublisher;
@@ -36,6 +37,8 @@ public class TakaroPaperPlugin extends JavaPlugin implements GameAdapter {
     private final PositionPublisher positionPublisher = new PositionPublisher();
     private final ConcurrentHashMap<String, PlayerLocation> lastKnownLocations = new ConcurrentHashMap<>();
     private final PlayerProgression progression = new PlayerProgression();
+    private NativeCommands nativeCommands;
+    private PaperNativeCommands paperCommands;
 
     @Override
     public void onEnable() {
@@ -49,6 +52,13 @@ public class TakaroPaperPlugin extends JavaPlugin implements GameAdapter {
         ConfigFile configFile = new ConfigFile(
                 getDataFolder().toPath().resolve("config.yml"), new PaperYamlConfigFormat(), this);
         connector = new TakaroConnector(this, configFile);
+        nativeCommands = new NativeCommands(this::logInfo);
+        paperCommands = new PaperNativeCommands(nativeCommands, this::logInfo);
+        paperCommands.enable();
+        nativeCommands.onCatalogChange(catalog -> {
+            if (isEnabled()) Bukkit.getScheduler().runTask(this, paperCommands::reconcile);
+        });
+        connector.useNativeCommands(nativeCommands);
         connector.start();
 
         Bukkit.getScheduler().runTaskTimer(this, () -> recordProgression(), 20L, 20L);
@@ -62,6 +72,9 @@ public class TakaroPaperPlugin extends JavaPlugin implements GameAdapter {
         emitDisconnectForOnlinePlayers();
         if (connector != null) {
             connector.shutdown();
+        }
+        if (paperCommands != null) {
+            paperCommands.disable();
         }
     }
 

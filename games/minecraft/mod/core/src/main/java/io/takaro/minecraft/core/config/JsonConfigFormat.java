@@ -43,6 +43,9 @@ public final class JsonConfigFormat implements ConfigFormat {
         config.setDebugEnabled(present(settings, "debug") && settings.get("debug").getAsBoolean());
         config.setMapEnabled(present(settings, "map") && settings.get("map").getAsBoolean());
         config.setServerChatName(string(settings, "server_chat_name"));
+        if (present(settings, "native_commands")) {
+            config.setNativeCommandsEnabled(settings.get("native_commands").getAsBoolean());
+        }
         return config;
     }
 
@@ -65,7 +68,8 @@ public final class JsonConfigFormat implements ConfigFormat {
                 + "  \"settings\": {\n"
                 + "    \"debug\": false,\n"
                 + "    \"map\": false,\n"
-                + "    \"server_chat_name\": \"\"\n"
+                + "    \"server_chat_name\": \"\",\n"
+                + "    \"native_commands\": true\n"
                 + "  }\n"
                 + "}\n";
     }

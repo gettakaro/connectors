@@ -1,12 +1,16 @@
 package io.takaro.minecraft.neoforge;
 
+import io.takaro.minecraft.core.BrigadierCommands;
 import io.takaro.minecraft.core.ConsoleChat;
+import io.takaro.minecraft.core.NativeCommands;
 import io.takaro.minecraft.core.EventEmitter;
 import io.takaro.minecraft.core.PositionPublisher;
 import io.takaro.minecraft.core.config.ConfigFile;
 import io.takaro.minecraft.core.config.PropertiesConfigFormat;
 import io.takaro.minecraft.core.TakaroConnector;
 import io.takaro.minecraft.core.model.PlayerInfo;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -16,6 +20,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.CommandEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.ServerChatEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -35,23 +41,72 @@ public class TakaroNeoForgeMod {
     private volatile NeoForgeGameAdapter adapter;
     private final PositionPublisher positionPublisher = new PositionPublisher();
     private int ticks;
+    private volatile MinecraftServer server;
+    private final NativeCommands nativeCommands = new NativeCommands(LOGGER::info);
+    private final BrigadierCommands<CommandSourceStack> commands = new BrigadierCommands<>(nativeCommands,
+            new BrigadierCommands.Platform<>() {
+                @Override
+                public String playerGameId(CommandSourceStack source) {
+                    ServerPlayer player = source.getPlayer();
+                    return player != null ? player.getUUID().toString() : null;
+                }
+
+                @Override
+                public void reply(CommandSourceStack source, String text) {
+                    source.sendSystemMessage(Component.literal(text));
+                }
+            }, LOGGER::info);
 
     public TakaroNeoForgeMod() {
         NeoForge.EVENT_BUS.register(this);
+        nativeCommands.onCatalogChange(catalog -> {
+            MinecraftServer s = server;
+            if (s != null) s.execute(() -> refreshCommands(s, false));
+        });
+    }
+
+    /** Every dispatcher, the first one at startup and a new one on each /reload (worker thread). */
+    @SubscribeEvent
+    public void onRegisterCommands(RegisterCommandsEvent event) {
+        commands.register(event.getDispatcher());
+    }
+
+    /**
+     * With no player this is the end of a /reload, on the server thread with the new dispatcher
+     * live: a catalog change during the reload went into the old one, so reconcile and resend.
+     */
+    @SubscribeEvent
+    public void onDatapackSync(OnDatapackSyncEvent event) {
+        MinecraftServer s = server;
+        if (event.getPlayer() == null && s != null) refreshCommands(s, true);
+    }
+
+    /** On the server thread: bring the live dispatcher in line with the catalog and resend trees. */
+    private void refreshCommands(MinecraftServer s, boolean always) {
+        try {
+            boolean changed = commands.reconcile(s.getCommands().getDispatcher());
+            if (!changed && !always) return;
+            for (ServerPlayer player : s.getPlayerList().getPlayers()) s.getCommands().sendCommands(player);
+        } catch (RuntimeException e) {
+            LOGGER.warn("Updating Takaro's game commands failed: {}", e.toString());
+        }
     }
 
     @SubscribeEvent
     public void onServerStarted(ServerStartedEvent event) {
         MinecraftServer server = event.getServer();
+        this.server = server;
         // Relative to the server directory, where NeoForge keeps config/.
         Path configPath = Path.of("config", "takaro.properties");
         adapter = new NeoForgeGameAdapter(LOGGER, server);
         connector = new TakaroConnector(adapter, new ConfigFile(configPath, new PropertiesConfigFormat(), adapter));
+        connector.useNativeCommands(nativeCommands);
         connector.start();
     }
 
     @SubscribeEvent
     public void onServerStopping(ServerStoppingEvent event) {
+        server = null;
         emitDisconnectForOnlinePlayers(event.getServer());
         if (connector != null) {
             connector.shutdown();

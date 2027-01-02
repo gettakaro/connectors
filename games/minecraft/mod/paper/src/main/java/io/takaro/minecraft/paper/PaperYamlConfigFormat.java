@@ -31,6 +31,7 @@ final class PaperYamlConfigFormat implements ConfigFormat {
         config.setDebugEnabled(yaml.getBoolean("takaro.debug", false));
         config.setMapEnabled(yaml.getBoolean("takaro.map", false));
         config.setServerChatName(yaml.getString("takaro.server_chat_name", ""));
+        config.setNativeCommandsEnabled(yaml.getBoolean("takaro.native_commands", true));
         return config;
     }
 

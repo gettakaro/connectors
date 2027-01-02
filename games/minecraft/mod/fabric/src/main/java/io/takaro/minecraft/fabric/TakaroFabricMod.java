@@ -1,18 +1,23 @@
 package io.takaro.minecraft.fabric;
 
+import io.takaro.minecraft.core.BrigadierCommands;
 import io.takaro.minecraft.core.EventEmitter;
+import io.takaro.minecraft.core.NativeCommands;
 import io.takaro.minecraft.core.PositionPublisher;
 import io.takaro.minecraft.core.config.ConfigFile;
 import io.takaro.minecraft.core.config.JsonConfigFormat;
 import io.takaro.minecraft.core.TakaroConnector;
 import io.takaro.minecraft.core.model.PlayerInfo;
 import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -30,11 +35,37 @@ public class TakaroFabricMod implements DedicatedServerModInitializer {
     private volatile FabricGameAdapter adapter;
     private final PositionPublisher positionPublisher = new PositionPublisher();
     private int ticks;
+    private volatile MinecraftServer server;
+    private final NativeCommands nativeCommands = new NativeCommands(LOGGER::info);
+    private final BrigadierCommands<CommandSourceStack> commands = new BrigadierCommands<>(nativeCommands,
+            new BrigadierCommands.Platform<>() {
+                @Override
+                public String playerGameId(CommandSourceStack source) {
+                    ServerPlayer player = source.getPlayer();
+                    return player != null ? player.getUUID().toString() : null;
+                }
+
+                @Override
+                public void reply(CommandSourceStack source, String text) {
+                    source.sendSystemMessage(Component.literal(text));
+                }
+            }, LOGGER::info);
 
     @Override
     public void onInitializeServer() {
+        // Registered before the server exists: the first dispatcher is built during startup and
+        // every /reload builds a new one, on a worker thread.
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> commands.register(dispatcher));
+        // Vanilla resends no command trees after /reload, and a catalog change during the reload went
+        // into the old dispatcher: reconcile the live one and resend.
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((s, resources, success) -> refreshCommands(s, true));
+        nativeCommands.onCatalogChange(catalog -> {
+            MinecraftServer s = server;
+            if (s != null) s.execute(() -> refreshCommands(s, false));
+        });
         ServerLifecycleEvents.SERVER_STARTED.register(this::onServerStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            this.server = null;
             emitDisconnectForOnlinePlayers(server);
             if (connector != null) {
                 connector.shutdown();
@@ -165,10 +196,23 @@ public class TakaroFabricMod implements DedicatedServerModInitializer {
         }
     }
 
+    /** On the server thread: bring the live dispatcher in line with the catalog and resend trees. */
+    private void refreshCommands(MinecraftServer s, boolean always) {
+        try {
+            boolean changed = commands.reconcile(s.getCommands().getDispatcher());
+            if (!changed && !always) return;
+            for (ServerPlayer player : s.getPlayerList().getPlayers()) s.getCommands().sendCommands(player);
+        } catch (RuntimeException e) {
+            LOGGER.warn("Updating Takaro's game commands failed: {}", e.toString());
+        }
+    }
+
     private void onServerStarted(MinecraftServer server) {
+        this.server = server;
         Path configPath = FabricLoader.getInstance().getConfigDir().resolve("takaro.json");
         adapter = new FabricGameAdapter(LOGGER, server);
         connector = new TakaroConnector(adapter, new ConfigFile(configPath, new JsonConfigFormat(), adapter));
+        connector.useNativeCommands(nativeCommands);
         connector.start();
     }
 }
