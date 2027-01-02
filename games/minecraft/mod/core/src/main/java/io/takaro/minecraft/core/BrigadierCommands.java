@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -59,6 +60,9 @@ public final class BrigadierCommands<S> {
 
         /** The rest of the line as one argument. */
         default ArgumentType<String> greedy() { return StringArgumentType.greedyString(); }
+
+        /** A suggestion provider the game accepts in its command tree; 26.4+ wraps custom ones. */
+        default SuggestionProvider<S> suggestions(SuggestionProvider<S> provider) { return provider; }
     }
 
     private record Owned(CommandNode<?> node, String shape) {}
@@ -182,7 +186,7 @@ public final class BrigadierCommands<S> {
         d.register(LiteralArgumentBuilder.<S>literal(name)
                 .executes(ctx -> list(ctx.getSource(), name))
                 .then(RequiredArgumentBuilder.<S, String>argument("command", platform.word())
-                        .suggests((ctx, builder) -> {
+                        .suggests(platform.suggestions((ctx, builder) -> {
                             String typed = builder.getRemainingLowerCase();
                             for (CommandCatalog.Entry e : natives.catalog().entries()) {
                                 if (e.trigger().startsWith(typed)) {
@@ -191,7 +195,7 @@ public final class BrigadierCommands<S> {
                                 }
                             }
                             return builder.buildFuture();
-                        })
+                        }))
                         .executes(ctx -> run(ctx, ctx.getArgument("command", String.class), ""))
                         .then(RequiredArgumentBuilder.<S, String>argument(ARGUMENTS, platform.greedy())
                                 .executes(ctx -> run(ctx, ctx.getArgument("command", String.class),

@@ -1,6 +1,7 @@
 package io.takaro.minecraft.fabric;
 
 import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.takaro.minecraft.core.BrigadierCommands;
 import io.takaro.minecraft.core.EventEmitter;
 import io.takaro.minecraft.core.NativeCommands;
@@ -54,6 +55,11 @@ public class TakaroFabricMod implements DedicatedServerModInitializer {
                 @Override
                 public ArgumentType<String> word() {
                     return FabricCommandTrees.stringArgument("word", BrigadierCommands.Platform.super.word());
+                }
+
+                @Override
+                public SuggestionProvider<CommandSourceStack> suggestions(SuggestionProvider<CommandSourceStack> provider) {
+                    return FabricCommandTrees.serverSuggestions(provider);
                 }
 
                 @Override

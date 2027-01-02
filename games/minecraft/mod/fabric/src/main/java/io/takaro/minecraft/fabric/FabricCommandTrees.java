@@ -2,6 +2,11 @@ package io.takaro.minecraft.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.ArgumentType;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
 import io.takaro.minecraft.core.BrigadierCommands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -104,6 +109,41 @@ final class FabricCommandTrees {
                     .getMethod(factory).invoke(null);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
             return fallback;
+        }
+    }
+
+    /**
+     * 26.4+ only accepts its own suggestion wrappers in a command tree. A server-only suggestion
+     * ({@code SuggestionProviders.serverOnly}) is asked of the server, as custom suggestions always
+     * were; ours only reads the catalog, never the source. Older versions take the provider as is.
+     */
+    @SuppressWarnings("unchecked")
+    static <S> SuggestionProvider<S> serverSuggestions(SuggestionProvider<S> provider) {
+        Class<?> serverOnly;
+        try {
+            serverOnly = Class.forName("net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion");
+        } catch (ClassNotFoundException | LinkageError e) {
+            return provider;
+        }
+        try {
+            Object custom = Proxy.newProxyInstance(serverOnly.getClassLoader(), new Class<?>[] {serverOnly},
+                    (proxy, m, args) -> {
+                        if (m.getDeclaringClass() == Object.class) {
+                            return switch (m.getName()) {
+                                case "hashCode" -> System.identityHashCode(proxy);
+                                case "equals" -> proxy == args[0];
+                                default -> "TakaroSuggestions";
+                            };
+                        }
+                        if (m.getName().equals("generate") && m.getParameterCount() == 3) {
+                            return provider.getSuggestions((CommandContext<S>) args[1], (SuggestionsBuilder) args[2]);
+                        }
+                        return InvocationHandler.invokeDefault(proxy, m, args);
+                    });
+            return (SuggestionProvider<S>) Class.forName("net.minecraft.commands.suggestions.SuggestionProviders")
+                    .getMethod("serverOnly", serverOnly).invoke(null, custom);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            throw new IllegalStateException("cannot wrap Takaro suggestions for this Minecraft version", e);
         }
     }
 
