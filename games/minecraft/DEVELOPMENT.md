@@ -184,6 +184,7 @@ Environment variables override file-based config when set:
 | `TAKARO_DEBUG` | Enable debug logging (`true` or `1`) — shows raw WebSocket messages |
 | `TAKARO_TARGET_POLICY` | `enforce` (default), `warn` or `off` — the build-target check |
 | `TAKARO_SERVER_CHAT_NAME` | Sender name on Takaro's messages when Takaro sends no `senderNameOverride` |
+| `TAKARO_NATIVE_COMMANDS` | `false` turns off Takaro's slash commands (`commands.native`); default `true` |
 
 In Docker Compose, these are passed to containers automatically from your `.env` file. Each
 container gets a hardcoded `TAKARO_IDENTITY_TOKEN` (e.g. `takaro-paper-dev`).

@@ -72,6 +72,7 @@ The connector fills in `identity_token`; keep it when you move the server.
 |---|---|
 | `map` (Fabric: `settings.map`) | `true` turns on the world map in Takaro. |
 | `server_chat_name` (Fabric: `settings.server_chat_name`) | Sender name on messages from Takaro, used when none is set for the server in Takaro. |
+| `native_commands` (Fabric: `settings.native_commands`) | `true` (the default) makes Takaro's commands real slash commands, such as `/ping` or `/takaro ping`. `false` turns them off; chat commands keep working either way. |
 | `reconnect` | Wait between reconnect attempts: `delay` 1000 ms, doubling (`backoff_multiplier` 2.0) up to `max_delay` 60000 ms. |
 
 ### 4. Check that it works
@@ -116,6 +117,7 @@ Checked on Fabric 26.2, Paper 1.21.11 and NeoForge 1.21.11, 2026-10-22, and Fabr
 | Server log lines | ✅ | Up to 40 lines per 30 s; the connector's own lines are left out. |
 | Discord chat bridge | ✅ | Use `chatBridgeNoEcho`. Discord to game checked on Fabric. |
 | Modules | ✅ | |
+| Slash commands | ✅ | Every Takaro command is also a real slash command with suggestions, for example `/ping`; the answer is private, and nothing shows in chat, Takaro's chat log or Discord. A name the game or another mod already uses (`/tp`, `/help`, `/transfer`) stays theirs; use `/takaro tp`. Module changes show up without a rejoin. On Paper, the server log shows `issued server command` lines for them, as for any command; `commands.log: false` in `spigot.yml` turns that off. A `/link` code is never sent on to Takaro. |
 | Game name, version and icon | ✅ | |
 | Item icons | ⚠️ | Modded items on Fabric and NeoForge show their own picture from the mod jar; vanilla items use Takaro's Minecraft icons; not on Paper. |
 

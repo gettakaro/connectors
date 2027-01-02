@@ -60,7 +60,17 @@ final class ServerLogForwarder extends AbstractAppender {
     public void append(LogEvent event) {
         if (isOwnLine(event.getLoggerName())) return;
         if (!allow(event.getTimeMillis())) return;
-        queue.offer(event.getMessage().getFormattedMessage());
+        queue.offer(redact(event.getMessage().getFormattedMessage()));
+    }
+
+    /** Paper logs every player command; a link code is a secret and never leaves the server. */
+    private static final java.util.regex.Pattern LINK_COMMAND = java.util.regex.Pattern.compile(
+            "(issued server command: /(?:takaro:)?(?:(?:takaro|takarocmd) +)?link\\s+)\\S.*",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static String redact(String line) {
+        if (line == null || line.indexOf("issued server command") < 0) return line;
+        return LINK_COMMAND.matcher(line).replaceFirst("$1<code>");
     }
 
     private void drain() {
