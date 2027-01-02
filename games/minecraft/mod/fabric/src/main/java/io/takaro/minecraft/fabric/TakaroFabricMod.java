@@ -1,5 +1,6 @@
 package io.takaro.minecraft.fabric;
 
+import com.mojang.brigadier.arguments.ArgumentType;
 import io.takaro.minecraft.core.BrigadierCommands;
 import io.takaro.minecraft.core.EventEmitter;
 import io.takaro.minecraft.core.NativeCommands;
@@ -48,6 +49,16 @@ public class TakaroFabricMod implements DedicatedServerModInitializer {
                 @Override
                 public void reply(CommandSourceStack source, String text) {
                     source.sendSystemMessage(Component.literal(text));
+                }
+
+                @Override
+                public ArgumentType<String> word() {
+                    return FabricCommandTrees.stringArgument("word", BrigadierCommands.Platform.super.word());
+                }
+
+                @Override
+                public ArgumentType<String> greedy() {
+                    return FabricCommandTrees.stringArgument("greedyString", BrigadierCommands.Platform.super.greedy());
                 }
             }, LOGGER::info);
     private final FabricCommandTrees commandTrees = new FabricCommandTrees(commands, LOGGER);

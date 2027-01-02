@@ -2,6 +2,7 @@ package io.takaro.minecraft.core;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.LiteralMessage;
+import com.mojang.brigadier.arguments.ArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -52,6 +53,12 @@ public final class BrigadierCommands<S> {
         String playerGameId(S source);
         /** One private line to the source. */
         void reply(S source, String text);
+
+        /** A single-word argument; Minecraft 26.4+ only accepts its own wrapper types in command trees. */
+        default ArgumentType<String> word() { return StringArgumentType.word(); }
+
+        /** The rest of the line as one argument. */
+        default ArgumentType<String> greedy() { return StringArgumentType.greedyString(); }
     }
 
     private record Owned(CommandNode<?> node, String shape) {}
@@ -155,8 +162,8 @@ public final class BrigadierCommands<S> {
         LiteralArgumentBuilder<S> literal = LiteralArgumentBuilder.<S>literal(name)
                 .executes(ctx -> run(ctx, name, ""));
         if (!entry.arguments().isEmpty()) {
-            literal.then(RequiredArgumentBuilder.<S, String>argument(entry.argumentHint(), StringArgumentType.greedyString())
-                    .executes(ctx -> run(ctx, name, StringArgumentType.getString(ctx, entry.argumentHint()))));
+            literal.then(RequiredArgumentBuilder.<S, String>argument(entry.argumentHint(), platform.greedy())
+                    .executes(ctx -> run(ctx, name, ctx.getArgument(entry.argumentHint(), String.class))));
         }
         return literal;
     }
@@ -174,7 +181,7 @@ public final class BrigadierCommands<S> {
         st.root = name;
         d.register(LiteralArgumentBuilder.<S>literal(name)
                 .executes(ctx -> list(ctx.getSource(), name))
-                .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.word())
+                .then(RequiredArgumentBuilder.<S, String>argument("command", platform.word())
                         .suggests((ctx, builder) -> {
                             String typed = builder.getRemainingLowerCase();
                             for (CommandCatalog.Entry e : natives.catalog().entries()) {
@@ -185,10 +192,10 @@ public final class BrigadierCommands<S> {
                             }
                             return builder.buildFuture();
                         })
-                        .executes(ctx -> run(ctx, StringArgumentType.getString(ctx, "command"), ""))
-                        .then(RequiredArgumentBuilder.<S, String>argument(ARGUMENTS, StringArgumentType.greedyString())
-                                .executes(ctx -> run(ctx, StringArgumentType.getString(ctx, "command"),
-                                        StringArgumentType.getString(ctx, ARGUMENTS))))));
+                        .executes(ctx -> run(ctx, ctx.getArgument("command", String.class), ""))
+                        .then(RequiredArgumentBuilder.<S, String>argument(ARGUMENTS, platform.greedy())
+                                .executes(ctx -> run(ctx, ctx.getArgument("command", String.class),
+                                        ctx.getArgument(ARGUMENTS, String.class))))));
     }
 
     private int list(S source, String root) {

@@ -1,6 +1,7 @@
 package io.takaro.minecraft.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.ArgumentType;
 import io.takaro.minecraft.core.BrigadierCommands;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -88,6 +89,21 @@ final class FabricCommandTrees {
             rebuildBroken = true;
             log.warn("This Minecraft version does not let Takaro change commands while it runs ({}). New Takaro commands"
                     + " work as /takaro <command> until the next restart or /reload.", e.toString());
+        }
+    }
+
+    /**
+     * 26.4+ only serialises its own argument types ({@code StringArgument.word()} and so on) into the
+     * command packet; Brigadier's {@code StringArgumentType} throws "Invalid argument type". Older
+     * versions have no such class and take Brigadier's.
+     */
+    @SuppressWarnings("unchecked")
+    static ArgumentType<String> stringArgument(String factory, ArgumentType<String> fallback) {
+        try {
+            return (ArgumentType<String>) Class.forName("net.minecraft.commands.arguments.StringArgument")
+                    .getMethod(factory).invoke(null);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return fallback;
         }
     }
 
