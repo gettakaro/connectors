@@ -1,5 +1,6 @@
 package io.takaro.minecraft.core;
 
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.LiteralMessage;
 import com.mojang.brigadier.arguments.ArgumentType;
@@ -65,7 +66,7 @@ public final class BrigadierCommands<S> {
         default SuggestionProvider<S> suggestions(SuggestionProvider<S> provider) { return provider; }
     }
 
-    private record Owned(CommandNode<?> node, String shape) {}
+    private record Owned(CommandNode<?> node, String shape, Command<?> command) {}
 
     private static final class State {
         final Map<String, Owned> owned = new LinkedHashMap<>();
@@ -79,6 +80,8 @@ public final class BrigadierCommands<S> {
     // The registration callback runs on a worker thread during /reload, the rest on the game thread.
     private final Map<CommandDispatcher<S>, State> states = new WeakHashMap<>();
     private volatile boolean removalBroken;
+    // Set when the game cannot take new top-level nodes while it runs (26.4+ without a rebuild).
+    private volatile boolean topLevelOff;
     // From the latest reconcile of the live dispatcher, for the listing.
     private volatile Set<String> taken = Set.of();
 
@@ -88,9 +91,19 @@ public final class BrigadierCommands<S> {
         this.log = log;
     }
 
-    /** From the platform's command registration callback: a new dispatcher is being built. */
+    /**
+     * From the platform's command registration callback: a new dispatcher is being built. Only the
+     * root is added here; top-level names are claimed by {@link #reconcile} once every mod has
+     * registered, so a name registered after Takaro's callback is never merged into.
+     */
     public synchronized void register(CommandDispatcher<S> dispatcher) {
-        reconcileLocked(dispatcher);
+        State st = states.computeIfAbsent(dispatcher, k -> new State());
+        if (st.root == null) registerRoot(dispatcher, st);
+    }
+
+    /** No new top-level commands from now on; the listing points every command at the root. */
+    public void topLevelOff() {
+        topLevelOff = true;
     }
 
     /**
@@ -126,12 +139,18 @@ public final class BrigadierCommands<S> {
         for (var it = st.owned.entrySet().iterator(); it.hasNext(); ) {
             var e = it.next();
             CommandCatalog.Entry want = wanted.get(e.getKey());
-            if (want != null && shape(e.getKey(), want).equals(e.getValue().shape())) continue;
+            Owned mine = e.getValue();
+            if (mine.node().getCommand() != mine.command()) {
+                // Another command was merged into this node; it is theirs now, never remove it.
+                it.remove();
+                continue;
+            }
+            if (want != null && shape(e.getKey(), want).equals(mine.shape())) continue;
             changed = true;
-            if (remove(d.getRoot(), e.getKey(), e.getValue().node())) {
+            if (remove(d.getRoot(), e.getKey(), mine.node())) {
                 it.remove();
             }
-            // Not removable: the requirement already hides it, and it runs the current entry.
+            // Not removable: it stays, and answers that the command is gone or runs the current entry.
         }
 
         st.collisions.clear();
@@ -139,13 +158,15 @@ public final class BrigadierCommands<S> {
             String name = e.getKey();
             Owned mine = st.owned.get(name);
             if (mine != null && mine.shape().equals(shape(name, e.getValue()))) continue;
-            if (mine != null) continue;  // a stale node that could not be removed: keep it, hidden or not
-            if (name.equals(st.root) || d.getRoot().getChild(name) != null) {
+            if (mine != null) continue;  // a stale node that could not be removed keeps its old shape
+            if (!CommandCatalog.isCommandWord(name)) continue;  // chat-only name
+            if (topLevelOff || name.equals(st.root) || d.getRoot().getChild(name) != null) {
                 st.collisions.add(name);
                 continue;
             }
-            CommandNode<S> node = d.register(topLevel(name, e.getValue()));
-            st.owned.put(name, new Owned(node, shape(name, e.getValue())));
+            LiteralArgumentBuilder<S> built = topLevel(name, e.getValue());
+            CommandNode<S> node = d.register(built);
+            st.owned.put(name, new Owned(node, shape(name, e.getValue()), built.getCommand()));
             changed = true;
         }
         taken = Set.copyOf(st.collisions);
@@ -189,7 +210,7 @@ public final class BrigadierCommands<S> {
                         .suggests(platform.suggestions((ctx, builder) -> {
                             String typed = builder.getRemainingLowerCase();
                             for (CommandCatalog.Entry e : natives.catalog().entries()) {
-                                if (e.trigger().startsWith(typed)) {
+                                if (e.trigger().startsWith(typed) && CommandCatalog.isCommandWord(e.trigger())) {
                                     String help = e.help();
                                     builder.suggest(e.trigger(), new LiteralMessage(help.isEmpty() ? e.usage() : e.usage() + " - " + help));
                                 }
@@ -214,8 +235,9 @@ public final class BrigadierCommands<S> {
         }
         platform.reply(source, "Takaro commands (also /" + root + " <command>):");
         for (CommandCatalog.Entry e : catalog.entries()) {
+            if (!CommandCatalog.isCommandWord(e.trigger())) continue;
             String help = e.help();
-            String path = taken.contains(e.trigger()) ? "/" + root + " " : "/";
+            String path = topLevelOff || taken.contains(e.trigger()) ? "/" + root + " " : "/";
             platform.reply(source, " " + path + e.usage() + (help.isEmpty() ? "" : " - " + help));
         }
         return 1;

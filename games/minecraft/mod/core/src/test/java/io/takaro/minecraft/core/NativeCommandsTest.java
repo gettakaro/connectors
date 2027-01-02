@@ -263,6 +263,7 @@ class NativeCommandsTest {
         BrigadierCommands<Player> tree = tree(n, new CopyOnWriteArrayList<>());
         n.setCatalog(catalog());
         tree.register(d);
+        tree.reconcile(d);
         Player actor = new Player("uuid-1");
         run(d, "nextdraw", actor);
 
@@ -303,7 +304,9 @@ class NativeCommandsTest {
         n.setCatalog(catalog());
         CommandDispatcher<Player> d = new CommandDispatcher<>();
         List<String> said = new CopyOnWriteArrayList<>();
-        tree(n, said).register(d);
+        BrigadierCommands<Player> tree = tree(n, said);
+        tree.register(d);
+        tree.reconcile(d);
         // A stand-in for /execute: redirects to the root, so our node is not at the start of the line.
         d.register(LiteralArgumentBuilder.<Player>literal("execute").redirect(d.getRoot()));
         run(d, "execute ping", new Player("uuid-1"));
@@ -328,5 +331,93 @@ class NativeCommandsTest {
         run(d, "takarocmd ping", new Player("uuid-1"));
         assertEquals(1, theirs[0]);
         assertEquals(1, frames.size());
+    }
+
+    @Test
+    void aNameAnotherModRegistersAfterTakarosCallbackIsNeverClaimed() throws Exception {
+        NativeCommands n = natives(5_000);
+        n.attach(transport);
+        n.setCatalog(catalog());
+        BrigadierCommands<Player> tree = tree(n, new CopyOnWriteArrayList<>());
+        CommandDispatcher<Player> d = new CommandDispatcher<>();
+        int[] theirs = {0};
+        tree.register(d);                  // a /reload: Takaro's callback runs first, with a catalog
+        assertNull(d.getRoot().getChild("ping"), "the callback adds only the root");
+        d.register(LiteralArgumentBuilder.<Player>literal("ping").executes(ctx -> ++theirs[0]));
+        tree.reconcile(d);
+        run(d, "ping", new Player("uuid-1"));
+        assertEquals(1, theirs[0], "their /ping stays theirs");
+        assertTrue(tree.collisions(d).contains("ping"));
+        assertEquals(0, frames.size());
+    }
+
+    @Test
+    void aNodeSomeoneMergedIntoIsNotRemovedWithTheCatalogEntry() throws Exception {
+        NativeCommands n = natives(5_000);
+        n.attach(transport);
+        n.setCatalog(catalog());
+        BrigadierCommands<Player> tree = tree(n, new CopyOnWriteArrayList<>());
+        CommandDispatcher<Player> d = new CommandDispatcher<>();
+        tree.register(d);
+        tree.reconcile(d);
+        int[] theirs = {0};
+        d.register(LiteralArgumentBuilder.<Player>literal("ping").executes(ctx -> ++theirs[0]));  // merges into ours
+        n.setCatalog(CommandCatalog.parse(JsonParser.parseString("{\"revision\":\"r2\",\"commands\":[]}").getAsJsonObject()));
+        tree.reconcile(d);
+        assertNotNull(d.getRoot().getChild("ping"), "the merged node is theirs and stays");
+        run(d, "ping", new Player("uuid-1"));
+        assertEquals(1, theirs[0]);
+    }
+
+    @Test
+    void aNameThatIsNotACommandWordStaysChatOnly() throws Exception {
+        NativeCommands n = natives(5_000);
+        n.attach(transport);
+        n.setCatalog(CommandCatalog.parse(JsonParser.parseString(
+                "{\"revision\":\"r\",\"commands\":[{\"trigger\":\"what?\",\"aliases\":[],\"helpText\":\"\",\"arguments\":[]},"
+                        + "{\"trigger\":\"ping\",\"aliases\":[],\"helpText\":\"\",\"arguments\":[]}]}").getAsJsonObject()));
+        assertNotNull(n.catalog().find("what?"), "kept in the catalog");
+        List<String> said = new CopyOnWriteArrayList<>();
+        BrigadierCommands<Player> tree = tree(n, said);
+        CommandDispatcher<Player> d = new CommandDispatcher<>();
+        tree.register(d);
+        tree.reconcile(d);
+        assertNull(d.getRoot().getChild("what?"));
+        assertNotNull(d.getRoot().getChild("ping"));
+        run(d, "takaro", new Player("uuid-1"));
+        assertTrue(said.stream().noneMatch(l -> l.contains("what?")), String.valueOf(said));
+    }
+
+    @Test
+    void whenTopLevelIsOffEveryCommandIsListedUnderTheRoot() throws Exception {
+        NativeCommands n = natives(5_000);
+        n.attach(transport);
+        n.setCatalog(catalog());
+        List<String> said = new CopyOnWriteArrayList<>();
+        BrigadierCommands<Player> tree = tree(n, said);
+        tree.topLevelOff();
+        CommandDispatcher<Player> d = new CommandDispatcher<>();
+        tree.register(d);
+        tree.reconcile(d);
+        assertNull(d.getRoot().getChild("ping"));
+        run(d, "takaro", new Player("uuid-1"));
+        assertTrue(said.stream().filter(l -> l.startsWith(" /")).allMatch(l -> l.startsWith(" /takaro ")), String.valueOf(said));
+        run(d, "takaro ping", new Player("uuid-1"));
+        assertEquals(1, frames.size());
+    }
+
+    @Test
+    void aSendThatFailsBecauseTheConnectionClosedAnswersOnce() {
+        NativeCommands n = natives(5_000);
+        NativeCommands.Transport[] self = new NativeCommands.Transport[1];
+        self[0] = frame -> {
+            n.detach(self[0]);   // onClose on the socket thread, between the put and the send result
+            return false;
+        };
+        n.attach(self[0]);
+        n.setCatalog(catalog());
+        n.invoke("uuid-1", "ping", "");
+        assertEquals(1, replies.size(), String.valueOf(replies));
+        assertTrue(replies.get(0).contains("Check whether it ran"), replies.get(0));
     }
 }

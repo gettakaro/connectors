@@ -107,5 +107,21 @@ class ServerLogForwarderTest {
         assertEquals("Steve issued server command: /ping", ServerLogForwarder.redact("Steve issued server command: /ping"));
         assertEquals("Steve issued server command: /linkfoo 1", ServerLogForwarder.redact("Steve issued server command: /linkfoo 1"));
         assertEquals("<Steve> hello", ServerLogForwarder.redact("<Steve> hello"));
+        assertEquals("Steve issued server command: /takaro:takarocmd link <code>",
+                ServerLogForwarder.redact("Steve issued server command: /takaro:takarocmd link 9"));
+    }
+
+    @Test
+    void anAliasOfTheLinkCommandIsRedactedToo() {
+        try {
+            ServerLogForwarder.secretCommands(java.util.Set.of("link", "connect"));
+            assertEquals("Steve issued server command: /connect <code>",
+                    ServerLogForwarder.redact("Steve issued server command: /connect 123456"));
+            assertEquals("Steve issued server command: /takaro connect <code>",
+                    ServerLogForwarder.redact("Steve issued server command: /takaro connect 123456"));
+            assertEquals("Steve issued server command: /tp home", ServerLogForwarder.redact("Steve issued server command: /tp home"));
+        } finally {
+            ServerLogForwarder.secretCommands(java.util.Set.of("link"));
+        }
     }
 }

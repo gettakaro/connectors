@@ -66,6 +66,12 @@ final class FabricCommandTrees {
                 changed = commands.reconcile(d);
             } else {
                 if (live == null) return;
+                if (!rebuildBroken && !canRebuild()) {
+                    rebuildBroken = true;
+                    commands.topLevelOff();
+                    log.warn("This Minecraft version does not let Takaro change commands while it runs. Takaro's commands"
+                            + " work as /takaro <command>.");
+                }
                 changed = commands.reconcile(live);
                 if (changed) rebuild(game, live);
             }
@@ -73,6 +79,19 @@ final class FabricCommandTrees {
             for (ServerPlayer player : server.getPlayerList().getPlayers()) game.sendCommands(player);
         } catch (ReflectiveOperationException | RuntimeException e) {
             log.warn("Updating Takaro's game commands failed: {}", e.toString());
+        }
+    }
+
+    /** Checked before the first top-level node is added, so none is added that the game cannot parse. */
+    private static boolean canRebuild() {
+        try {
+            Class.forName("net.minecraft.commands.ParseBox").getMethod("fromFullTree", CommandDispatcher.class);
+            Class.forName("net.minecraft.commands.SuggestionBox").getMethod("fromFullTree", CommandDispatcher.class);
+            Commands.class.getDeclaredField("parseBox");
+            Commands.class.getDeclaredField("suggestionBox");
+            return true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return false;
         }
     }
 
@@ -92,6 +111,7 @@ final class FabricCommandTrees {
             suggestionBox.set(game, suggest);
         } catch (ReflectiveOperationException | RuntimeException e) {
             rebuildBroken = true;
+            commands.topLevelOff();
             log.warn("This Minecraft version does not let Takaro change commands while it runs ({}). New Takaro commands"
                     + " work as /takaro <command> until the next restart or /reload.", e.toString());
         }

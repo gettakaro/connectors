@@ -92,6 +92,9 @@ public final class NativeCommands {
 
     void setCatalog(CommandCatalog next) {
         catalog = next;
+        java.util.Set<String> link = new java.util.HashSet<>(java.util.Set.of("link"));
+        next.names().forEach((name, entry) -> { if (entry.trigger().equals("link")) link.add(name); });
+        ServerLogForwarder.secretCommands(link);
         log.accept(next.revision() == null ? "Native commands: catalog cleared"
                 : "Native commands: catalog " + next.revision() + " with " + next.entries().size() + " command(s)");
         try {
@@ -163,7 +166,9 @@ public final class NativeCommands {
         }
         if (!sent) {
             Pending p = pending.remove(id);
-            if (p != null) p.deadline().cancel(false);
+            // Null: the connection closed meanwhile and already answered this player.
+            if (p == null) return false;
+            p.deadline().cancel(false);
             return answer(gameId, entry.trigger(), Failure.UNAVAILABLE);
         }
         // Only the name: the argument of /link is a live code.

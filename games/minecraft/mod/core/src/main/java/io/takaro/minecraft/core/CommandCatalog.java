@@ -22,7 +22,14 @@ public final class CommandCatalog {
     static final int MAX_COMMANDS = 1000;
     // A Brigadier literal matches character for character up to the next space, so a name only
     // needs to be non-empty and free of whitespace; the slash would make it untypeable.
-    private static final Pattern NAME = Pattern.compile("[^\\s/]{1,64}");
+    private static final Pattern NAME = Pattern.compile("[^\\s\\p{Cc}/]{1,64}", Pattern.UNICODE_CHARACTER_CLASS);
+    // What a Brigadier word argument accepts: only such names can be slash commands.
+    private static final Pattern WORD = Pattern.compile("[0-9a-z_.+-]{1,64}");
+
+    /** True when the name can be typed as a slash command; other names stay chat-only. */
+    public static boolean isCommandWord(String name) {
+        return name != null && WORD.matcher(name).matches();
+    }
 
     public record Argument(String name, String type, String helpText, int position) {
         /** A free-text argument takes the rest of the line when it is the last one, as in chat. */
