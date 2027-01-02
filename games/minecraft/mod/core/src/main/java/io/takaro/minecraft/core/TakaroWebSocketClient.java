@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.function.LongSupplier;
 
-public class TakaroWebSocketClient extends WebSocketClient implements EventEmitter {
+public class TakaroWebSocketClient extends WebSocketClient implements EventEmitter, NativeCommands.Transport {
 
     private final GameAdapter adapter;
     private final TakaroConfig config;
@@ -50,6 +50,7 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     private static final long POSITION_ACK_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(30);
     private final WorldMap worldMap;
     private final ItemIconCatalog itemIcons;
+    private volatile NativeCommands natives;
     // The protocol Takaro chose in the last identifyResponse; 0 until then and on every reconnect.
     private volatile int protocol;
 
@@ -321,6 +322,13 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
                             + optString(detail, "code", "?") + " " + optString(detail, "message", ""));
                     break;
                 }
+                case "commandInvocationResponse": {
+                    NativeCommands commands = natives;
+                    if (commands == null || !commands.accepted(optString(json, "requestId", null))) {
+                        adapter.logInfo("Takaro answered a native command after its deadline; dropped");
+                    }
+                    break;
+                }
                 case "capabilitiesResponse":
                     if (hasValue(json, "error")) {
                         adapter.logWarning("Takaro refused the capability update: " + json.get("error"));
@@ -337,6 +345,8 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
                         errorMsg = optString(json, "message", "unknown");
                     }
                     String requestId = optString(json, "requestId", null);
+                    NativeCommands commands = natives;
+                    if (commands != null && commands.refused(requestId, errorMsg)) break;
                     adapter.logWarning("Server error: " + errorMsg + (requestId != null ? " (requestId=" + requestId + ")" : ""));
                     break;
                 default:
@@ -357,6 +367,8 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         identified = false;
         protocol = 0;
         waitingPositionSeq = 0;
+        NativeCommands commands = natives;
+        if (commands != null) commands.detach(this);
         adapter.logInfo("WebSocket closed (code=" + code + ", reason=" + reason + ", remote=" + remote + ")");
 
         if (!closed && (code == 1008 || code == 4001 || code == 4003) && !isTransientRefusal(reason)) {
@@ -392,6 +404,8 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     public void shutdown() {
         closed = true;
         shouldReconnect = false;
+        NativeCommands commands = natives;
+        if (commands != null) commands.detach(this);
         scheduler.shutdownNow();
         if (positionSender instanceof ExecutorService sender) sender.shutdownNow();
         try {
@@ -620,6 +634,23 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         send(msg.toString());
     }
 
+    /** Silent native commands for this connection; call before {@link #connect()}. Null: none. */
+    void useNativeCommands(NativeCommands natives) {
+        this.natives = natives;
+    }
+
+    @Override
+    public boolean sendInvocation(JsonObject frame) {
+        if (closed || !identified || !isV1() || !isOpen()) return false;
+        try {
+            send(frame.toString());
+            return true;
+        } catch (RuntimeException e) {
+            adapter.logWarning("Sending a native command to Takaro failed: " + e.getMessage());
+            return false;
+        }
+    }
+
     /** Replaces the capability manifest, for example when the map bounds grew. */
     void sendCapabilities() {
         if (!isV1() || !isOpen()) return;
@@ -665,6 +696,16 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         }
         if (itemIcons != null) {
             caps.add(capability("items.icons"));
+        }
+        NativeCommands commands = natives;
+        if (commands != null && commands.enabled()) {
+            JsonObject nativeCommands = capability("commands.native");
+            JsonObject parameters = new JsonObject();
+            parameters.addProperty("root", true);
+            parameters.addProperty("topLevel", true);
+            parameters.addProperty("descriptions", true);
+            nativeCommands.add("parameters", parameters);
+            caps.add(nativeCommands);
         }
         return caps;
     }
@@ -765,6 +806,8 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
             identified = true;
             adapter.logInfo("Identified successfully" + (serverId != null ? ", server ID: " + serverId : "")
                     + ", protocol v" + protocol);
+            NativeCommands commands = natives;
+            if (commands != null && isV1()) commands.attach(this);
             List<JsonObject> backlog = outbox.unacked();
             if (!backlog.isEmpty()) {
                 adapter.logInfo("Resending " + backlog.size() + " events Takaro has not acknowledged");
@@ -807,6 +850,11 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
         }
         if (action.equals("getItemIcons") && isV1()) {
             handleGetItemIcons(requestId, args);
+            return;
+        }
+
+        if (action.equals("syncCommandCatalog") && isV1()) {
+            handleSyncCommandCatalog(requestId, args);
             return;
         }
 
@@ -875,6 +923,23 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
                 sendError(requestId, "unsupported", "Action not implemented: " + action);
                 break;
         }
+    }
+
+    private void handleSyncCommandCatalog(String requestId, JsonObject args) {
+        NativeCommands commands = natives;
+        if (commands == null || !commands.enabled()) {
+            sendError(requestId, "unsupported", "native commands are switched off on this server");
+            return;
+        }
+        CommandCatalog catalog;
+        try {
+            catalog = CommandCatalog.parse(args);
+        } catch (RuntimeException e) {
+            sendError(requestId, "invalid_args", e.getMessage());
+            return;
+        }
+        commands.setCatalog(catalog);
+        sendResponse(requestId, com.google.gson.JsonNull.INSTANCE, null);
     }
 
     /** Takaro sends args as an object, an array when empty, or the same two encoded as a string. */
@@ -1264,6 +1329,10 @@ public class TakaroWebSocketClient extends WebSocketClient implements EventEmitt
     // --- JSON helpers ---
 
     private JsonObject playerInfoToJson(PlayerInfo p) {
+        return playerJson(p);
+    }
+
+    static JsonObject playerJson(PlayerInfo p) {
         JsonObject obj = new JsonObject();
         obj.addProperty("gameId", p.gameId());
         obj.addProperty("name", p.name());

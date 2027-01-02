@@ -2,7 +2,16 @@ plugins {
     `java-library`
 }
 
+// Brigadier comes with the game on every platform, so it is never shaded.
+repositories {
+    maven("https://libraries.minecraft.net/") {
+        content { includeGroup("com.mojang") }
+    }
+}
+
 dependencies {
+    compileOnly(libs.brigadier)
+    testImplementation(libs.brigadier)
     implementation(libs.java.websocket)
     implementation(libs.gson)
     compileOnly(libs.log4j.api)

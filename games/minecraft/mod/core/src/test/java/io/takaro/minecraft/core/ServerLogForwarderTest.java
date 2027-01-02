@@ -93,4 +93,35 @@ class ServerLogForwarderTest {
         assertFalse(forwarder.allow(start + 1));
         assertTrue(forwarder.allow(start + ServerLogForwarder.WINDOW_MILLIS));
     }
+
+    @Test
+    void aLinkCodeIsNotForwarded() {
+        assertEquals("Steve issued server command: /link <code>",
+                ServerLogForwarder.redact("Steve issued server command: /link 123456"));
+        assertEquals("Steve issued server command: /takaro link <code>",
+                ServerLogForwarder.redact("Steve issued server command: /takaro link 123456"));
+        assertEquals("Steve issued server command: /takarocmd LINK <code>",
+                ServerLogForwarder.redact("Steve issued server command: /takarocmd LINK ab12 cd"));
+        assertEquals("Steve issued server command: /takaro:link <code>",
+                ServerLogForwarder.redact("Steve issued server command: /takaro:link x"));
+        assertEquals("Steve issued server command: /ping", ServerLogForwarder.redact("Steve issued server command: /ping"));
+        assertEquals("Steve issued server command: /linkfoo 1", ServerLogForwarder.redact("Steve issued server command: /linkfoo 1"));
+        assertEquals("<Steve> hello", ServerLogForwarder.redact("<Steve> hello"));
+        assertEquals("Steve issued server command: /takaro:takarocmd link <code>",
+                ServerLogForwarder.redact("Steve issued server command: /takaro:takarocmd link 9"));
+    }
+
+    @Test
+    void anAliasOfTheLinkCommandIsRedactedToo() {
+        try {
+            ServerLogForwarder.secretCommands(java.util.Set.of("link", "connect"));
+            assertEquals("Steve issued server command: /connect <code>",
+                    ServerLogForwarder.redact("Steve issued server command: /connect 123456"));
+            assertEquals("Steve issued server command: /takaro connect <code>",
+                    ServerLogForwarder.redact("Steve issued server command: /takaro connect 123456"));
+            assertEquals("Steve issued server command: /tp home", ServerLogForwarder.redact("Steve issued server command: /tp home"));
+        } finally {
+            ServerLogForwarder.secretCommands(java.util.Set.of("link"));
+        }
+    }
 }

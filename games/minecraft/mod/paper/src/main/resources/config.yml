@@ -18,3 +18,5 @@ takaro:
   map: false
   # Sender name on Takaro's messages when Takaro sends none. Empty = no sender name.
   server_chat_name: ""
+  # Takaro's commands as game commands (/ping, /takaro ping): silent, private answers.
+  native_commands: true

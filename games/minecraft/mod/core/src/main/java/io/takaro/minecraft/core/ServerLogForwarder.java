@@ -60,7 +60,27 @@ final class ServerLogForwarder extends AbstractAppender {
     public void append(LogEvent event) {
         if (isOwnLine(event.getLoggerName())) return;
         if (!allow(event.getTimeMillis())) return;
-        queue.offer(event.getMessage().getFormattedMessage());
+        queue.offer(redact(event.getMessage().getFormattedMessage()));
+    }
+
+    /**
+     * Paper logs every player command; a link code is a secret and never leaves the server. The
+     * label may carry a namespace ({@code /takaro:link}) or come after Takaro's root.
+     */
+    private static final java.util.regex.Pattern PLAYER_COMMAND = java.util.regex.Pattern.compile(
+            "(issued server command: /(?:[\\w.-]+:)?(?:(?:takaro|takarocmd) +)?([^\\s:]+:)?(\\S+)\\s+)\\S.*");
+    private static volatile java.util.Set<String> secretCommands = java.util.Set.of("link");
+
+    /** The link command's trigger and aliases, from the latest catalog. */
+    static void secretCommands(java.util.Set<String> names) {
+        secretCommands = java.util.Set.copyOf(names);
+    }
+
+    static String redact(String line) {
+        if (line == null || line.indexOf("issued server command") < 0) return line;
+        java.util.regex.Matcher m = PLAYER_COMMAND.matcher(line);
+        if (!m.find() || !secretCommands.contains(m.group(3).toLowerCase(Locale.ROOT))) return line;
+        return line.substring(0, m.end(1)) + "<code>";
     }
 
     private void drain() {

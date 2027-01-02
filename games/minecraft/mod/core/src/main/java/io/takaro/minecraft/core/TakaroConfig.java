@@ -22,6 +22,7 @@ public class TakaroConfig {
     private volatile String targetPolicy = "enforce";
     private volatile boolean mapEnabled = false;
     private volatile String serverChatName = "";
+    private volatile boolean nativeCommands = true;
 
     public String getWsUrl() { return wsUrl; }
     public void setWsUrl(String wsUrl) { this.wsUrl = wsUrl; }
@@ -67,6 +68,13 @@ public class TakaroConfig {
         this.serverChatName = serverChatName == null ? "" : serverChatName;
     }
 
+    /**
+     * Offer Takaro's commands as real game commands ({@code /ping}, {@code /takaro ping}): silent,
+     * private answers. Chat commands with the Takaro prefix work either way.
+     */
+    public boolean isNativeCommandsEnabled() { return nativeCommands; }
+    public void setNativeCommandsEnabled(boolean nativeCommands) { this.nativeCommands = nativeCommands; }
+
     public void applyEnvOverrides() {
         applyEnvOverrides(System::getenv);
     }
@@ -97,6 +105,10 @@ public class TakaroConfig {
         if (mapEnv != null && !mapEnv.isEmpty()) {
             this.mapEnabled = "true".equalsIgnoreCase(mapEnv) || "1".equals(mapEnv);
         }
+        String nativeEnv = env.apply("TAKARO_NATIVE_COMMANDS");
+        if (nativeEnv != null && !nativeEnv.isEmpty()) {
+            this.nativeCommands = "true".equalsIgnoreCase(nativeEnv) || "1".equals(nativeEnv);
+        }
         String chatNameEnv = env.apply("TAKARO_SERVER_CHAT_NAME");
         if (chatNameEnv != null && !chatNameEnv.isEmpty()) {
             this.serverChatName = chatNameEnv;
@@ -110,7 +122,8 @@ public class TakaroConfig {
                 && Objects.equals(registrationToken, other.registrationToken)
                 && Objects.equals(targetPolicy, other.targetPolicy)
                 && reconnectEnabled == other.reconnectEnabled
-                && mapEnabled == other.mapEnabled;
+                && mapEnabled == other.mapEnabled
+                && nativeCommands == other.nativeCommands;
     }
 
     public boolean sameSettings(TakaroConfig other) {
@@ -134,5 +147,6 @@ public class TakaroConfig {
         targetPolicy = other.targetPolicy;
         mapEnabled = other.mapEnabled;
         serverChatName = other.serverChatName;
+        nativeCommands = other.nativeCommands;
     }
 }

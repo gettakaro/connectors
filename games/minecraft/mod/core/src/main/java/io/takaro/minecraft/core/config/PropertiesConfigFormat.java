@@ -34,6 +34,7 @@ public final class PropertiesConfigFormat implements ConfigFormat {
         config.setDebugEnabled(Boolean.parseBoolean(props.getProperty("takaro.debug", "false").trim()));
         config.setMapEnabled(Boolean.parseBoolean(props.getProperty("takaro.map", "false").trim()));
         config.setServerChatName(props.getProperty("takaro.server_chat_name", ""));
+        config.setNativeCommandsEnabled(Boolean.parseBoolean(props.getProperty("takaro.native_commands", "true").trim()));
         return config;
     }
 
@@ -54,7 +55,9 @@ public final class PropertiesConfigFormat implements ConfigFormat {
                 + "# World map in Takaro. Needs a Takaro that speaks protocol v1.\n"
                 + "takaro.map=false\n"
                 + "# Sender name on Takaro's messages when Takaro sends none. Empty = no sender name.\n"
-                + "takaro.server_chat_name=\n";
+                + "takaro.server_chat_name=\n"
+                + "# Takaro's commands as game commands (/ping, /takaro ping): silent, private answers.\n"
+                + "takaro.native_commands=true\n";
     }
 
     @Override

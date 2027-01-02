@@ -42,6 +42,7 @@ public class TakaroConnector {
     private ItemIconCatalog itemIcons;
     private boolean mapUnavailableLogged;
     private ServerLogForwarder logForwarder;
+    private volatile NativeCommands nativeCommands;
 
     public TakaroConnector(GameAdapter adapter, TakaroConfig config) {
         this(adapter, config, TargetInfo.load());
@@ -66,6 +67,17 @@ public class TakaroConnector {
         this.config = config;
         this.configFile = configFile;
         this.targetInfo = targetInfo == null ? Optional.empty() : targetInfo;
+    }
+
+    /**
+     * Offers Takaro's commands as game commands through {@code commands}, which the platform created
+     * early enough to hook its command registration. Call before {@link #start()}.
+     */
+    public void useNativeCommands(NativeCommands commands) {
+        nativeCommands = commands;
+        if (commands == null) return;
+        commands.bindGame(adapter::getPlayer, (gameId, text) -> adapter.runOnMainThread(() ->
+                adapter.sendMessage(ServerChat.line(text, gameId, null, config.getServerChatName()), gameId)));
     }
 
     /** Loads the config file, connects when it has a token, and watches the file for changes. */
@@ -255,6 +267,11 @@ public class TakaroConnector {
             TakaroConfig settings = new TakaroConfig();
             settings.copyFrom(config);
             wsClient = new TakaroWebSocketClient(new URI(url), adapter, settings, configPath(), outbox, mapLocked(), itemIconsLocked());
+            NativeCommands commands = nativeCommands;
+            if (commands != null) {
+                commands.setEnabled(config.isNativeCommandsEnabled());
+                wsClient.useNativeCommands(commands);
+            }
             adapter.setEventEmitter(wsClient);
             wsClient.connect();
         } catch (Exception e) {
@@ -290,6 +307,9 @@ public class TakaroConnector {
             if (worldMap != null) {
                 worldMap.close();
                 worldMap = null;
+            }
+            if (nativeCommands != null) {
+                nativeCommands.shutdown();
             }
         }
     }

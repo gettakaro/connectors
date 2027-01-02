@@ -6,6 +6,8 @@
 java-websocket = "1.6.0"
 gson = "2.14.0"
 log4j = "2.26.0"
+# The Brigadier every supported game version ships; core only compiles against it.
+brigadier = "1.3.10"
 
 shadow = "9.4.2"
 fabric-loom = "1.17.20"
@@ -15,6 +17,7 @@ neoforge-moddev = "2.0.141"
 java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "java-websocket" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
+brigadier = { module = "com.mojang:brigadier", version.ref = "brigadier" }
 log4j-core = { module = "org.apache.logging.log4j:log4j-core", version.ref = "log4j" }
 
 [plugins]

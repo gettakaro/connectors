@@ -1,5 +1,34 @@
 # Minecraft connector implementation status
 
+## Native slash commands
+
+On protocol v1 the connector declares `commands.native` with `root`, `topLevel` and
+`descriptions`. Takaro pushes `syncCommandCatalog` whenever the installed modules change; the
+connector keeps the last good snapshot (a malformed one is answered `invalid_args` and
+ignored) and rebuilds its commands from it. A player who types one sends
+`commandInvocation`; Takaro runs the command as it runs a chat command (permissions, cost,
+cooldown, delay) and answers the player privately. Nothing goes to chat, so no `chat-message`
+event, Discord post or broadcast is made.
+
+- Every command is reachable as `/takaro <command> [arguments]` (`/takarocmd` if another mod
+  owns `/takaro`), and also as `/<command>` unless the game or another mod already has that
+  name (vanilla `/tp`, `/help`, `/transfer`). Claimed names are never merged into someone else's
+  node, and only nodes the connector added are removed.
+- Arguments are split the same way as Takaro's chat parser: whitespace, quoted words, and a
+  last text or player argument that takes the rest of the line.
+- Only a player typing the command themselves can run one. The console, command blocks and
+  `/execute as` are refused, so no one can borrow a player's identity.
+- Failure texts keep "was not run" (Takaro offline, busy, too long) apart from "check whether
+  it ran" (the connection dropped or the answer took over 10 s after sending).
+- Fabric and NeoForge add Brigadier nodes to the live dispatcher and resend the command tree to
+  online players. After `/reload` the new dispatcher is reconciled before it is sent. Minecraft
+  26.4 splits the tree into parse and suggestion trees and accepts only its own argument,
+  suggestion and permission types, so Fabric keeps the full tree, rebuilds both from it by
+  reflection, and uses the game's string arguments and server-side suggestions. No node has a
+  custom `requires`.
+- Paper registers Bukkit commands in the server's command map and calls `updateCommands()`
+  for every player.
+
 ## Pushed player positions
 
 Issue [#932](https://github.com/gettakaro/connectors/issues/932) is implemented in the
