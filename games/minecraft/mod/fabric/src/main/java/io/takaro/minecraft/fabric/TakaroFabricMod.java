@@ -50,18 +50,22 @@ public class TakaroFabricMod implements DedicatedServerModInitializer {
                     source.sendSystemMessage(Component.literal(text));
                 }
             }, LOGGER::info);
+    private final FabricCommandTrees commandTrees = new FabricCommandTrees(commands, LOGGER);
 
     @Override
     public void onInitializeServer() {
         // Registered before the server exists: the first dispatcher is built during startup and
         // every /reload builds a new one, on a worker thread.
-        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> commands.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, buildContext, selection) -> commandTrees.registered(dispatcher));
         // Vanilla resends no command trees after /reload, and a catalog change during the reload went
         // into the old dispatcher: reconcile the live one and resend.
-        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((s, resources, success) -> refreshCommands(s, true));
+        ServerLifecycleEvents.END_DATA_PACK_RELOAD.register((s, resources, success) -> {
+            commandTrees.swapped(success);
+            commandTrees.refresh(s, true);
+        });
         nativeCommands.onCatalogChange(catalog -> {
             MinecraftServer s = server;
-            if (s != null) s.execute(() -> refreshCommands(s, false));
+            if (s != null) s.execute(() -> commandTrees.refresh(s, false));
         });
         ServerLifecycleEvents.SERVER_STARTED.register(this::onServerStarted);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
@@ -196,18 +200,8 @@ public class TakaroFabricMod implements DedicatedServerModInitializer {
         }
     }
 
-    /** On the server thread: bring the live dispatcher in line with the catalog and resend trees. */
-    private void refreshCommands(MinecraftServer s, boolean always) {
-        try {
-            boolean changed = commands.reconcile(s.getCommands().getDispatcher());
-            if (!changed && !always) return;
-            for (ServerPlayer player : s.getPlayerList().getPlayers()) s.getCommands().sendCommands(player);
-        } catch (RuntimeException e) {
-            LOGGER.warn("Updating Takaro's game commands failed: {}", e.toString());
-        }
-    }
-
     private void onServerStarted(MinecraftServer server) {
+        commandTrees.swapped(true);
         this.server = server;
         Path configPath = FabricLoader.getInstance().getConfigDir().resolve("takaro.json");
         adapter = new FabricGameAdapter(LOGGER, server);

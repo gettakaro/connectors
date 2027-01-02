@@ -30,14 +30,15 @@ import java.util.function.Consumer;
  * <ul>
  *   <li>Never register a name that already exists: Brigadier merges literals, so that would replace
  *       or graft onto another command (vanilla {@code /list}, {@code /tp}, {@code /transfer}).</li>
- *   <li>A requirement must be a pure function of our own state: one that touches the server NPEs
- *       the command-tree send and kicks the next joining player.</li>
+ *   <li>No {@code requires} at all: one that touches the server NPEs the command-tree send and kicks
+ *       the next joining player, and Minecraft 26.4 refuses any requirement that is not one of its own
+ *       permission checks. Whether a command is still in the catalog is checked when it runs.</li>
  *   <li>{@code /reload} builds a new dispatcher on a worker thread and vanilla resends no trees, so
  *       the platform calls {@link #reconcile} on the live dispatcher after every reload and resends.</li>
  *   <li>Reply with a private system message, never a broadcast success.</li>
  * </ul>
- * A command that leaves the catalog is hidden at once by its requirement, then removed when the
- * Brigadier internals allow it; if they do not, it stays hidden, which is still correct.
+ * A command that leaves the catalog is removed when the Brigadier internals allow it; if they do
+ * not, it stays in the tree and answers that it is not a Takaro command.
  */
 public final class BrigadierCommands<S> {
 
@@ -150,13 +151,8 @@ public final class BrigadierCommands<S> {
         return name + "|" + entry.argumentHint();
     }
 
-    private boolean live(String name) {
-        return natives.catalog().names().containsKey(name);
-    }
-
     private LiteralArgumentBuilder<S> topLevel(String name, CommandCatalog.Entry entry) {
         LiteralArgumentBuilder<S> literal = LiteralArgumentBuilder.<S>literal(name)
-                .requires(source -> live(name))
                 .executes(ctx -> run(ctx, name, ""));
         if (!entry.arguments().isEmpty()) {
             literal.then(RequiredArgumentBuilder.<S, String>argument(entry.argumentHint(), StringArgumentType.greedyString())
@@ -177,7 +173,6 @@ public final class BrigadierCommands<S> {
         }
         st.root = name;
         d.register(LiteralArgumentBuilder.<S>literal(name)
-                .requires(source -> natives.enabled())
                 .executes(ctx -> list(ctx.getSource(), name))
                 .then(RequiredArgumentBuilder.<S, String>argument("command", StringArgumentType.word())
                         .suggests((ctx, builder) -> {
@@ -197,6 +192,10 @@ public final class BrigadierCommands<S> {
     }
 
     private int list(S source, String root) {
+        if (!natives.enabled()) {
+            platform.reply(source, "Takaro commands are switched off on this server.");
+            return 0;
+        }
         CommandCatalog catalog = natives.catalog();
         if (catalog.revision() == null) {
             platform.reply(source, "Takaro has not sent its commands yet.");
